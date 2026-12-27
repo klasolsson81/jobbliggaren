@@ -368,6 +368,8 @@ public sealed class CvFileReaderTests : IDisposable
         var reading = new CvFileReading(
             new CvExtractionResult(RawText, CvExtractionStatus.Extracted, "sidhuvud", "ändrat")
             {
+                RereadLength = 3,
+                NumbersBesideText = "7000000001",
                 Provenance = CvTextProvenance.For(
                     RawText, [new CvLineProvenance(7, 72.1, null), CvLineProvenance.Unmeasured, new CvLineProvenance(null, null, null, IsListItem: true)]),
                 Unread = new UnreadParts([2, 7], HasOtherPart: true),
@@ -414,6 +416,19 @@ public sealed class CvFileReaderTests : IDisposable
         PdfReaderAnswer.TryRead(answer.ToArray()).ShouldBeNull();
     }
 
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(7)]
+    public void Answer_WhoseRereadTextIsNotAPartOfTheFurtherReadings_IsNoReading(int length)
+    {
+        using var answer = new MemoryStream();
+        PdfReaderAnswer.Write(answer, new CvFileReading(
+            new CvExtractionResult("text", CvExtractionStatus.Extracted, string.Empty, "ändrat") { RereadLength = length },
+            CvLayoutMetrics.Failed(1)));
+
+        PdfReaderAnswer.TryRead(answer.ToArray()).ShouldBeNull();
+    }
+
     private static void ShouldBeRefused(CvFileReading reading, CvExtractionStatus reason, CvLayoutMetrics layout)
     {
         reading.Extraction.Status.ShouldBe(reason);
@@ -427,6 +442,8 @@ public sealed class CvFileReaderTests : IDisposable
         string.Equals(actual.RawText, expected.RawText, StringComparison.Ordinal).ShouldBeTrue();
         actual.AuxiliaryText.ShouldBe(expected.AuxiliaryText);
         actual.RevisionText.ShouldBe(expected.RevisionText);
+        actual.RereadLength.ShouldBe(expected.RereadLength);
+        actual.NumbersBesideText.ShouldBe(expected.NumbersBesideText);
         actual.Unread.Pages.ShouldBe(expected.Unread.Pages);
         actual.Unread.HasOtherPart.ShouldBe(expected.Unread.HasOtherPart);
         actual.Provenance.LineCount.ShouldBe(expected.Provenance.LineCount);

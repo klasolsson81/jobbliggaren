@@ -438,7 +438,13 @@ describe("OccupationSection — CV-förslag pre-addas som chips", () => {
     // The region was there before the text, so a screen reader announces it.
     expect(region).toHaveTextContent("Filen är inte sparad, eftersom vi inte kunde läsa sida 2 i den.");
 
-    // The corrected file is uploaded in the same place, and then nothing more is said.
+    // Another file is uploaded in the same place. The region is empty meanwhile, so the same answer is said again.
+    await user.click(screen.getByRole("button", { name: "Ladda upp CV" }));
+    expect(region).toBeEmptyDOMElement();
+    await user.click(screen.getByRole("button", { name: "Ladda upp promoted (stub)" }));
+    expect(region).toHaveTextContent("Filen är inte sparad, eftersom vi inte kunde läsa sida 2 i den.");
+
+    // The corrected file, and then nothing more is said.
     await user.click(screen.getByRole("button", { name: "Ladda upp CV" }));
     await user.click(screen.getByRole("button", { name: "Ladda upp (stub)" }));
     expect(region).toBeEmptyDOMElement();

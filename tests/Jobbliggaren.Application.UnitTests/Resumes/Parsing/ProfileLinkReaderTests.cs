@@ -474,7 +474,7 @@ public class ProfileLinkReaderTests
     {
         var words = ProfileLinkVocabulary.Shipped;
 
-        words.Version.ShouldBe(1);
+        words.Version.ShouldBe(2);
         words.ServiceLabels.Overlaps(words.SiteLabels).ShouldBeFalse();
         words.Captions.Overlaps(words.SiteLabels.Union(words.ServiceLabels)).ShouldBeFalse();
         string[] all = [.. words.ServiceLabels, .. words.SiteLabels, .. words.TopDomains, .. words.TopDomainsAfterWww, .. words.Captions,

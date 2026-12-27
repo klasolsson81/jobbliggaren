@@ -1,28 +1,38 @@
 "use client";
 
 import { useLocale, useTranslations } from "next-intl";
-import type { UploadOutcome } from "@/components/resumes/cv-upload-form";
+import type { UnreadPartsDto } from "@/lib/dto/parsed-resume";
 import { listPages } from "@/lib/resumes/unread-parts";
+
+/** What the notice needs to know of a file. The outcome of an upload holds it. */
+export interface UploadedFile {
+  readonly canStoreOriginal: boolean;
+  readonly unread: UnreadPartsDto;
+  readonly personnummerCount?: number;
+  readonly personnummerOutsideText?: boolean;
+}
 
 /**
  * Said beside a CV uploaded in the match guide or in the settings, which never open the review (#2556): the file is
  * not stored, because the reader could not read all of it. Renders nothing for a file that was read whole.
- * The host puts it in a live region that is there before the upload.
+ * The host puts it in a live region. That region is there before the upload, but for the first CV on the Start step:
+ * there it comes with the plate, whose title takes focus.
  */
 export function UploadedFileNotice({
-  outcome,
+  file,
   className,
 }: {
-  readonly outcome: UploadOutcome;
+  readonly file: UploadedFile;
   readonly className?: string;
 }) {
   const t = useTranslations("resumes.upload");
+  const tPersonnummer = useTranslations("resumes.personnummer");
   const locale = useLocale();
-  const { pages } = outcome.unread;
+  const { pages, hasOtherPart } = file.unread;
 
-  if (outcome.canStoreOriginal) return null;
+  if (file.canStoreOriginal) return null;
 
-  const found = outcome.kind === "pending" ? outcome.personnummerCount : 0;
+  const found = file.personnummerCount ?? 0;
   return (
     <p className={className}>
       {pages.length > 0
@@ -30,8 +40,12 @@ export function UploadedFileNotice({
             found,
             count: pages.length,
             pages: listPages(pages, locale),
+            hasOtherPart: String(hasOtherPart),
           })
         : t(found > 0 ? "personnummerAndUnreadPart" : "fileNotSavedPart", { found })}
+      {found > 0 &&
+        file.personnummerOutsideText &&
+        ` ${tPersonnummer("outsideText", { count: found })}`}
     </p>
   );
 }

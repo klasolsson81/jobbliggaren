@@ -143,7 +143,8 @@ internal readonly partial struct DottedHeader(CvParsingLexiconData lexicon, CvPl
     // The field is an employer's name, alone or before a preposition ("Exempel AB i Kista"), or it holds one and is
     // written as a name: "Exempel Konsult i Kista AB", "Konsultuppdrag via Exempel AB". A sentence has other words
     // in lower case ("Skötte driften åt Nordprov AB"). The last word is not asked, because it can be the form of
-    // the name ("Exempels kommun"), and nor is such a form right after a name ("Exempels kommun Hemtjänst").
+    // the name ("Exempels kommun"), and nor is such a form between a name and a word that begins as one does
+    // ("Exempels kommun Hemtjänst"). Before a word in lower case it stands in a sentence ("Hjälpte Exempels kommun med IT").
     private bool IsWrittenAsAnEmployer(string field)
     {
         if (Names(field) is [var first, ..] && EmployerFirst.NamesOneOrganisation(first))
@@ -152,7 +153,8 @@ internal readonly partial struct DottedHeader(CvParsingLexiconData lexicon, CvPl
         var words = field.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
         var forms = lexicon.OrganisationSuffixes;
         return Enumerable.Range(0, words.Length - 1).All(at => words[at].Length <= LongestSmallWord || !char.IsLower(words[at][0])
-                || (at > 0 && !char.IsLower(words[at - 1][0]) && forms.Contains(words[at])))
+                || (at > 0 && !char.IsLower(words[at - 1][0]) && forms.Contains(words[at])
+                    && !char.IsLower(words[at + 1][0])))
             && HoldsAnEmployersName(field);
     }
 

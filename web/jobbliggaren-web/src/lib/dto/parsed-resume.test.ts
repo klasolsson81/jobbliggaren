@@ -334,6 +334,17 @@ describe("pendingParsedResumeSummarySchema", () => {
         .success,
     ).toBe(false);
   });
+
+  it.each(["Read", "PartlyRead", "NoText"])("keeps the reading %s", (reading) => {
+    expect(pendingParsedResumeSummarySchema.parse({ ...base, reading }).reading).toBe(reading);
+  });
+
+  it.each([{}, { reading: null }, { reading: "SomethingNew" }])(
+    "never says that the CV was read when the answer does not (%o)",
+    (answer) => {
+      expect(pendingParsedResumeSummarySchema.parse({ ...base, ...answer }).reading).toBe("PartlyRead");
+    },
+  );
 });
 
 describe("changeProvenanceDtoSchema", () => {

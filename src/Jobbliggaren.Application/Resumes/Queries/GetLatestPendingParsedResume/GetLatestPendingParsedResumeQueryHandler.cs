@@ -7,7 +7,7 @@ namespace Jobbliggaren.Application.Resumes.Queries.GetLatestPendingParsedResume;
 
 /// <summary>
 /// Returns the CURRENT user's most-recent PendingReview parsed-CV summary (id + source file name +
-/// upload time), or null when the user has no pending CV. Owner-scoped by construction: the
+/// upload time + how much of the file could be read), or null when the user has no pending CV. Owner-scoped by construction: the
 /// jobSeekerId is resolved from the authenticated user and the query is filtered to it — there is no
 /// client-supplied id, so no IDOR/enumeration surface (unlike <c>GetParsedResumeOccupations</c>).
 ///
@@ -38,7 +38,7 @@ public sealed class GetLatestPendingParsedResumeQueryHandler(
         if (jobSeekerId == default)
             return null;
 
-        // Gaps is a value-converted jsonb VO: PROJECT IT WHOLE and map in memory — member
+        // Gaps and Confidence are value-converted jsonb VOs: PROJECT THEM WHOLE and map in memory — member
         // access into a converted property does not translate on Npgsql (it only appears
         // to work on the InMemory provider). Still a pure metadata projection, no
         // aggregate materialisation, no CV-PII columns touched.
@@ -46,7 +46,7 @@ public sealed class GetLatestPendingParsedResumeQueryHandler(
             .AsNoTracking()
             .Where(r => r.JobSeekerId == jobSeekerId && r.Status == ParsedResumeStatus.PendingReview)
             .OrderByDescending(r => r.CreatedAt)
-            .Select(r => new { Id = r.Id.Value, r.SourceFileName, r.CreatedAt, r.Gaps })
+            .Select(r => new { Id = r.Id.Value, r.SourceFileName, r.CreatedAt, r.Gaps, r.Confidence })
             .FirstOrDefaultAsync(cancellationToken);
 
         if (pending is null)
@@ -68,6 +68,6 @@ public sealed class GetLatestPendingParsedResumeQueryHandler(
                 pending.Gaps.HasLanguages);
 
         return new PendingParsedResumeSummaryDto(
-            pending.Id, pending.SourceFileName, pending.CreatedAt, gaps);
+            pending.Id, pending.SourceFileName, pending.CreatedAt, gaps, PendingCvReadings.Of(pending.Confidence));
     }
 }

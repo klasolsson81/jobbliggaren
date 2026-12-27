@@ -19,6 +19,7 @@ export function CvUnreadParts({ unread }: { unread: UnreadPartsDto }) {
         ? t("fileNotSavedPages", {
             count: unread.pages.length,
             pages: listPages(unread.pages, locale),
+            hasOtherPart: String(unread.hasOtherPart),
           })
         : t("fileNotSavedPart")}
     </p>

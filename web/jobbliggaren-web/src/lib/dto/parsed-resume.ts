@@ -51,8 +51,8 @@ export const sectionConfidenceDtoSchema = z.object({
 });
 export type SectionConfidenceDto = z.infer<typeof sectionConfidenceDtoSchema>;
 
-/** The parts of the uploaded file that the reader did not read (#2556): a PDF's page numbers, or that
- * some part of a Word file was skipped. An answer from before the field lacks the key, and then every
+/** The parts of the uploaded file that the reader did not read (#2556): a PDF's page numbers, and whether
+ * some other part of a PDF or Word file was skipped. An answer from before the field lacks the key, and then every
  * part counts as read. */
 export const unreadPartsDtoSchema = z
   .object({
@@ -78,6 +78,8 @@ export const personnummerScanDtoSchema = z.object({
   found: z.boolean(),
   count: z.number().int().nonnegative(),
   kinds: z.array(z.string()),
+  /** One of them was found outside the CV's main text (#2556). An answer from before the field lacks the key. */
+  foundOutsideText: z.boolean().nullish().transform((v) => v ?? false),
 });
 export type PersonnummerScanDto = z.infer<typeof personnummerScanDtoSchema>;
 
@@ -259,6 +261,10 @@ export const parsedGapSummarySchema = z.object({
 });
 export type ParsedGapSummary = z.infer<typeof parsedGapSummarySchema>;
 
+/** How much of the file could be read (#2556), as the backend's `PendingCvReading` names it. The card on /cv has a
+ * heading for each, `pages.cv.pending.heading.*`. */
+export const pendingCvReadingSchema = z.enum(["Read", "PartlyRead", "NoText"]);
+
 export const pendingParsedResumeSummarySchema = z.object({
   id: z.string(),
   sourceFileName: z.string(),
@@ -274,6 +280,8 @@ export const pendingParsedResumeSummarySchema = z.object({
   gaps: parsedGapSummarySchema
     .nullish()
     .transform((v) => v ?? null),
+  /** A missing or unknown value never says that the CV was read. */
+  reading: pendingCvReadingSchema.catch("PartlyRead"),
 });
 export type PendingParsedResumeSummary = z.infer<
   typeof pendingParsedResumeSummarySchema
@@ -293,6 +301,9 @@ export const cvProposalSourceResponseSchema = z
     isSaved: z.boolean(),
     hasOccupationProposals: z.boolean(),
     hasSkillProposals: z.boolean(),
+    /** False when the file is not stored because the reader could not read all of it (#2556). */
+    canStoreOriginal: z.boolean().default(true),
+    unread: unreadPartsDtoSchema,
   })
   .nullable();
 export type CvProposalSource = NonNullable<

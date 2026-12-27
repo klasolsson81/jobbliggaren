@@ -106,7 +106,7 @@ public class PersonnummerScanOutcomeTests
             .OrderBy(n => n)
             .ToArray();
 
-        properties.ShouldBe(["Count", "Found", "FoundInFileName", "Kinds"]);
+        properties.ShouldBe(["Count", "Found", "FoundInFileName", "FoundOutsideText", "Kinds"]);
 
         // FoundInFileName is a bare bool — a location discriminator, not a PII channel.
         typeof(PersonnummerScanOutcome).GetProperty("FoundInFileName")!
@@ -199,6 +199,19 @@ public class PersonnummerScanOutcomeTests
         outcome.Count.ShouldBe(1);
         outcome.Kinds.ShouldBe([PersonnummerKind.Personnummer]);
         outcome.FoundInFileName.ShouldBeFalse(); // missing key → safe default, no false alarm
+    }
+
+    // #2556: a number outside the CV's own text. An outcome from before the flag says no.
+    [Fact]
+    public void FoundOutsideText_IsKept_AndIsFalseWithoutANumberOrWithoutTheKey()
+    {
+        var outcome = PersonnummerScanOutcome.FromMatches(PersonnummerScanner.Scan(Pnr), foundOutsideText: true);
+        var json = System.Text.Json.JsonSerializer.Serialize(outcome, CamelCase);
+
+        System.Text.Json.JsonSerializer.Deserialize<PersonnummerScanOutcome>(json, CamelCase)!.FoundOutsideText.ShouldBeTrue();
+        System.Text.Json.JsonSerializer.Deserialize<PersonnummerScanOutcome>(
+            """{"found":true,"count":1,"kinds":[0],"foundInFileName":false}""", CamelCase)!.FoundOutsideText.ShouldBeFalse();
+        PersonnummerScanOutcome.FromMatches([], foundInFileName: true, foundOutsideText: true).FoundOutsideText.ShouldBeFalse();
     }
 
     [Fact]

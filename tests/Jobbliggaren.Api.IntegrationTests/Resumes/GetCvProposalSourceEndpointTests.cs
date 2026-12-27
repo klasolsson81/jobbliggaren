@@ -98,6 +98,41 @@ public class GetCvProposalSourceEndpointTests(ApiFactory factory)
         source.GetProperty("isSaved").GetBoolean().ShouldBeTrue();
         source.GetProperty("hasOccupationProposals").GetBoolean().ShouldBeTrue();
         source.GetProperty("hasSkillProposals").GetBoolean().ShouldBeTrue();
+        source.GetProperty("canStoreOriginal").GetBoolean().ShouldBeTrue();
+    }
+
+    // The user said no to keeping the file. It was read whole, so nothing about the file is told.
+    [Fact]
+    public async Task A_cv_whose_file_the_user_chose_not_to_store_was_still_read_whole()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var client = await NewAuthedClientAsync(ct);
+        await ImportAsync(
+            client, CvDocxFixtures.WithTitle(CvDocxFixtures.ConfidentSwedishDeveloperCv(), "CV 811218-9876"),
+            CvDocxFixtures.ContentType, "cv.docx", ct);
+
+        var source = await GetSourceAsync(client, ct);
+
+        source.GetProperty("isSaved").GetBoolean().ShouldBeFalse();
+        source.GetProperty("canStoreOriginal").GetBoolean().ShouldBeTrue();
+    }
+
+    // #2556: the match guide says it on its first page, not only right after the upload.
+    [Fact]
+    public async Task A_saved_cv_with_an_unread_page_says_that_its_file_is_not_stored()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var client = await NewAuthedClientAsync(ct);
+        var import = await ImportAsync(
+            client, CvPdfFixtures.WithAScannedLastPage(CvPdfFixtures.DeveloperThenWarehouseCv), CvPdfFixtures.ContentType,
+            "cv.pdf", ct);
+        import.GetProperty("outcome").GetString().ShouldBe("Promoted");
+
+        var source = await GetSourceAsync(client, ct);
+
+        source.GetProperty("isSaved").GetBoolean().ShouldBeTrue();
+        source.GetProperty("canStoreOriginal").GetBoolean().ShouldBeFalse();
+        source.GetProperty("unread").GetProperty("pages").EnumerateArray().Select(page => page.GetInt32()).ShouldBe([2]);
     }
 
     [Fact]
@@ -113,6 +148,8 @@ public class GetCvProposalSourceEndpointTests(ApiFactory factory)
         source.GetProperty("isSaved").GetBoolean().ShouldBeFalse();
         source.GetProperty("hasOccupationProposals").GetBoolean().ShouldBeFalse();
         source.GetProperty("hasSkillProposals").GetBoolean().ShouldBeFalse();
+        source.GetProperty("canStoreOriginal").GetBoolean().ShouldBeFalse();
+        source.GetProperty("unread").GetProperty("pages").GetArrayLength().ShouldBe(0);
     }
 
     [Fact]

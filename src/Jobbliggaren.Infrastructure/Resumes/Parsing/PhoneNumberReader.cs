@@ -19,7 +19,8 @@ namespace Jobbliggaren.Infrastructure.Resumes.Parsing;
 /// there only a number that is whole and stands by itself. Somebody else's number, a date or half a number is worse than
 /// none, so when it cannot be told the phone is empty. A number that was broken over two lines is made whole.</para>
 /// <para>A refused run with too few or too many digits was no number in the first place. The next run is then taken, as
-/// if nothing had been refused, unless it is none of the user's own contact numbers and those lines hold one.</para>
+/// if nothing had been refused, unless the user's own contact lines hold another number. If that one may be cut off, or
+/// has other digits beside it, nothing is read: the next number in the CV is likely somebody else's.</para>
 /// </summary>
 internal static partial class PhoneNumberReader
 {
@@ -32,16 +33,21 @@ internal static partial class PhoneNumberReader
 
         string? covered = null;
         var hasPassedOne = false;
+        var passedNumberEnd = -1;
         foreach (Match run in ContactPatterns.PhoneOverLines().Matches(text))
         {
             var isShaped = ContactPatterns.IsPhoneShaped(run.Value);
             covered ??= string.Join('\n', text.Split('\n').Select(Covered));
             var isRefused = covered.AsSpan(run.Index, run.Length).ContainsAny(Refused);
 
-            // A run of the wrong length is no number in itself, and the search goes on.
+            // A run of the wrong length is no number in itself, and the search goes on. It may still hold one, with other
+            // digits beside or below it.
             if (!isShaped)
             {
-                hasPassedOne |= isRefused;
+                if (HoldsANumber(covered.AsSpan(run.Index, run.Length)))
+                    passedNumberEnd = run.Index + run.Length;
+
+                hasPassedOne |= isRefused || passedNumberEnd >= 0;
                 continue;
             }
 
@@ -49,11 +55,46 @@ internal static partial class PhoneNumberReader
             if (number is not null && !hasPassedOne)
                 return number;
 
-            var own = ownParts.SelectMany(NumbersIn).ToList();
-            return number is not null && own.Exists(one => Digits(one) == Digits(number)) ? number : own.FirstOrDefault() ?? number;
+            var parts = Own().ToList();
+            var own = parts.SelectMany(NumbersIn).ToList();
+            var mayBeOwn = own.Count == 0 && (passedNumberEnd < 0 || StandsInTheSameLines(text[passedNumberEnd..run.Index], parts));
+            return number is not null && (mayBeOwn || own.Exists(one => one is not null && Digits(one) == Digits(number)))
+                ? number
+                : own.Find(one => one is not null);
         }
 
-        return hasPassedOne ? ownParts.SelectMany(NumbersIn).FirstOrDefault() : null;
+        return hasPassedOne ? Own().SelectMany(NumbersIn).FirstOrDefault(one => one is not null) : null;
+
+        // Below a heading that the CV has between the name and the title, the title may be another's.
+        IEnumerable<ProfileLinkReader.OwnPart> Own() =>
+            ownParts.Where(part => part.Title is null || text.Contains(part.Title, StringComparison.Ordinal));
+    }
+
+    // Whether nothing but contact details and words for them stand between a number that was passed and the next one, or
+    // between the user's own address and it. Below a blank line or any other word the next number may be another's.
+    private static bool StandsInTheSameLines(string between, IEnumerable<ProfileLinkReader.OwnPart> parts)
+    {
+        var address = parts.SelectMany(part => part.Lines.Take(part.Last + 1).Skip(part.First))
+            .Select(line => ContactPatterns.Email().Match(line)).FirstOrDefault(email => email.Success)?.Value;
+        if (address is not null && between.LastIndexOf(address, StringComparison.Ordinal) is >= 0 and var at)
+            between = between[(at + address.Length)..];
+
+        return !BlankLine().IsMatch(between)
+            && between.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).All(ProfileLinkReader.IsAContactWord);
+    }
+
+    // Whether enough digits for a phone number stand after each other, over line breaks too.
+    private static bool HoldsANumber(ReadOnlySpan<char> run)
+    {
+        foreach (var part in run.Split(Cover))
+        {
+            var text = run[part].ToString();
+            if (NumberStart().Match(text) is { Success: true } start && Digits(text[start.Index..]) is var digits
+                && (digits.Length > MaxDigits || ContactPatterns.IsPhoneShaped(digits)))
+                return true;
+        }
+
+        return false;
     }
 
     /// <summary>Whether a run of digits is one that could be a phone number, whole or cut off.</summary>
@@ -82,8 +123,8 @@ internal static partial class PhoneNumberReader
     /// <param name="Ends">They end it.</param>
     private readonly record struct ItemWithANumber(string Run, bool StandsAlone, bool Opens, bool Ends);
 
-    // The whole phone numbers on the lines, in order.
-    private static IEnumerable<string> NumbersIn(ProfileLinkReader.OwnPart part)
+    // The phone numbers on the lines, in order, with null for one that is not surely whole.
+    private static IEnumerable<string?> NumbersIn(ProfileLinkReader.OwnPart part)
     {
         for (var i = part.First; i <= part.Last; i++)
         {
@@ -91,8 +132,7 @@ internal static partial class PhoneNumberReader
             {
                 var above = item.Opens ? NextLine(part.Lines, i, -1) : string.Empty;
                 var below = item.Ends ? Covered(NextLine(part.Lines, i, 1)).Trim() : string.Empty;
-                if (!IsSecondHalf(item.Run, above) && WholeNumber(item.Run, below) is { } number)
-                    yield return number;
+                yield return IsSecondHalf(item.Run, above) ? null : WholeNumber(item.Run, below);
             }
         }
     }
@@ -369,6 +409,9 @@ internal static partial class PhoneNumberReader
 
     [GeneratedRegex(@"\s+", RegexOptions.CultureInvariant)]
     private static partial Regex WhiteSpace();
+
+    [GeneratedRegex(@"\n\s*\n", RegexOptions.CultureInvariant)]
+    private static partial Regex BlankLine();
 
     [GeneratedRegex(@"\d+", RegexOptions.CultureInvariant)]
     private static partial Regex DigitGroups();

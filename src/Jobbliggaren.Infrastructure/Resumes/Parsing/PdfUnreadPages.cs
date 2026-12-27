@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using UglyToad.PdfPig.Content;
 using UglyToad.PdfPig.Core;
 using UglyToad.PdfPig.Graphics.Operations;
+using UglyToad.PdfPig.Graphics.Operations.InlineImages;
 using UglyToad.PdfPig.Tokenization.Scanner;
 using UglyToad.PdfPig.Tokens;
 
@@ -49,8 +50,16 @@ internal static class PdfUnreadPages
     /// <summary>What one page holds. <paramref name="Pictures"/> is null when they could not be measured.</summary>
     internal sealed record PageParts(int Number, int Characters, IReadOnlyList<PagePicture>? Pictures, int Drawings)
     {
-        /// <summary>The objects the page draws by reference, its pictures among them. Null when one is not known.</summary>
+        /// <summary>The objects the page draws by reference, its pictures among them. Null when one is not known,
+        /// and when the page asks to be excused and also holds a picture that is written in its content, or one object
+        /// draws whatever the page has under a name.</summary>
         public IReadOnlySet<IndirectReference>? Placed { get; init; }
+
+        /// <summary>With the pictures in the page's notes and stamps. A scan may lie on the page as one, and beside
+        /// pictures that cannot be measured nothing excuses it.</summary>
+        public PageParts With(IReadOnlyList<PagePicture> stamps) => Pictures is { } pictures
+            ? this with { Pictures = [.. pictures, .. stamps] }
+            : this with { Placed = stamps.Count > 0 && Characters < FewCharacters ? null : Placed };
     }
 
     /// <summary>A picture on a page. <paramref name="Id"/> tells the same picture on another page, and is null for
@@ -63,9 +72,10 @@ internal static class PdfUnreadPages
         var characters = pageText?.Count(character => !char.IsWhiteSpace(character)) ?? 0;
         // A frame that only cuts what is shown is no shape.
         var drawings = page.Paths.Count(path => path.IsFilled || path.IsStroked);
-        return new PageParts(page.Number, characters, OrNull(() => PicturesOn(page)), drawings)
+        var pictures = OrNull(() => PicturesOn(page));
+        return new PageParts(page.Number, characters, pictures, drawings)
         {
-            Placed = OrNull(() => PlacedOn(page, objects)),
+            Placed = OrNull(() => PlacedOn(page, objects, asksToBeExcused: pictures is null && characters < FewCharacters)),
         };
     }
 
@@ -80,6 +90,15 @@ internal static class PdfUnreadPages
         {
             return null;
         }
+    }
+
+    /// <summary>A picture that is not in the page's own content, by its place on the page.</summary>
+    internal static PagePicture PictureAt(
+        double pageWidth, double pageHeight, double left, double right, double bottom, double top)
+    {
+        var cells = new BitArray(Columns * Rows);
+        Fill(cells, On(pageWidth, pageHeight, left, right, bottom, top));
+        return new PagePicture(Id: null, cells);
     }
 
     /// <summary>The numbers of the unread pages, in the order of <paramref name="pages"/>.</summary>
@@ -166,21 +185,29 @@ internal static class PdfUnreadPages
         }
     }
 
-    private static HashSet<IndirectReference>? PlacedOn(Page page, IPdfTokenScanner objects)
+    private static HashSet<IndirectReference>? PlacedOn(Page page, IPdfTokenScanner objects, bool asksToBeExcused)
     {
         if (!TryGet(page.Dictionary, NameToken.Resources, out var resources)
-            || !TryGet(resources, NameToken.Xobject, out var named))
+            || !TryGet(resources, NameToken.Xobject, out var named)
+            || (asksToBeExcused && page.Operations.OfType<EndInlineImage>().Any()))
             return null;
 
         var placed = new HashSet<IndirectReference>();
         foreach (var operation in page.Operations.OfType<InvokeNamedXObject>())
         {
-            if (!named.TryGet(operation.Name, out var value) || value is not IndirectReferenceToken reference)
+            if (!named.TryGet(operation.Name, out var value) || value is not IndirectReferenceToken reference
+                || (asksToBeExcused && ShowsWhatThePageHas(reference)))
                 return null;
+
             placed.Add(reference.Data);
         }
 
         return placed;
+
+        bool ShowsWhatThePageHas(IndirectReferenceToken reference) =>
+            objects.Get(reference.Data)?.Data is not StreamToken { StreamDictionary: var drawn }
+            || (drawn.TryGet(NameToken.Subtype, out var subtype) && subtype is NameToken { Data: "Form" }
+                && !drawn.ContainsKey(NameToken.Resources));
 
         bool TryGet(DictionaryToken from, NameToken name, [NotNullWhen(true)] out DictionaryToken? found)
         {
@@ -199,12 +226,15 @@ internal static class PdfUnreadPages
     private static Share On(Page page, IPdfImage picture)
     {
         var box = picture.BoundingBox;
-        return new Share(
-            Math.Clamp(Math.Min(box.Left, box.Right) / page.Width, 0, 1),
-            Math.Clamp(Math.Max(box.Left, box.Right) / page.Width, 0, 1),
-            Math.Clamp(Math.Min(box.Bottom, box.Top) / page.Height, 0, 1),
-            Math.Clamp(Math.Max(box.Bottom, box.Top) / page.Height, 0, 1));
+        return On(page.Width, page.Height, box.Left, box.Right, box.Bottom, box.Top);
     }
+
+    private static Share On(double pageWidth, double pageHeight, double left, double right, double bottom, double top) =>
+        new(
+            Math.Clamp(Math.Min(left, right) / pageWidth, 0, 1),
+            Math.Clamp(Math.Max(left, right) / pageWidth, 0, 1),
+            Math.Clamp(Math.Min(bottom, top) / pageHeight, 0, 1),
+            Math.Clamp(Math.Max(bottom, top) / pageHeight, 0, 1));
 
     // A cell is covered when its middle is.
     private static void Fill(BitArray cells, Share box)

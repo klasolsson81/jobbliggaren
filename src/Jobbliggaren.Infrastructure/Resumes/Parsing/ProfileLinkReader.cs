@@ -2,6 +2,8 @@ using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 using Jobbliggaren.Domain.Resumes;
+using Jobbliggaren.Domain.Resumes.Parsing;
+using Jobbliggaren.Infrastructure.Taxonomy;
 
 namespace Jobbliggaren.Infrastructure.Resumes.Parsing;
 
@@ -99,7 +101,8 @@ internal static partial class ProfileLinkReader
     /// <param name="Lines">The block they stand in.</param>
     /// <param name="First">The first of them.</param>
     /// <param name="Last">The last of them.</param>
-    internal readonly record struct OwnPart(IReadOnlyList<string> Lines, int First, int Last);
+    /// <param name="Title">The lines from the user's name to the title at a company that tells whose they are, or null.</param>
+    internal readonly record struct OwnPart(IReadOnlyList<string> Lines, int First, int Last, string? Title);
 
     /// <summary>
     /// The contact lines that are surely the user's own, for <see cref="PhoneNumberReader"/> (#2556). They are the same
@@ -136,14 +139,18 @@ internal static partial class ProfileLinkReader
                     ? (own, own)
                     : ContactPart(lines, own, ownEmail, line => HoldsAnotherName(line, name)
                         || HoldsAYear(line) || PhoneNumberReader.EndsTheContactPart(line.Text));
-                var isBelowAnother = Next(lines, first, -1) is >= 0 and var above && NamesAnother(lines[above], name, lexicon);
+                var above = Next(lines, first, -1);
+                var isBelowAnother = above >= 0 && NamesAnother(lines[above], name, lexicon);
 
                 // Up to the user's name and no further. Lines that do not reach it may be a referee's or an employer's, and
-                // the name they stop at is no title of the user's. It can be one above an address made of the user's name.
+                // the name they stop at is no title of the user's. Above an address made of the user's name it can be
+                // one, and so can the user's own role at a company.
                 var holdsTheAddress = ownEmail is not null && lines[own].Emails.Contains(ownEmail);
                 var named = Array.FindLastIndex(lines, own, own - first + 1, line => HoldsTheName(line, name));
+                var isBelowARole = named < 0 && holdsTheAddress && isTop && isBelowAnother && first < own
+                    && IsMadeOf(ownEmail!, name) && IsARoleAtACompany(lines[above], lexicon, places);
                 var isNamed = named >= 0 || IsRightBelow(lines, first, name, holdsTheAddress && isTop
-                    && (!isBelowAnother || (first == own && IsMadeOf(ownEmail!, name))));
+                    && (!isBelowAnother || isBelowARole || (first == own && IsMadeOf(ownEmail!, name))));
                 first = named >= 0 ? named : isNamed ? first : own;
 
                 // Lines apart from the address, with other text right below them, may belong to that text.
@@ -154,15 +161,27 @@ internal static partial class ProfileLinkReader
                 }
 
                 if (isNamed || (holdsTheAddress && !isBelowAnother && IsMadeOf(ownEmail!, name)))
-                    yield return new OwnPart([.. block.Take(own), OwnItems(lines[own], ownEmail), .. block.Skip(own + 1)], first, last);
+                {
+                    var texts = block.Take(own).Append(OwnItems(lines[own], ownEmail)).Concat(block.Skip(own + 1))
+                        .Select(line => IsAPostalAddress(line, places) ? "x" + line : line);
+                    yield return new OwnPart(
+                        [.. texts], first, last,
+                        isBelowARole ? string.Join('\n', block.Take(above + 1).Skip(Next(lines, above, -1))) : null);
+                }
             }
 
             isTop = false;
         }
     }
 
+    // "412 58 Göteborg" is no rest of the number above, and "222 22 Privat" may be.
+    private static bool IsAPostalAddress(string line, CvPlaceLexicon places) =>
+        ContactPatterns.PostalCodeCity().Match(InlineSeparators.Split(line)[0].Trim()) is { Success: true, Index: 0 } address
+        && ContactPatterns.IsBarePlace(address.Groups["city"].Value.ToUpperInvariant(), LetterCase.Capitals, places);
+
     // The own line with "x" for every item beyond the contact details around the address: "testa@example.se | Referens |
-    // 08-465 004 05" ends at "Referens", as the lines end at one that holds something else.
+    // 08-465 004 05" ends at "Referens", as the lines end at one that holds something else. An item of nothing but digits
+    // keeps them: "0000 | testa@example.se" may hold the rest of the number above. "38 år" and "3D-grafiker" do not.
     private static string OwnItems(Line line, string? ownEmail)
     {
         var own = line.Items.FindIndex(item => ownEmail is not null && item.Text.Contains(ownEmail, StringComparison.Ordinal));
@@ -177,7 +196,11 @@ internal static partial class ProfileLinkReader
         while (last < line.Items.Count - 1 && IsMadeOfDetails(line.Items[last + 1]))
             last++;
 
-        return string.Concat(line.Items.Select((item, i) => item.GlueBefore + (i < first || i > last ? "x" : item.Text)));
+        return string.Concat(line.Items.Select((item, i) => item.GlueBefore + (i < first || i > last ? RestOfANumber(item.Text) + "x" : item.Text)));
+
+        static string RestOfANumber(string text) =>
+            InlineSeparators.TrimGlue(text) is var bare && !ContactPatterns.IsPhoneShaped(bare)
+                && bare.All(c => char.IsAsciiDigit(c) || char.IsWhiteSpace(c)) ? bare : string.Empty;
 
         static bool IsMadeOfDetails(Item item) =>
             item.IsEmpty || item.IsContactText || item.IsName || (item.Words is [var word] && IsDetailCaption(word));
@@ -221,6 +244,48 @@ internal static partial class ProfileLinkReader
     private static bool NamesAnother(Line line, string name, CvParsingLexiconData lexicon) =>
         HoldsAnotherName(line, name) || Array.Exists(DashOrBracket().Split(line.Text), part => lexicon.IsOrganisation(part)
             || (ContactPatterns.TryPersonName(part, lexicon.NameParticles, out var other) && !IsSameName(other, name)));
+
+    // "Säljare på Exempel AB", "Säljare, Exempel AB, Göteborg": a role the import knows, and then only what is written as a
+    // company or a place. Any other word may name the person whose number follows, and "Software Engineer" is written like
+    // a name.
+    private static bool IsARoleAtACompany(Line line, CvParsingLexiconData lexicon, CvPlaceLexicon places)
+    {
+        if (line.IsTooLong)
+            return false;
+
+        var parts = DashOrBracket().Split(line.Text).SelectMany(InlineSeparators.Split).SelectMany(part => WithoutJoiners(part, lexicon))
+            .Select(part => part.Trim()).Where(part => part.Length > 0).ToList();
+        var header = new DottedHeader(lexicon, places);
+        if (parts is not [var role, .. var others] || !header.NamesARole(role, ParsedSectionKind.Experience)
+            || ContactPatterns.TryPersonName(role, lexicon.NameParticles, out _))
+        {
+            return false;
+        }
+
+        // The name of a company is known by the check that a header with a dot uses (#2574): the whole part is one, and it
+        // does not open with a role of its own.
+        var bareRole = OccupationTitles.WithoutLeadingModifiers(role);
+        var employers = new EmployerFirstHeader(lexicon, places);
+        return others.TrueForAll(part => employers.IsPlace(part)
+            || (header.NamesARoleAndItsEmployer($"{bareRole}, {part}") && !HoldsAWordBesideAName(part, lexicon)));
+    }
+
+    // "Exempel ring Anna AB", "Kontakt Anna Andersson Exempel AB", "Kontaktperson Anna Andersson Exempel AB": a word in lower
+    // case that is longer than "och" and not the last ("Exempels kommun"), or one for a contact or a contact detail.
+    private static bool HoldsAWordBesideAName(string part, CvParsingLexiconData lexicon)
+    {
+        var words = part.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        var contacts = lexicon.HeadingMap.Where(heading => heading.Value == ParsedSectionKind.Contact && !heading.Key.Contains(' ', StringComparison.Ordinal))
+            .Select(heading => heading.Key).ToList();
+        return words.SkipLast(1).Any(word => word.Length > "och".Length && char.IsLower(word[0]))
+            || Array.Exists(words, word => IsDetailCaption(word) || contacts.Exists(contact => word.StartsWith(contact, StringComparison.OrdinalIgnoreCase)));
+    }
+
+    // "Säljare på Exempel AB" holds "Säljare" and "Exempel AB".
+    private static string[] WithoutJoiners(string part, CvParsingLexiconData lexicon) =>
+        string.Join(' ', part.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)
+            .Select(word => lexicon.IsWorkplacePreposition(word) || CvLineShapes.NamesWorkplace($" {word.ToLowerInvariant()} ") ? "\n" : word))
+            .Split('\n');
 
     private static bool IsSameName(string one, string other) =>
         string.Equals(WhiteSpace().Replace(one, " "), WhiteSpace().Replace(other, " "), StringComparison.OrdinalIgnoreCase);
@@ -499,6 +564,10 @@ internal static partial class ProfileLinkReader
 
     /// <summary>Whether the text is a word for a phone number.</summary>
     internal static bool IsPhoneCaption(string text) => ProfileLinkVocabulary.Shipped.PhoneCaptions.Contains(Word(text));
+
+    /// <summary>Whether the word is a number, an address or a word for a contact detail, a service or a site.</summary>
+    internal static bool IsAContactWord(string word) =>
+        !word.Any(char.IsLetter) || PartOfAnAddress().IsMatch(word) || IsCaption(word);
 
     /// <summary>Whether the text is only a word for a service or a site ("LinkedIn").</summary>
     internal static bool IsServiceCaption(string text) => IsCaption(text) && !IsDetailCaption(text);

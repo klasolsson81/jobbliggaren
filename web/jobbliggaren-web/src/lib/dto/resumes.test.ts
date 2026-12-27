@@ -439,6 +439,25 @@ describe("resumeDetailDtoSchema", () => {
     expect(resumeDetailDtoSchema.safeParse({ ...detail, language: "sv" }).success).toBe(false);
   });
 
+  // #2556: an answer from before the field, and one after the import was purged, both read as a whole file.
+  it("reads a missing key as a file that was read whole, and refuses a page no file has", () => {
+    const detail = {
+      id: "11111111-1111-1111-1111-111111111111",
+      name: "Master CV",
+      createdAt: "2026-05-11T10:00:00Z",
+      updatedAt: "2026-05-11T10:00:00Z",
+      versions: [],
+      templateOptions: validTemplateOptions,
+      language: "Sv",
+    };
+    expect(resumeDetailDtoSchema.parse(detail).unread).toEqual({ pages: [], hasOtherPart: false });
+    const unread = { pages: [2, 3], hasOtherPart: false };
+    expect(resumeDetailDtoSchema.parse({ ...detail, unread }).unread).toEqual(unread);
+    expect(
+      resumeDetailDtoSchema.safeParse({ ...detail, unread: { ...unread, pages: [0] } }).success,
+    ).toBe(false);
+  });
+
   it("rejects when templateOptions is missing (BE always emits it)", () => {
     const detail = {
       id: "33333333-3333-3333-3333-333333333333",

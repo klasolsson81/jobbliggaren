@@ -166,6 +166,50 @@ public class B4PersonnummerRuleTests
         Observation(b4).ShouldEndWith("CV:ts huvudtext kunde inte läsas, så den är inte kontrollerad.");
     }
 
+    // #2556: a CV whose text was read, with a page or a part the reader got nothing from.
+    private static ParsedResume PartlyRead(UnreadParts unread, PersonnummerScanOutcome? personnummer = null) =>
+        Resume(confidence: ConfidentConfidence() with { Unread = unread }, personnummer: personnummer);
+
+    public static TheoryData<int[], bool, string> UnreadPartTexts => new()
+    {
+        { [2], false, "Sida 2 i filen kunde inte läsas och är inte kontrollerad." },
+        { [2, 3], false, "Sidorna 2 och 3 i filen kunde inte läsas och är inte kontrollerade." },
+        { [2, 3, 5], false, "Sidorna 2, 3 och 5 i filen kunde inte läsas och är inte kontrollerade." },
+        { [], true, "En del av filen kunde inte läsas och är inte kontrollerad." },
+    };
+
+    [Theory]
+    [MemberData(nameof(UnreadPartTexts))]
+    public async Task Staging_IsNotAssessedAndNamesThePart_WhenAPartWasNeverRead(int[] pages, bool otherPart, string reason)
+    {
+        var b4 = await B4Async(CvReviewContext.FromParsed(PartlyRead(new UnreadParts(pages, otherPart))));
+
+        b4.Verdict.ShouldBe(CriterionVerdict.NotAssessed);
+        b4.NotAssessedKind.ShouldBe(NotAssessedKind.InsufficientData);
+        b4.NotAssessedReason.ShouldBe(reason);
+    }
+
+    [Fact]
+    public async Task Staging_StillFails_WhenAPartWasNeverReadAndAPersonnummerWasFound()
+    {
+        var found = PersonnummerScanOutcome.FromMatches(PersonnummerScanner.Scan("811218-9876"));
+
+        var b4 = await B4Async(CvReviewContext.FromParsed(PartlyRead(new UnreadParts([2], false), found)));
+
+        b4.Verdict.ShouldBe(CriterionVerdict.Fail);
+    }
+
+    [Fact]
+    public async Task Staging_FileNameWarnDoesNotSayTheTextIsClean_WhenAPartWasNeverRead()
+    {
+        var fileName = PersonnummerScanOutcome.FromMatches([], foundInFileName: true);
+
+        var b4 = await B4Async(CvReviewContext.FromParsed(PartlyRead(new UnreadParts([2], false), fileName)));
+
+        b4.Verdict.ShouldBe(CriterionVerdict.Warn);
+        Observation(b4).ShouldEndWith("Sida 2 i filen kunde inte läsas och är inte kontrollerad.");
+    }
+
     [Fact]
     public async Task Canonical_PassSaysNoneWasFound_NeverThatNoneExists()
     {

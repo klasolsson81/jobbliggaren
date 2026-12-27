@@ -987,6 +987,7 @@ public class PdfPigOpenXmlCvTextExtractorTests
         var result = PdfPigOpenXmlCvTextExtractor.Extract(docx, CvFileKind.Docx, CancellationToken.None);
 
         result.RawText.ShouldBe("811218-9876");
+        result.Unread.HasOtherPart.ShouldBeTrue();
         FlagCount(result).ShouldBe(1);
     }
 
@@ -1004,6 +1005,7 @@ public class PdfPigOpenXmlCvTextExtractorTests
         var result = PdfPigOpenXmlCvTextExtractor.Extract(docx, CvFileKind.Docx, CancellationToken.None);
 
         result.RawText.ShouldBe("Anna Andersson");
+        result.Unread.HasOtherPart.ShouldBe(flags == 0);
         FlagCount(result).ShouldBe(flags);
     }
 

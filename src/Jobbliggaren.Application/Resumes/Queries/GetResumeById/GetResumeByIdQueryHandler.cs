@@ -1,6 +1,7 @@
 using Jobbliggaren.Application.Common.Abstractions;
 using Jobbliggaren.Application.Common.Auditing;
 using Jobbliggaren.Domain.Resumes;
+using Jobbliggaren.Domain.Resumes.Parsing;
 using Mediator;
 using Microsoft.EntityFrameworkCore;
 
@@ -47,6 +48,22 @@ public sealed class GetResumeByIdQueryHandler(
             return null;
         }
 
-        return resume.ToDetailDto();
+        return resume.ToDetailDto(await UnreadPartsOfTheImportAsync(resume, cancellationToken));
+    }
+
+    // Promote() soft-deletes the import, so the global filter is off and the owner is written out.
+    private async Task<UnreadParts> UnreadPartsOfTheImportAsync(Resume resume, CancellationToken cancellationToken)
+    {
+        if (resume.SourceParsedResumeId is not { } importId)
+            return UnreadParts.None;
+
+        var confidence = await db.ParsedResumes
+            .AsNoTracking()
+            .IgnoreQueryFilters()
+            .Where(p => p.Id == importId && p.JobSeekerId == resume.JobSeekerId)
+            .Select(p => p.Confidence)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        return confidence?.Unread ?? UnreadParts.None;
     }
 }

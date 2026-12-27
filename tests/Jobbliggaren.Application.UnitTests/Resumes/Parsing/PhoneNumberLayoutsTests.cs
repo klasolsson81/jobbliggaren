@@ -8,9 +8,10 @@ namespace Jobbliggaren.Application.UnitTests.Resumes.Parsing;
 /// #2556: the phone number of every layout, beside the one that was read before: the first run of digits written like a
 /// number, over line breaks too. The counts are exact, so a change that moves one of them is seen.
 ///
-/// <para>Each line says why the old value was refused, what it was and what is read now. "No number" is a value that is
-/// none of the CV's numbers. "The user's own -> none" is a number broken over two lines with more text right after it on
-/// the second one, or one that passes as a personnummer.</para>
+/// <para>Each line says why the old value was refused, what it was and what is read now. A line break in the old value
+/// counts as a space. "No number" is a value that holds none of the CV's numbers whole. "The user's own -> none" is a
+/// number that passes as a personnummer, or one broken over two lines where nothing says that the halves belong
+/// together.</para>
 /// </summary>
 public partial class PhoneNumberLayoutsTests
 {
@@ -33,45 +34,46 @@ public partial class PhoneNumberLayoutsTests
         counts.ShouldAllBe(line => !line.Contains("NO REASON"), examples);
         counts.ShouldBe(
         [
-            "1464 × a line break: no number -> none",
-            "269 × a line break: no number -> none, and the CV has none",
-            "582 × a line break: no number -> the user's own",
-            "565 × a line break: none -> the user's own",
-            "553 × a line break: the referee's -> the user's own",
-            "680 × a line break: the user's own -> none",
-            "1096 × a line break: the user's own -> the user's own",
-            "625 × a line break: the user's own and more -> none",
-            "754 × a line break: the user's own and more -> the user's own",
-            "934 × a personnummer: no number -> none",
-            "1540 × a personnummer: no number -> none, and the CV has none",
-            "559 × a personnummer: no number -> the user's own",
+            "90 × a line break: no number -> none",
+            "255 × a line break: no number -> none, and the CV has none",
+            "23 × a line break: no number -> the user's own",
+            "768 × a line break: none -> the user's own",
+            "780 × a line break: the referee's -> the user's own",
+            "8362 × a line break: the user's own -> none",
+            "1898 × a line break: the user's own -> the user's own",
+            "2504 × a line break: the user's own and more -> none",
+            "1348 × a line break: the user's own and more -> the user's own",
+            "1188 × a personnummer: no number -> none",
+            "1519 × a personnummer: no number -> none, and the CV has none",
+            "679 × a personnummer: no number -> the user's own",
             "36 × a personnummer: the user's own and more -> none",
-            "2447 × a personnummer: the user's own, like a personnummer -> none",
-            "631 × a personnummer: the user's own, like a personnummer -> the user's own",
-            "4692 × an address: no number -> none",
-            "5380 × an address: no number -> none, and the CV has none",
-            "1118 × an address: no number -> the user's own",
-            "28399 × as before, on one line: the user's own",
-            "4040 × as before: no number",
-            "1705 × as before: none",
-            "855 × as before: none, and the CV has none",
-            "17786 × as before: the referee's",
-            "24807 × as before: the user's own",
+            "2601 × a personnummer: the user's own, like a personnummer -> none",
+            "752 × a personnummer: the user's own, like a personnummer -> the user's own",
+            "5862 × an address: no number -> none",
+            "5236 × an address: no number -> none, and the CV has none",
+            "1347 × an address: no number -> the user's own",
+            "31544 × as before, on one line: the user's own",
+            "4409 × as before: no number",
+            "3036 × as before: none",
+            "832 × as before: none, and the CV has none",
+            "22601 × as before: the referee's",
+            "35974 × as before: the user's own",
             "300 × as before: the user's own and more",
-            "14394 × dates: no number -> none",
-            "12833 × dates: no number -> none, and the CV has none",
-            "4792 × dates: no number -> the user's own",
+            "29884 × dates: no number -> none",
+            "15149 × dates: no number -> none, and the CV has none",
+            "11630 × dates: no number -> the user's own",
             "54 × dates: the user's own and more -> none",
-            "19539 × several of them: no number -> none",
-            "6877 × several of them: no number -> none, and the CV has none",
-            "12420 × several of them: no number -> the user's own",
-            "426 × several of them: none -> the user's own",
-            "609 × several of them: the referee's -> the user's own",
-            "695 × several of them: the user's own -> the user's own",
-            "296 × several of them: the user's own and more -> none",
-            "161 × several of them: the user's own and more -> the user's own",
-            "772 × several of them: the user's own, like a personnummer -> none",
-            "469 × several of them: the user's own, like a personnummer -> the user's own",
+            "27147 × several of them: no number -> none",
+            "6509 × several of them: no number -> none, and the CV has none",
+            "15125 × several of them: no number -> the user's own",
+            "708 × several of them: none -> the user's own",
+            "699 × several of them: the referee's -> the user's own",
+            "327 × several of them: the user's own -> none",
+            "1128 × several of them: the user's own -> the user's own",
+            "691 × several of them: the user's own and more -> none",
+            "290 × several of them: the user's own and more -> the user's own",
+            "841 × several of them: the user's own, like a personnummer -> none",
+            "518 × several of them: the user's own, like a personnummer -> the user's own",
         ], examples);
     }
 
@@ -82,8 +84,8 @@ public partial class PhoneNumberLayoutsTests
     {
         var cvs = PhoneNumberLayouts.All().Where(cv => cv.Text.Contains(PhoneNumberLayouts.Link, StringComparison.Ordinal)).ToList();
 
-        cvs.Count(cv => !_sut.Segment(cv.Text).Content.Contact.Links.Contains(PhoneNumberLayouts.Link)).ShouldBe(5018);
-        cvs.Count.ShouldBe(14_586);
+        cvs.Count(cv => !_sut.Segment(cv.Text).Content.Contact.Links.Contains(PhoneNumberLayouts.Link)).ShouldBe(6319);
+        cvs.Count.ShouldBe(18_711);
     }
 
     // Without a known heading the unsorted text is the whole CV, and the first 2 000 characters of it are kept. The line
@@ -94,7 +96,7 @@ public partial class PhoneNumberLayoutsTests
         var kept = PhoneNumberLayouts.All().Where(cv => cv.Text.EndsWith("körkort.", StringComparison.Ordinal))
             .Select(cv => _sut.Segment(cv.Text).Content.Preamble!).ToList();
 
-        kept.Count.ShouldBe(1122);
+        kept.Count.ShouldBe(1406);
         kept.ShouldAllBe(text => text.Contains("Testare, Exempel AB") && !text.Contains("körkort"));
     }
 
@@ -106,7 +108,7 @@ public partial class PhoneNumberLayoutsTests
             return $"as before: {now}";
 
         // A number that was broken over two lines had its line break in it.
-        if (before is not null && after == OneSpace().Replace(before, " "))
+        if (before is not null && after == OnOneLine(before))
             return $"as before, on one line: {now}";
 
         return $"{(reasons.Count switch { 0 => "NO REASON", 1 => reasons.Single(), _ => "several of them" })}: {was} -> {now}";
@@ -148,11 +150,17 @@ public partial class PhoneNumberLayoutsTests
         null => cv.OwnNumbers.Length == 0 ? "none, and the CV has none" : "none",
         PhoneNumberLayouts.RefereesNumber => "the referee's",
         PhoneNumberLayouts.NumberLikeAPersonnummer when cv.OwnNumbers.Contains(phone) => "the user's own, like a personnummer",
-        _ when cv.OwnNumbers.Contains(OneSpace().Replace(phone, " ")) => "the user's own",
-        _ when cv.OwnNumbers.Any(own => phone.Contains(own, StringComparison.Ordinal)) => "the user's own and more",
+        _ when cv.OwnNumbers.Contains(OnOneLine(phone)) => "the user's own",
+        _ when cv.OwnNumbers.Any(own => OnOneLine(phone).Contains(own, StringComparison.Ordinal)) => "the user's own and more",
         _ => "no number",
     };
 
+    // "070-" above "000 00 00" is "070-000 00 00".
+    private static string OnOneLine(string phone) => OneSpace().Replace(BreakAfterAHyphen().Replace(phone, string.Empty), " ");
+
     [GeneratedRegex(@"\s+")]
     private static partial Regex OneSpace();
+
+    [GeneratedRegex(@"(?<=-)\s*\n\s*")]
+    private static partial Regex BreakAfterAHyphen();
 }

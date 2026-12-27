@@ -30,10 +30,13 @@ internal static class PhoneNumberLayouts
         ("070-000 00 00", "070-000 00 00"), ("08-000 00 00", "08-000 00 00"), ("+46 70 000 00 00", "+46 70 000 00 00"),
         ("0046 70 000 00 00", "0046 70 000 00 00"), ("(070) 111 11 11", "070) 111 11 11"), ("Tel: 010-111 11 11", "010-111 11 11"),
         ("www.example.se/070-0000000", "070-0000000"), ("Mobil: " + NumberLikeAPersonnummer, NumberLikeAPersonnummer),
-        // Broken over two lines, at every place.
+        // From another country.
+        ("+358 40 000 0000", "+358 40 000 0000"), ("0045 20 00 00 00", "0045 20 00 00 00"),
+        // Broken over two lines: a mobile number between any two groups but the first, and a landline number at each.
         ("070-222\n22 22", "070-222 22 22"), ("070-222 22\n22", "070-222 22 22"), ("+46\n70 222 22 22", "+46 70 222 22 22"),
         ("+46 70\n000 00 00", "+46 70 000 00 00"), ("+46 70 222\n22 22", "+46 70 222 22 22"), ("+46 70 222 22\n22", "+46 70 222 22 22"),
-        ("08-222\n22 22", "08-222 22 22"), ("08-222 22\n22", "08-222 22 22"),
+        ("08-\n222 22 22", "08-222 22 22"), ("08-222\n22 22", "08-222 22 22"), ("08-222 22\n22", "08-222 22 22"),
+        ("+358 40 000\n0000", "+358 40 000 0000"),
         ("412 58 Göteborg", null), ("Lgh 0903", null), ("1985", null), ("850312", null), ("2019 - 2023", null), (Dates[6], null),
         (Dates[0], null), (Dates[1], null), ("Född: " + Dates[2], null), (Dates[3], null),
         (Addresses[0], null), (Addresses[1], null), (Addresses[2], null), ("LinkedIn\n" + Addresses[3], null), ("Personnummer: " + Personnummer[0], null),
@@ -54,7 +57,8 @@ internal static class PhoneNumberLayouts
 
     internal const string Link = "linkedin.com/in/testa-testsson";
 
-    // Every pair with every separator in every CV, and every three in three of the CVs, by turns.
+    // Every pair with every separator in every CV, and every three in three of the CVs, by turns. The number of CVs is no
+    // multiple of three, so what stands third meets all of them.
     internal static IEnumerable<Layout> All()
     {
         var turn = 0;
@@ -91,6 +95,8 @@ internal static class PhoneNumberLayouts
         part => $"Testa Testsson\n\nErfarenhet\n{Job}\n\nReferenser\nChef Chefsson\n{RefereesNumber}\n412 58 Göteborg\n\nKontakt\ntesta@example.org\n{part}",
         // The same with a heading that is not known.
         part => $"Testa Testsson\nSäljare\nErfarenheter\nExempel AB, växel {RefereesNumber}\n2019 - 2023\nUtbildning\nExempelgymnasiet\nKontakt\ntesta@example.org\n{part}",
+        // The contact lines come last, right below a referee's number, and nothing above them is a known heading.
+        part => $"Testa Testsson\nSäljare\nKarriär\n{Job}\nReferenspersoner\nChef Chefsson\nEnhetschef\n{RefereesNumber}\nKontakt\ntesta@example.org\n{part}",
         // Jobs and referees under unknown headings, above the first known one.
         part => $"{Own}\n{part}\n\nErfarenheter\n{Job}\n\nReferens\n{Referee}\n\nUtbildning\nExempelgymnasiet",
         // A contact heading inside a job, and under a referee.

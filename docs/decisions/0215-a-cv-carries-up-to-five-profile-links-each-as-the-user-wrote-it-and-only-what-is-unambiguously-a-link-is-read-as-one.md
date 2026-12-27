@@ -86,9 +86,9 @@ nobody listed a job or a list of tools would count as contact text. The rule is 
 - A CV without a single known heading has no part above the first one: all of it is. There only the own line is read, and only
   if it holds an e-mail address.
 - The phone reader asks for the same part when the first number it finds cannot be trusted (`ProfileLinkReader.OwnLines`, #2556).
-  A wrong number is worse than a missing link, so it demands more: the lines end at another person's name, at a period and at a
-  label that does not name a phone number, and they are tied to the user's name. In return it follows the joined lines in a CV
-  without headings too.
+  A wrong number is worse than a missing link, so it demands more: the lines end at another person's name, at a period or a year, and
+  at a label that does not name a phone number. They are tied to the user's name, and lines above the address count only when
+  they reach up to it. In return it follows the joined lines in a CV without headings too.
 
 ### 4. A link is copied, never cut out of what the import reads
 

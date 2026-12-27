@@ -18,6 +18,8 @@ namespace Jobbliggaren.Infrastructure.Resumes.Parsing;
 /// <para>After a refusal only the user's own contact lines are read (<see cref="ProfileLinkReader.OwnLines"/>), and
 /// there only a number that is whole and stands by itself. Somebody else's number, a date or half a number is worse than
 /// none, so when it cannot be told the phone is empty. A number that was broken over two lines is made whole.</para>
+/// <para>A refused run with too few or too many digits was no number in the first place. The next run is then taken, as
+/// if nothing had been refused, unless it is none of the user's own contact numbers and those lines hold one.</para>
 /// </summary>
 internal static partial class PhoneNumberReader
 {
@@ -105,9 +107,11 @@ internal static partial class PhoneNumberReader
             return rest.All(c => char.IsAsciiDigit(c) || char.IsWhiteSpace(c)) ? Joined(run, rest) : null;
         }
 
-        // "08-000 00 00" above "5": nothing says which of them the last digit belongs to.
+        // "08-000 00 00" above "5": nothing says which of them the last digit belongs to. How long a number from another
+        // country is, is never known.
         var next = below.TakeWhile(char.IsAsciiDigit).Count();
-        return digits.Length <= length.Max && (next == 0 || digits.Length + next > length.Max || IsWhole(below)) ? run : null;
+        var ends = next == 0 || IsWhole(below) || (length.Max < MaxDigits && digits.Length + next > length.Max);
+        return digits.Length <= length.Max && ends ? run : null;
     }
 
     // Whether the run may go on from the line above ("+46 70" above "000 00 00"), or is a user name below its label.
@@ -140,7 +144,9 @@ internal static partial class PhoneNumberReader
     private static IEnumerable<ItemWithANumber> ItemsWithANumber(string line)
     {
         var covered = Covered(line);
-        var (opens, ends) = (covered.Length - covered.AsSpan().TrimStart().Length, covered.AsSpan().TrimEnd().Length);
+
+        // A mark at either end is no text of its own: "08-" goes on in the next line.
+        var (opens, ends) = (covered.TakeWhile(c => !IsText(c)).Count(), covered.Length - covered.Reverse().TakeWhile(c => !IsText(c)).Count());
         var start = 0;
         foreach (var end in InlineSeparators.Pattern().Matches(line).Select(separator => separator.Index).Append(line.Length))
         {
@@ -151,14 +157,16 @@ internal static partial class PhoneNumberReader
                 var (before, after) = (Bare(item[..run.Index]), Bare(item[(run.Index + run.Length)..]));
                 yield return new ItemWithANumber(
                     run.Value.Trim(),
-                    runs.Count == 1 && (before.Length == 0 || ProfileLinkReader.IsDetailCaption(before))
-                        && (after.Length == 0 || ProfileLinkReader.IsDetailCaption(after)),
-                    start + run.Index == opens,
-                    start + run.Index + run.Length == ends);
+                    runs.Count == 1 && (before.Length == 0 || ProfileLinkReader.IsPhoneCaption(before))
+                        && (after.Length == 0 || ProfileLinkReader.IsPhoneCaption(after)),
+                    start + run.Index <= opens,
+                    start + run.Index + run.Length >= ends);
             }
 
             start = Math.Min(end + 1, line.Length);
         }
+
+        static bool IsText(char c) => char.IsLetterOrDigit(c) || c == Cover;
     }
 
     // Without what is covered, and without icons, brackets and marks at the ends.
@@ -193,12 +201,16 @@ internal static partial class PhoneNumberReader
     // short to be one, with more than the area code in it ("Lgh 0903"), and the second no postal code.
     private static string? Joined(string first, string second)
     {
-        var number = $"{first} {second}";
+        // "070-" above "000 00 00" is "070-000 00 00".
+        var number = first[^1] is '-' or (>= '\u2010' and <= '\u2015') ? first + second : $"{first} {second}";
         return IsMobileNumber(number)
             || (IsWhole(number) && Digits(first).Length < LengthOf(number).Min && DigitGroups().Count(first) > 1 && Digits(second).Length != 5)
                 ? number
                 : null;
     }
+
+    // As many as a number with its country code can have.
+    private const int MaxDigits = 15;
 
     // How many digits a number that begins like this one may have. No number has the length (int.MaxValue, 0), so a run
     // that is not written as a phone number is never whole.
@@ -207,16 +219,22 @@ internal static partial class PhoneNumberReader
         var none = (int.MaxValue, 0);
         var digits = Digits(run);
         var groups = DigitGroups().Matches(run).Select(group => group.Value).ToArray();
-        if (groups.Skip(1).Any(group => group.Length == 4 && group[..2] is "19" or "20"))
+        if (groups.Length == 0 || groups.Skip(1).Any(group => group.Length == 4 && group[..2] is "19" or "20"))
             return none;
 
         var isInternational = run.StartsWith('+');
         var isWithZeros = !isInternational && digits.StartsWith("00", StringComparison.Ordinal);
+
+        // A date of birth and what follows it, however it is grouped. A first group of three digits is an area code.
+        var hasAnAreaCode = groups[0].Length == 3 && !isInternational && !isWithZeros;
+        if (!hasAnAreaCode && PersonnummerScanner.ScanWithGaps(digits).Count > 0)
+            return none;
+
         if (isInternational || isWithZeros)
         {
             var prefix = isWithZeros ? 2 : 0;
             if (!digits.AsSpan(prefix).StartsWith("46"))
-                return isWithZeros && digits is [_, _, '0', ..] ? none : (prefix + 8, 15);
+                return isWithZeros && digits is [_, _, '0', ..] ? none : (prefix + 8, MaxDigits);
 
             // "+46 (0)70": the zero is written, and is no part of the number.
             prefix += 2;
@@ -225,10 +243,6 @@ internal static partial class PhoneNumberReader
 
             return digits.Length > prefix && digits[prefix] == '7' ? (prefix + 9, prefix + 9) : (prefix + 7, prefix + 9);
         }
-
-        // A date of birth and four digits, in groups of its own.
-        if (groups.Length == 0 || (groups[0].Length != 3 && PersonnummerScanner.ScanWithGaps(digits).Count > 0))
-            return none;
 
         var isMobile = digits.StartsWith("07", StringComparison.Ordinal);
         return groups[0].Length switch
@@ -242,7 +256,7 @@ internal static partial class PhoneNumberReader
         };
     }
 
-    // "08 01 01 1234", "08-21-10-24".
+    // Groups of two digits, as in "08-21-10-24".
     private static bool IsWrittenAsADate(string[] groups) =>
         groups is [_, { Length: 2 }, { Length: 2 }, ..] && (groups.Length != 4 || groups[3].Length != 2);
 

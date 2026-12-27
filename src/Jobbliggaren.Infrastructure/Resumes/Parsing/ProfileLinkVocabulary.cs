@@ -14,7 +14,8 @@ internal sealed record ProfileLinkVocabulary(
     IReadOnlyList<ProfileLinkVocabulary.ProfileAddress> Addresses,
     FrozenSet<string> TopDomains,
     FrozenSet<string> TopDomainsAfterWww,
-    FrozenSet<string> Captions)
+    FrozenSet<string> Captions,
+    FrozenSet<string> PhoneCaptions)
 {
     /// <summary>Where a service keeps a person's page: a host and the start of the path.</summary>
     internal sealed record ProfileAddress(string Host, string Path);
@@ -36,7 +37,7 @@ internal sealed record ProfileLinkVocabulary(
         if (file is not
             {
                 Version: > 0, ServiceLabels.Count: > 0, SiteLabels.Count: > 0, Addresses.Count: > 0,
-                TopDomains.Count: > 0, TopDomainsAfterWww.Count: > 0, Captions.Count: > 0
+                TopDomains.Count: > 0, TopDomainsAfterWww.Count: > 0, Captions.Count: > 0, PhoneCaptions.Count: > 0
             })
         {
             throw new InvalidOperationException($"{ResourceName} lacks a version or one of its lists.");
@@ -49,7 +50,8 @@ internal sealed record ProfileLinkVocabulary(
             [.. file.Addresses.Select(ToAddress)],
             file.TopDomains.ToFrozenSet(StringComparer.Ordinal),
             file.TopDomainsAfterWww.ToFrozenSet(StringComparer.Ordinal),
-            file.Captions.ToFrozenSet(StringComparer.Ordinal));
+            file.Captions.Concat(file.PhoneCaptions).ToFrozenSet(StringComparer.Ordinal),
+            file.PhoneCaptions.ToFrozenSet(StringComparer.Ordinal));
     }
 
     private static ProfileAddress ToAddress(string entry)
@@ -67,5 +69,6 @@ internal sealed record ProfileLinkVocabulary(
         IReadOnlyList<string> Addresses,
         IReadOnlyList<string> TopDomains,
         IReadOnlyList<string> TopDomainsAfterWww,
-        IReadOnlyList<string> Captions);
+        IReadOnlyList<string> Captions,
+        IReadOnlyList<string> PhoneCaptions);
 }

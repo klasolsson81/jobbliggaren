@@ -176,8 +176,7 @@ public class GetCvSectionSuggestionsEndpointTests(ApiFactory factory)
                 Occupations: new(new[] { vardGroup }, []),
                 Skills: new([]),
                 Locations: new(Array.Empty<string>(), [], false),
-                EmploymentTypes: new(Array.Empty<string>()),
-                Experience: new(null)),
+                EmploymentTypes: new(Array.Empty<string>())),
             ct);
         setPrefs.IsSuccessStatusCode.ShouldBeTrue(
             $"kunde inte sätta matchningsinställningar: {setPrefs.StatusCode}");

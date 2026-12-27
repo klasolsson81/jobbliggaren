@@ -596,8 +596,7 @@ public class JobSeekerWriteRaceTests(ApiFactory factory)
               "occupations": {"preferredOccupationGroups": ["grp_a", "grp_b"], "preferredOccupationExperience": [{"conceptId": "grp_a", "years": 4}]},
               "skills": {"preferredSkills": ["sk_a", "sk_b"]},
               "locations": {"preferredRegions": ["reg_a"], "preferredMunicipalities": ["kn_a"], "preferredRemote": true},
-              "employmentTypes": {"preferredEmploymentTypes": ["et_a"]},
-              "experience": {"experienceYears": 7}
+              "employmentTypes": {"preferredEmploymentTypes": ["et_a"]}
             }
             """,
             ct)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
@@ -608,7 +607,6 @@ public class JobSeekerWriteRaceTests(ApiFactory factory)
             preferredEmploymentTypes: ["et_a"],
             preferredMunicipalities: ["kn_a"],
             preferredSkills: ["sk_a", "sk_b"],
-            experienceYears: 7,
             preferredOccupationExperience: [new OccupationExperience("grp_a", 4)],
             preferredRemote: true).Value);
 
@@ -648,6 +646,5 @@ public class JobSeekerWriteRaceTests(ApiFactory factory)
         stored.PreferredMunicipalities.ShouldBe(seeded.PreferredMunicipalities);
         stored.PreferredRemote.ShouldBe(seeded.PreferredRemote);
         stored.PreferredEmploymentTypes.ShouldBe(seeded.PreferredEmploymentTypes);
-        stored.ExperienceYears.ShouldBe(seeded.ExperienceYears);
     }
 }

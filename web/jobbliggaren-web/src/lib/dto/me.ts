@@ -115,8 +115,8 @@ export const jobSeekerProfileSchema = z.object({
   // STEG 3 / ADR 0079 (Beslut 1): the CV-seeded, editable, trusted skill chips.
   // Backend always returns the list (`IReadOnlyList<string>` never null) →
   // required key (`undefined` would mask contract drift).
-  // The payload also carries a general `experienceYears`, dropped here: years
-  // belong to an occupation (#2516).
+  // An api from before #2516 also sends a general `experienceYears`, dropped here:
+  // years belong to an occupation.
   preferredSkills: z.array(z.string()).readonly(),
   // exp-per-occ (ADR 0079-amendment PR-4): the persisted per-occupation
   // experience overlay — a SPARSE subset of `preferredOccupationGroups`, each

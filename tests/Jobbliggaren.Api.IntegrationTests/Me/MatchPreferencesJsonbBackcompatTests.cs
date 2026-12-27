@@ -28,7 +28,7 @@ namespace Jobbliggaren.Api.IntegrationTests.MyProfile;
 // redan-persistent form. RÖD tills MatchPreferences + konvertern bär municipality-nyckeln.
 // Test-isolation: rensa job_seekers på BÅDE entry OCH exit (#300 PR-4, senior-cto-advisor;
 // #352 generaliserade detta till MalformedJsonbSeedTestBase). Flera tester nedan seedar
-// AVSIKTLIGT trasig MatchPreferences-jsonb (ExperienceYears="five"/5.5/71 — fail-closed-
+// AVSIKTLIGT trasig MatchPreferences-jsonb (Years="five"/5.5/71 — fail-closed-
 // testerna) som konvertern inte kan läsa. I [Collection("Api")] delas EN Testcontainers-DB,
 // så en sådan rad poison:ar varje grann-test som gör en bred JobSeekers.ToListAsync (t.ex.
 // JobAdMatchDetailEndpointTests.FindSeekerByStatedOccupation). Clean-on-entry ENSAM räcker
@@ -221,20 +221,19 @@ public sealed class MatchPreferencesJsonbBackcompatTests(ApiFactory factory)
     }
 
     // ===============================================================
-    // STEG 3 (ADR 0079) — PreferredSkills (5th list) + ExperienceYears (numeric key).
-    // Same backcompat contract as municipalities: a row written before STEG 3 lacks
-    // both keys → empty skills + null experience, never a crash. Plus the NEW numeric
-    // branch (ReadNullableInt) tolerance.
+    // STEG 3 (ADR 0079) — PreferredSkills (5th list), and the numeric years of the per-occupation
+    // overlay. Same backcompat contract as municipalities: a row written before STEG 3 lacks the
+    // keys → empty, never a crash.
     // ===============================================================
 
     [Fact]
-    public async Task OldRow_WithoutSkillOrExperienceKeys_DeserializesToEmptyAndNull()
+    public async Task OldRow_WithoutSkillOrOccupationExperienceKeys_DeserializesToEmpty()
     {
         var ct = TestContext.Current.CancellationToken;
         var seeker = await SeedSeekerAsync(null, ct);
 
         // A row written before STEG 3: the four dimensions exist, but no
-        // "PreferredSkills" / "ExperienceYears" keys.
+        // "PreferredSkills" / "PreferredOccupationExperience" keys.
         var legacyJson = """
             {"PreferredOccupationGroups":["grp_12345"],"PreferredRegions":["stockholm_AB"],"PreferredEmploymentTypes":["et_fast"],"PreferredMunicipalities":["sthlm_kn"]}
             """;
@@ -243,7 +242,7 @@ public sealed class MatchPreferencesJsonbBackcompatTests(ApiFactory factory)
         var prefs = await ReloadPreferencesAsync(seeker.Id, ct);
 
         prefs.PreferredSkills.ShouldBeEmpty();
-        prefs.ExperienceYears.ShouldBeNull();
+        prefs.PreferredOccupationExperience.ShouldBeEmpty();
         // No regression on the existing dimensions.
         prefs.PreferredOccupationGroups.ShouldBe(["grp_12345"]);
         prefs.PreferredMunicipalities.ShouldBe(["sthlm_kn"]);
@@ -267,112 +266,84 @@ public sealed class MatchPreferencesJsonbBackcompatTests(ApiFactory factory)
             .PreferredSkills.ShouldBe(["skill_java", "skill_spring"]); // sorterad ordinal
     }
 
-    [Fact]
-    public async Task ExperienceYearsKey_NumberForm_ReadsAsInt()
+    // #2516 — a row that still holds the retired general years: written before the key was removed, or
+    // by a container of the previous version during a release. It is read whatever the key holds, and the
+    // next write of the column leaves the key out with the years per occupation intact.
+    [Theory]
+    [InlineData("7")]
+    [InlineData("null")]
+    [InlineData("71")]
+    public async Task RowWithTheRetiredExperienceYearsKey_IsRead_AndTheNextWriteDropsTheKey(string retired)
     {
         var ct = TestContext.Current.CancellationToken;
         var seeker = await SeedSeekerAsync(null, ct);
         await SetRawMatchPreferencesAsync(seeker.Id.Value,
-            """{"ExperienceYears":5}""", ct);
+            $$"""
+            {"PreferredOccupationGroups":["grp_a","grp_b"],"PreferredRegions":[],"PreferredEmploymentTypes":[],"PreferredMunicipalities":[],"PreferredSkills":["sk_a"],"ExperienceYears":{{retired}},"PreferredOccupationExperience":[{"ConceptId":"grp_a","Years":4},{"ConceptId":"grp_b","Years":null}],"PreferredRemote":true}
+            """, ct);
+        OccupationExperience[] years = [new("grp_a", 4), new("grp_b", null)];
 
-        (await ReloadPreferencesAsync(seeker.Id, ct)).ExperienceYears.ShouldBe(5);
+        var read = await ReloadPreferencesAsync(seeker.Id, ct);
+
+        read.PreferredOccupationGroups.ShouldBe(["grp_a", "grp_b"]);
+        read.PreferredSkills.ShouldBe(["sk_a"]);
+        read.PreferredOccupationExperience.ShouldBe(years);
+        read.PreferredRemote.ShouldBeTrue();
+
+        using (var scope = Factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var clock = scope.ServiceProvider.GetRequiredService<IDateTimeProvider>();
+            var tracked = await db.JobSeekers.SingleAsync(js => js.Id == seeker.Id, ct);
+            tracked.UpdateMatchPreferences(tracked.MatchPreferences.WithSkills(["sk_z"]).Value, clock);
+            await db.SaveChangesAsync(ct);
+        }
+
+        (await ReadRawMatchPreferencesAsync(seeker.Id.Value, ct)).ShouldNotContain("\"ExperienceYears\"");
+        var rewritten = await ReloadPreferencesAsync(seeker.Id, ct);
+        rewritten.PreferredSkills.ShouldBe(["sk_z"]);
+        rewritten.PreferredOccupationExperience.ShouldBe(years);
     }
 
-    [Fact]
-    public async Task ExperienceYearsKey_ExplicitNull_ReadsAsNull()
+    // Default-deny on the one numeric value: a non-number, a fraction and a number outside 0..70 (which
+    // the domain re-validation refuses) are corruption, so the EF read throws and nothing is coerced.
+    [Theory]
+    [InlineData("\"five\"")]
+    [InlineData("5.5")]
+    [InlineData("71")]
+    public async Task OccupationYears_InACorruptForm_FailsClosed(string years)
     {
         var ct = TestContext.Current.CancellationToken;
         var seeker = await SeedSeekerAsync(null, ct);
         await SetRawMatchPreferencesAsync(seeker.Id.Value,
-            """{"ExperienceYears":null}""", ct);
-
-        (await ReloadPreferencesAsync(seeker.Id, ct)).ExperienceYears.ShouldBeNull();
-    }
-
-    [Fact]
-    public async Task ExperienceYearsKey_NonNumericForm_FailsClosed()
-    {
-        // Default-deny: a string in the numeric key is corruption → JsonException
-        // surfaces as the EF read throwing (never a silent coercion to 0).
-        var ct = TestContext.Current.CancellationToken;
-        var seeker = await SeedSeekerAsync(null, ct);
-        await SetRawMatchPreferencesAsync(seeker.Id.Value,
-            """{"ExperienceYears":"five"}""", ct);
+            $$"""{"PreferredOccupationGroups":["grp_a"],"PreferredOccupationExperience":[{"ConceptId":"grp_a","Years":{{years}}}]}""",
+            ct);
 
         await Should.ThrowAsync<Exception>(async () =>
             await ReloadPreferencesAsync(seeker.Id, ct));
     }
 
     [Fact]
-    public async Task ExperienceYearsKey_FractionalNumberForm_FailsClosed()
-    {
-        // Default-deny inside the NUMERIC branch: a fractional Number is a distinct
-        // code path from a non-numeric token ("five" above hits the default branch;
-        // 5.5 hits Number + !TryGetInt32). No silent truncation to 5 — the read throws.
-        var ct = TestContext.Current.CancellationToken;
-        var seeker = await SeedSeekerAsync(null, ct);
-        await SetRawMatchPreferencesAsync(seeker.Id.Value,
-            """{"ExperienceYears":5.5}""", ct);
-
-        await Should.ThrowAsync<Exception>(async () =>
-            await ReloadPreferencesAsync(seeker.Id, ct));
-    }
-
-    [Fact]
-    public async Task ExperienceYearsKey_OutOfRangeNumber_FailsClosedViaDomainReValidation()
-    {
-        // A stored experience figure outside 0..70 is corruption: the read path
-        // re-runs MatchPreferences.Create (the single source of invariants) and the
-        // ExperienceYearsOutOfRange failure surfaces as the EF read throwing — never a
-        // silent clamp. This exercises the domain re-validation throw branch (distinct
-        // from ReadNullableInt's own token-shape throws above).
-        var ct = TestContext.Current.CancellationToken;
-        var seeker = await SeedSeekerAsync(null, ct);
-        await SetRawMatchPreferencesAsync(seeker.Id.Value,
-            """{"ExperienceYears":71}""", ct);
-
-        await Should.ThrowAsync<Exception>(async () =>
-            await ReloadPreferencesAsync(seeker.Id, ct));
-    }
-
-    [Fact]
-    public async Task Write_EmitsSkillsArrayAndExperienceNumber()
+    public async Task NewForm_WithSkillsAndOccupationYears_RoundTripsThroughEf()
     {
         var ct = TestContext.Current.CancellationToken;
         var prefs = MatchPreferences.Create(
-            preferredOccupationGroups: null,
-            preferredRegions: null,
-            preferredEmploymentTypes: null,
-            preferredMunicipalities: null,
-            preferredSkills: ["skill_java", "skill_spring"],
-            experienceYears: 7).Value;
-        var seeker = await SeedSeekerAsync(prefs, ct);
-
-        var raw = await ReadRawMatchPreferencesAsync(seeker.Id.Value, ct);
-
-        raw.ShouldContain("\"PreferredSkills\"");
-        raw.ShouldContain("skill_java");
-        raw.ShouldContain("\"ExperienceYears\"");
-        raw.ShouldContain("7");
-    }
-
-    [Fact]
-    public async Task NewForm_WithSkillsAndExperience_RoundTripsThroughEf()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        var prefs = MatchPreferences.Create(
-            preferredOccupationGroups: ["grp_12345"],
+            preferredOccupationGroups: ["grp_12345", "grp_67890"],
             preferredRegions: ["stockholm_AB"],
             preferredEmploymentTypes: ["et_fast"],
             preferredMunicipalities: ["sthlm_kn"],
             preferredSkills: ["skill_spring", "skill_java"],
-            experienceYears: 0).Value;
+            preferredOccupationExperience:
+            [
+                new OccupationExperience("grp_12345", 0),
+                new OccupationExperience("grp_67890", null),
+            ]).Value;
         var seeker = await SeedSeekerAsync(prefs, ct);
 
         var reloaded = await ReloadPreferencesAsync(seeker.Id, ct);
 
         reloaded.PreferredSkills.ShouldBe(["skill_java", "skill_spring"]); // sorterad ordinal
-        reloaded.ExperienceYears.ShouldBe(0); // zero preserved (distinct from null)
-        reloaded.ShouldBe(prefs); // strukturell equality bevarad (inkl. skills + experience)
+        reloaded.PreferredOccupationExperience.Select(e => e.Years).ShouldBe([0, null]); // zero is not "not stated"
+        reloaded.ShouldBe(prefs); // strukturell equality bevarad
     }
 }

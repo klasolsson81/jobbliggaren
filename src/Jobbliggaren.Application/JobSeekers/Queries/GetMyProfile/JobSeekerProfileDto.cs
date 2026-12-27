@@ -47,7 +47,6 @@ public sealed record JobSeekerProfileDto(
     IReadOnlyList<string> PreferredMunicipalities,
     bool PreferredRemote,
     IReadOnlyList<string> PreferredSkills,
-    int? ExperienceYears,
     IReadOnlyList<OccupationExperienceDto> PreferredOccupationExperience)
 {
     public static JobSeekerProfileDto FromDomain(JobSeeker js) => new(
@@ -72,7 +71,6 @@ public sealed record JobSeekerProfileDto(
         js.MatchPreferences.PreferredMunicipalities,
         js.MatchPreferences.PreferredRemote,
         js.MatchPreferences.PreferredSkills,
-        js.MatchPreferences.ExperienceYears,
         [.. js.MatchPreferences.PreferredOccupationExperience
             .Select(e => new OccupationExperienceDto(e.ConceptId, e.Years))]);
 }

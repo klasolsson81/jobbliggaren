@@ -125,6 +125,36 @@ internal readonly partial struct DottedHeader(CvParsingLexiconData lexicon, CvPl
     }
 
     /// <summary>
+    /// One of the fields of a line is written as an employer's name, whatever stands beside it: "Exempel AB, Kista",
+    /// "Exempel AB i Kista" and "Olika befattningar, Exempel AB". In a line with a dot only the first counts, as above.
+    /// </summary>
+    internal bool HoldsAFieldWrittenAsAnEmployer(string line)
+    {
+        if (line.Length > MaxLineLength)
+            return false;
+
+        var isPlace = IsPlaceOrUnit;
+        var fields = Items(line).Where(item => !isPlace(item));
+        return (HoldsADot(line) ? fields.Take(1) : fields).Any(IsWrittenAsAnEmployer);
+    }
+
+    // The field opens with an employer's name, or holds one and is written as a name: "Exempel Konsult i Kista AB",
+    // "Konsultuppdrag via Exempel AB". A sentence has other words in lower case ("Skötte driften åt Nordprov AB").
+    // The last word is not asked, because it can be the form of the name ("Exempels kommun").
+    private bool IsWrittenAsAnEmployer(string field)
+    {
+        if (Names(field) is [var first, ..] && EmployerFirst.NamesOneOrganisation(first))
+            return true;
+
+        var words = field.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        return words[..^1].All(word => word.Length <= LongestSmallWord || !char.IsLower(word[0]))
+            && HoldsAnEmployersName(field);
+    }
+
+    // "i", "via", "och" and "för" stand in lower case in a name.
+    private const int LongestSmallWord = 3;
+
+    /// <summary>
     /// The line names one thing, or that and its place, wherever a date stands in it: "Exempel Cars (2015–2023)".
     /// </summary>
     internal bool NamesOneThing(string line)
@@ -145,6 +175,10 @@ internal readonly partial struct DottedHeader(CvParsingLexiconData lexicon, CvPl
         var self = this;
         return Names(line).Any(name => self.NamesARole(name, ParsedSectionKind.Experience));
     }
+
+    /// <summary>The first name in the line is a role the vocabulary knows.</summary>
+    internal bool OpensWithAKnownRole(string line) =>
+        line.Length <= MaxLineLength && Names(line) is [var first, ..] && NamesARole(first, ParsedSectionKind.Experience);
 
     /// <summary>The line says something besides a date.</summary>
     internal bool NamesAnything(string line) => line.Length > MaxLineLength || Names(line).Count > 0;

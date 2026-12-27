@@ -83,7 +83,9 @@ internal sealed partial class HeadingDrivenResumeSegmenter
                 }
             }
             else if (IsAnEmployersOwnBlock(lines, start, end, own, kind, vocabulary)
-                || (kind == ParsedSectionKind.Experience && HoldsAnEmployerAndNoRole(lines, start, end, own, vocabulary)))
+                || (kind == ParsedSectionKind.Experience
+                    && (HoldsAnEmployerAndNoRole(lines, start, end, own, vocabulary)
+                        || HoldsAnEmployersLine(lines, start, end, own, vocabulary))))
             {
                 break;
             }
@@ -151,15 +153,25 @@ internal sealed partial class HeadingDrivenResumeSegmenter
             && own.All(entry => !Builds(entry, ParsedSectionKind.Experience) || DottedHeader.HoldsADate(entry.Fields.Title!));
     }
 
-    // Every entry of the block has a known role for title or, where none could be built, its first line holds one.
+    // A block that no entry could be built from holds a line that names an employer and no known role. Without a
+    // blank line above it, "Exempel AB, Kista" stands in the block of the dotted job before it.
+    private static bool HoldsAnEmployersLine(
+        CvLine[] lines, int start, int end, List<OccurrenceEntry> own, EntryVocabulary vocabulary) =>
+        !own.Any(entry => Builds(entry, ParsedSectionKind.Experience))
+        && lines[start..end].Select(line => line.Text).Any(text =>
+            vocabulary.Dotted.HoldsAFieldWrittenAsAnEmployer(text) && !vocabulary.Dotted.HoldsAKnownRole(text));
+
+    // Every entry of the block has a known role for title or, where none could be built, the block is dated and its
+    // first line opens with one. "Utbildning till undersköterska" and "Undersköterska" alone may be headings.
     private static bool IsAJob(
         CvLine[] lines, int start, int end, List<OccurrenceEntry> own, ParsedSectionKind kind, EntryVocabulary vocabulary)
     {
         var built = own.Where(entry => Builds(entry, kind)).ToList();
         return built.Count > 0
             ? built.All(entry => vocabulary.Dotted.NamesARole(entry.Fields.Title!, kind))
-            : lines[start..end].Select(line => line.Text).Where(vocabulary.Dotted.NamesAnything).Take(1)
-                .Any(vocabulary.Dotted.HoldsAKnownRole);
+            : lines[start..end].Any(line => DottedHeader.HoldsADate(line.Text))
+                && lines[start..end].Select(line => line.Text).Where(vocabulary.Dotted.NamesAnything).Take(1)
+                    .Any(vocabulary.Dotted.OpensWithAKnownRole);
     }
 
     // A block with no date in it that could not be read, or that was read with no role: a heading the lexicon
@@ -198,7 +210,7 @@ internal sealed partial class HeadingDrivenResumeSegmenter
             }
             else if (!DottedHeader.HoldsADot(text))
             {
-                if (MayBeAHeader(text, vocabulary))
+                if (MayBeAHeader(text, kind, vocabulary))
                     return null;
                 continue;
             }
@@ -238,10 +250,12 @@ internal sealed partial class HeadingDrivenResumeSegmenter
         bool IsDateRow(int row) => DatePatterns.IsDateOnlyLine(lines[row].Text.Trim());
     }
 
-    // A line that is no header the vocabularies know, and may be one all the same.
-    private static bool MayBeAHeader(string line, EntryVocabulary vocabulary) =>
+    // A line that is no header the vocabularies know, and may be one all the same. In a job section it may also be
+    // the employer of the roles below it, with a place no vocabulary knows.
+    private static bool MayBeAHeader(string line, ParsedSectionKind kind, EntryVocabulary vocabulary) =>
         DottedHeader.HoldsADot(line) || DottedHeader.HoldsADate(line)
-        || vocabulary.Dotted.NamesAnEmployer(line) || vocabulary.Dotted.NamesARoleAndItsEmployer(line);
+        || vocabulary.Dotted.NamesAnEmployer(line) || vocabulary.Dotted.NamesARoleAndItsEmployer(line)
+        || (kind == ParsedSectionKind.Experience && vocabulary.Dotted.HoldsAFieldWrittenAsAnEmployer(line));
 
     private static CvLine[] WithDashes(CvLine[] lines, IReadOnlyList<Block> blocks)
     {
@@ -277,7 +291,7 @@ internal sealed partial class HeadingDrivenResumeSegmenter
                 || entries[i].Fields != new EntryReading(role, employer, date)
                 || !Builds(entries[i], kind)
                 || DescriptionOf(entries[i])?.Split('\n').All(SectionEntry.LineFits) == false
-                || entries[i].Entry.Below.Any(paragraph => paragraph.Any(line => MayBeAHeader(line.Text, vocabulary))))
+                || entries[i].Entry.Below.Any(paragraph => paragraph.Any(line => MayBeAHeader(line.Text, kind, vocabulary))))
             {
                 return false;
             }

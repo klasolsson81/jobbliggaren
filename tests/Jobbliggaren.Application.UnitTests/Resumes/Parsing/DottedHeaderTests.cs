@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Jobbliggaren.Application.Resumes.Abstractions;
 using Jobbliggaren.Domain.Resumes.Parsing;
 using Jobbliggaren.Infrastructure.Resumes.Parsing;
 using Shouldly;
@@ -296,11 +297,32 @@ public class DottedHeaderTests
     [InlineData("Montör, Nordprov AB / 2018 – 2023 // • Utbildning och kurser // Civilingenjör · Exempels tekniska högskola / 2012 – 2017")]
     [InlineData("Montör, Nordprov AB / 2018 – 2023 // Utbildning och kurser. // Civilingenjör · Exempels tekniska högskola / 2012 – 2017")]
     [InlineData("Montör, Nordprov AB / 2018 – 2023 // Utbildning och kurser. / • Undersköterska 2012 // Civilingenjör · Exempels tekniska högskola / 2012 – 2017")]
+    // The same where the heading names an occupation (the read of the last push).
+    [InlineData("Montör, Nordprov AB / 2018 – 2023 // Utbildning till undersköterska // Undersköterska · Exempels folkhögskola / 2015 – 2016")]
+    [InlineData("Montör, Nordprov AB / 2018 – 2023 // Utbildning till undersköterska: // Undersköterska · Exempels folkhögskola / 2015 – 2016")]
+    [InlineData("Montör, Nordprov AB / 2018 – 2023 // Utbildning till undersköterska. // Undersköterska · Exempels folkhögskola / 2015 – 2016")]
+    [InlineData("Montör, Nordprov AB / 2018 – 2023 // Utbildning (undersköterska) // Undersköterska · Exempels folkhögskola / 2015 – 2016")]
+    [InlineData("Montör, Nordprov AB / 2018 – 2023 // Undersköterska // Undersköterska · Exempels folkhögskola / 2015 – 2016")]
+    [InlineData("Montör, Nordprov AB / 2018 – 2023 // Utbildning till undersköterska / 2015 – 2016 // Undersköterska · Exempels folkhögskola / 2015 – 2016")]
+    [InlineData("Montör, Nordprov AB / 2018 – 2023 // Studier till civilingenjör // Civilingenjör · Exempels tekniska högskola / 2012 – 2017")]
+    [InlineData("Montör, Nordprov AB / 2018 – 2023 // Utbildning · Undersköterska / 2012 – 2014 // Undersköterska · Exempels folkhögskola / 2015 – 2016")]
+    // An employer's own line between two dotted jobs, with no blank line in the section.
+    [InlineData("Montör · Nordprov AB / 2020 – 2023 / Exempel AB, Kista / Distriktschef · Region Dalarna / 2017 – 2020 / Säljare · Region Dalarna / 2015 – 2017")]
+    [InlineData("Montör · Nordprov AB / 2020 – 2023 / Exempel AB i Kista / Distriktschef · Region Dalarna / 2017 – 2020 / Säljare · Region Dalarna / 2015 – 2017")]
+    [InlineData("Montör · Nordprov AB / 2020 – 2023 / Exempel Konsult i Kista AB / Distriktschef · Region Dalarna / 2017 – 2020 / Säljare · Region Dalarna / 2015 – 2017")]
+    [InlineData("Montör · Nordprov AB / 2020 – 2023 / Exempels kommun, Kista / Distriktschef · Region Dalarna / 2017 – 2020 / Säljare · Region Dalarna / 2015 – 2017")]
+    [InlineData("Montör · Nordprov AB / 2020 – 2023 / Exempels kommun i Kista / Distriktschef · Region Dalarna / 2017 – 2020 / Säljare · Region Dalarna / 2015 – 2017")]
+    [InlineData("Montör · Nordprov AB / 2020 – 2023 / Kista, Exempel AB / Distriktschef · Region Dalarna / 2017 – 2020 / Säljare · Region Dalarna / 2015 – 2017")]
+    [InlineData("Montör · Nordprov AB / 2020 – 2023 / Arbetsgivare: Exempel AB, Kista / Distriktschef · Region Dalarna / 2017 – 2020 / Säljare · Region Dalarna / 2015 – 2017")]
+    [InlineData("Montör · Nordprov AB / 2020 – 2023 / Olika befattningar, Exempel AB / Distriktschef · Region Dalarna / 2017 – 2020 / Säljare · Region Dalarna / 2015 – 2017")]
     // A line below a dotted job that is dated or named as a job of its own.
     [InlineData("Montör · Exempel AB / 2020 – 2023 / Skötte driften. / Receptionist, Nordprov 201601–201912")]
     [InlineData("Montör · Exempel AB / 2020 – 2023 / Skötte driften. / Receptionist, Nordprov 20160101–20191231")]
     [InlineData("Montör · Exempel AB / 2020 – 2023 / Skötte driften. / • Säljare, Exempels kommun")]
     [InlineData("Montör · Exempel AB / 2020 – 2023 / Skötte driften. / • Exempels kommun, Säljare")]
+    [InlineData("Montör · Exempel AB / 2020 – 2023 / Skötte driften. / Säljare, Hos Exempels kommun")]
+    [InlineData("Montör · Exempel AB / 2020 – 2023 / Skötte driften. // • Lärare, Exempels kommun")]
+    [InlineData("Montör · Exempel AB / 2020 – 2023 / Skötte driften. / Kunder: Nordprov AB, Beta AB")]
     [InlineData("Montör · Exempel AB / 2020 – 2023 / Skötte driften. // • Säljare, Exempels kommun")]
     // X2 and X3: an open end.
     [InlineData("Montör · Exempel AB 2020 – / Skötte driften. / Testledare · Nordprov 2016 – 2019 / Ledde testarbetet.")]
@@ -415,6 +437,17 @@ public class DottedHeaderTests
     [InlineData("Olika befattningar, Exempel AB 2015 – 2023")]
     [InlineData("Olika befattningar, Exempel AB")]
     [InlineData("Olika befattningar / Exempel AB / 2015 – 2023")]
+    // The employer's line stands in the block of the dotted job before it.
+    [InlineData("Montör · Beta AB / 2023 – 2024 / Exempel AB, Kista")]
+    [InlineData("Montör · Beta AB / 2023 – 2024 / Skötte driften. / Olika befattningar, Exempel AB / Säljare · Region Dalarna / 2021 – 2023")]
+    // An undated name with a preposition in it, and one behind a label or a word.
+    [InlineData("Exempel Konsult i Kista AB")]
+    [InlineData("Exempel Frisör och Hud i Kista AB")]
+    [InlineData("Göteborg · Exempel Konsult i Kista AB")]
+    [InlineData("Arbetsgivare: Exempel AB · Kista")]
+    [InlineData("Konsultuppdrag via Exempel Konsult AB")]
+    [InlineData("Konsultuppdrag via Exempels kommun")]
+    [InlineData("Konsultuppdrag via Exempel Konsult AB:")]
     public void Segment_JobsBelowAnEmployersOwnBlock_AreReadWithoutTheDot(string employer)
     {
         foreach (var below in new[]
@@ -449,8 +482,37 @@ public class DottedHeaderTests
     [InlineData("Regionansvarig SE, Nordprov / 2010 – 2015")]
     [InlineData("Säsongsarbete, stad och land / 2010 – 2015")]
     [InlineData("Montör · Nordprov AB · Kista / 2010 – 2015")]
+    [InlineData("Montör i Nordprov AB")]
     public void Segment_ADottedJobBelowWhatIsNoEmployer_IsRead(string above) =>
         Jobs($"{above} // Receptionist · Exempel AB / 2016 – 2020").ShouldEndWith("Receptionist | Exempel AB | 2016 – 2020 | -");
+
+    // Nor does a sentence or a customer in the job's own text.
+    [Theory]
+    [InlineData("Skötte driften åt Nordprov AB")]
+    [InlineData("Exempel AB är en detaljhandelskedja med 40 butiker.")]
+    [InlineData("Installerade elcentraler, belysning och larm i Kista")]
+    public void Segment_ASentenceThatNamesACompany_IsTheJobsText(string text) =>
+        Jobs($"Montör · Exempel AB / 2020 – 2023 / {text} / Receptionist · Beta AB / 2016 – 2020").ShouldBe(
+            $"Montör | Exempel AB | 2020 – 2023 | {text} ## Receptionist | Beta AB | 2016 – 2020 | -");
+
+    [Fact]
+    public void Segment_AThesisAtACompanyUnderADottedEducation_IsItsText() =>
+        Educations("Kandidatexamen · Exempeluniversitetet / 2015 – 2018 / Examensarbete åt Nordprov AB").ShouldBe(
+            "Kandidatexamen | Exempeluniversitetet | 2015 – 2018 | Examensarbete åt Nordprov AB");
+
+    // #2465: Word draws the mark of a list item itself, so only the provenance says that the line is one.
+    [Fact]
+    public void Segment_AWordListUnderADottedJob_IsThatJobsText()
+    {
+        string[] lines = ["Arbetslivserfarenhet", "Montör · Exempel AB", "2020 – 2023", "", "Skötte driften", "Bytte system",
+            "", "Receptionist · Beta AB", "2016 – 2020", "Bokade möten"];
+        var text = string.Join('\n', lines);
+        var provenance = CvTextProvenance.For(text, [.. lines.Select(line => CvLineProvenance.Unmeasured with
+            { IsListItem = line is "Skötte driften" or "Bytte system" or "Bokade möten" })]);
+
+        string.Join(" ## ", _sut.Segment(text, provenance).Content.Experience.Select(j => Show(j.Title, j.Organization, j.Period, j.Description)))
+            .ShouldBe("Montör | Exempel AB | 2020 – 2023 | Skötte driften / Bytte system ## Receptionist | Beta AB | 2016 – 2020 | Bokade möten");
+    }
 
     [Theory]
     [InlineData("Forskningsassistent", "Exempeluniversitetet")]
@@ -478,13 +540,17 @@ public class DottedHeaderTests
 
     // Accepted and known: what stands above says too little to stop the job below it. The first is as easily a
     // role the vocabulary lacks ("Lärare · Exempels kommun"), the next two a role and an employer it lacks. A
-    // heading that ends a job's own block is that job's text, and one no list knows does not stop a company.
+    // heading in a job's own block is that job's text, and one no list knows does not stop a company. A name with a
+    // word in lower case and a preposition in it has the form of a sentence that names a customer.
     [Theory]
     [InlineData("Olika befattningar · Exempel AB / 2015 – 2023", "Testledare · Nordprov AB / 2019 – 2023", "Testledare | Nordprov AB | 2019 – 2023 | -")]
     [InlineData("Lärare · Exempels kommun / 2015 – 2018", "Testledare · Nordprov AB / 2019 – 2023", "Testledare | Nordprov AB | 2019 – 2023 | -")]
     [InlineData("Exempel Cars, Kista / 2015 – 2023", "Testledare · Nordprov AB / 2019 – 2023", "Testledare | Nordprov AB | 2019 – 2023 | -")]
     [InlineData("Exempel Cars 2015 – 2023 / Detaljhandelskedja", "Testledare · Nordprov AB / 2019 – 2023", "Testledare | Nordprov AB | 2019 – 2023 | -")]
     [InlineData("Montör, Nordprov AB / 2018 – 2023 / Skötte driften. / Utbildning och kurser", "Civilingenjör · Exempels tekniska högskola / 2012 – 2017", "Civilingenjör | Exempels tekniska högskola | 2012 – 2017 | -")]
+    [InlineData("Montör, Nordprov AB / 2018 – 2023 // Utbildning och kurser / Undersköterska, Exempel Vård AB / 2009 – 2011", "Civilingenjör · Exempels tekniska högskola / 2012 – 2017", "Civilingenjör | Exempels tekniska högskola | 2012 – 2017 | -")]
+    [InlineData("Konsultuppdrag och tjänster via Exempel AB", "Testledare · Nordprov AB / 2019 – 2023", "Testledare | Nordprov AB | 2019 – 2023 | -")]
+    [InlineData("Exempel frisör i Kista AB", "Testledare · Nordprov AB / 2019 – 2023", "Testledare | Nordprov AB | 2019 – 2023 | -")]
     [InlineData("Utbildning och kurser", "Systemutvecklare · Exempel Utbildning AB / 2015 – 2017", "Systemutvecklare | Exempel Utbildning AB | 2015 – 2017 | -")]
     [InlineData("Utvalda uppdrag", "Testledare · Nordprov AB / 2021 – 2022", "Testledare | Nordprov AB | 2021 – 2022 | -")]
     public void Segment_ABlockThatIsNotSeenAsAnEmployersOrAHeading_StopsNothing_AcceptedAndKnown(string above, string below, string expected) =>
@@ -499,7 +565,9 @@ public class DottedHeaderTests
     [InlineData("Exempels kommun · Lärare / 2019 – 2020")]
     [InlineData("Konsult, Exempel Konsult AB / 2018 – 2023 / Arbetade hos flera kunder.")]
     [InlineData("Ansvarig under ombyggnaden, Göteborg 2020 – 2021")]
-    public void Segment_ADottedJobBelowADatedLineWithNoKnownRole_IsNotRead_AcceptedAndKnown(string above) =>
+    // A short line about a customer, which has the form of a name.
+    [InlineData("Montör, Nordprov AB / 2020 – 2023 // Byggde åt Nordprov AB")]
+    public void Segment_ADottedJobBelowWhatMayBeAnEmployersBlock_IsNotRead_AcceptedAndKnown(string above) =>
         ShouldReadWithoutTheDot(Text("Arbetslivserfarenhet", $"{above} // Receptionist · Exempel AB / 2016 – 2020"));
 
     // Under Utbildning a degree says what it is, also below a line that could not be read or a course at a company.

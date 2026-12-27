@@ -96,7 +96,7 @@ public class NotificationFeedGateTests
             NonTopMatchesOn = false,
         });
 
-        foreach (var gate in new[] { NotificationMail.TopMatch, NotificationMail.MatchSummary, NotificationMail.FollowedCompany })
+        foreach (var gate in new[] { NotificationMail.TopMatch, NotificationMail.StrongMatchReport, NotificationMail.FollowedCompany })
             gate.IsSatisfiedBy(allOff).ShouldBe(gate.IsSatisfiedBy(allOn));
     }
 
@@ -116,6 +116,7 @@ public class NotificationFeedGateTests
         Apply(state.MailConsent, seeker.UpdateNotificationMailConsent, fromHour: 7);
         seeker.SetTopMatchMail(state.OtherMailOn, Later(10));
         seeker.SetMatchSummaryMail(state.OtherMailOn, Later(11));
+        seeker.SetPeriodicReportMail(state.OtherMailOn, Later(11));
         seeker.SetNotificationFeedMatches(state.FeedMatchesOn, Later(12));
         seeker.SetNotificationFeedFollowedAds(state.FeedFollowedOn, Later(13));
         seeker.SetNotificationFeedCriterionAds(state.FeedCriterionOn, Later(14));

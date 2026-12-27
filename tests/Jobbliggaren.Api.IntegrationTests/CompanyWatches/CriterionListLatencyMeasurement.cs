@@ -77,7 +77,7 @@ public sealed class CriterionListLatencyMeasurement(CriterionListLatencyFixture 
     private const int ArchivedAdsOfAdvertisers = 184_305;
     private const int ArchivedAdsWithEmployer = 210_149;
     private const string EmployerIndex = "ix_job_ads_organization_number_status";
-    private const string CreateEmployerIndex = $"CREATE INDEX IF NOT EXISTS {EmployerIndex} ON job_ads (organization_number, status)";
+    private const string CreateEmployerIndex = $"CREATE INDEX {EmployerIndex} ON job_ads (organization_number, status)";
     private const string Control = "SELECT sum(g) FROM generate_series(1, 300000) g";
     private const double DisturbedAt = 2.0;
     private const int EverydayCompanies = 78;
@@ -531,7 +531,6 @@ public sealed class CriterionListLatencyMeasurement(CriterionListLatencyFixture 
                 new NpgsqlParameter("orgs", NpgsqlDbType.Array | NpgsqlDbType.Text) { Value = employers },
             ],
             ct);
-        await db.Database.ExecuteSqlRawAsync(CreateEmployerIndex, ct);
         await db.Database.ExecuteSqlRawAsync("VACUUM (ANALYZE) job_ads;", ct);
     }
 

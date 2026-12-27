@@ -336,6 +336,13 @@ public sealed class JobAdConfiguration : IEntityTypeConfiguration<JobAd>
             .IsDescending(false, true, false)
             .HasDatabaseName("ix_job_ads_status_published_at_id");
 
+        // #2643, ADR 0216: the active ads of a set of employers, which is what a Branschbevakning reads. Most ads
+        // of an employer that advertises are archived, so with the employer alone as key every one of them is read
+        // from the table to find the active ones. The employer comes first so that this index never competes with
+        // the one above for the browse sort. `status` is a key column, not a predicate (#821 Q2).
+        builder.HasIndex(j => new { j.OrganizationNumber, j.Status })
+            .HasDatabaseName("ix_job_ads_organization_number_status");
+
         builder.Ignore(j => j.DomainEvents);
     }
 }

@@ -136,13 +136,14 @@ internal static partial class ProfileLinkReader
                     ? (own, own)
                     : ContactPart(lines, own, ownEmail, line => HoldsAnotherName(line, name)
                         || HoldsAYear(line) || PhoneNumberReader.EndsTheContactPart(line.Text));
-                var isBelowAnother = Next(lines, first, -1) is >= 0 and var above && HoldsAnotherName(lines[above], name);
+                var isBelowAnother = Next(lines, first, -1) is >= 0 and var above && NamesAnother(lines[above], name, lexicon);
 
                 // Up to the user's name and no further. Lines that do not reach it may be a referee's or an employer's, and
-                // the name they stop at is no title of the user's.
+                // the name they stop at is no title of the user's. It can be one above an address made of the user's name.
                 var holdsTheAddress = ownEmail is not null && lines[own].Emails.Contains(ownEmail);
                 var named = Array.FindLastIndex(lines, own, own - first + 1, line => HoldsTheName(line, name));
-                var isNamed = named >= 0 || IsRightBelow(lines, first, name, holdsTheAddress && isTop && (first == own || !isBelowAnother));
+                var isNamed = named >= 0 || IsRightBelow(lines, first, name, holdsTheAddress && isTop
+                    && (!isBelowAnother || (first == own && IsMadeOf(ownEmail!, name))));
                 first = named >= 0 ? named : isNamed ? first : own;
 
                 // Lines apart from the address, with other text right below them, may belong to that text.
@@ -215,6 +216,11 @@ internal static partial class ProfileLinkReader
 
     private static bool HoldsAnotherName(Line line, string name) =>
         line.Items.Exists(item => item.IsName && !item.IsContactText && !IsSameName(item.Words[0], name));
+
+    // "Anna Andersson", "Anna Andersson – Konsultchef", "Konsultchef (Anna Andersson)", "Exempel Bygg och Anläggning AB".
+    private static bool NamesAnother(Line line, string name, CvParsingLexiconData lexicon) =>
+        HoldsAnotherName(line, name) || Array.Exists(DashOrBracket().Split(line.Text), part => lexicon.IsOrganisation(part)
+            || (ContactPatterns.TryPersonName(part, lexicon.NameParticles, out var other) && !IsSameName(other, name)));
 
     private static bool IsSameName(string one, string other) =>
         string.Equals(WhiteSpace().Replace(one, " "), WhiteSpace().Replace(other, " "), StringComparison.OrdinalIgnoreCase);
@@ -761,6 +767,9 @@ internal static partial class ProfileLinkReader
 
     [GeneratedRegex(@"\s+", RegexOptions.CultureInvariant)]
     private static partial Regex WhiteSpace();
+
+    [GeneratedRegex(@"\s\p{Pd}+\s|[\u2013\u2014()\[\]]", RegexOptions.CultureInvariant)]
+    private static partial Regex DashOrBracket();
 
     [GeneratedRegex(@"\p{L}+", RegexOptions.CultureInvariant)]
     private static partial Regex Letters();

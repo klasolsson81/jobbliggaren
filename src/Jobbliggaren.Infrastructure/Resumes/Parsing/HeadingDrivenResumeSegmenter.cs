@@ -754,7 +754,7 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
             }
 
             var split = EntryBoundaries.Split(rest, excludedName, vocabulary)
-                ?? (kind == ParsedSectionKind.Education ? EducationRuns.SplitListed(rest, excludedName) : null);
+                ?? (kind == ParsedSectionKind.Education ? EducationRuns.SplitListed(rest, excludedName, vocabulary) : null);
             var leadLines = leadingLines + (split?.Lead.Count ?? 0);
             if (leadLines > 0)
                 lead.Add(Texts(run.Take(leadLines)));
@@ -837,6 +837,10 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
         var (title, organization) = SplitTitleOrganization(entry, vocabulary);
         return (WithoutListMark(title), WithoutListMark(organization));
     }
+
+    /// <summary>The two names the field reader finds in these lines, read as one entry (#2465).</summary>
+    internal static (string? Title, string? Organization) EntryNames(
+        IReadOnlyList<CvLine> lines, EntryVocabulary vocabulary) => EntryFields(ToEntry(lines), vocabulary);
 
     private static string? WithoutListMark(string? field) =>
         field is null ? null : NullIfEmpty(CvLineShapes.WithoutLeadMarker(field));

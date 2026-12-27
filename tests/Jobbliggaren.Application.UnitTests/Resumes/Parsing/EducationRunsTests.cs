@@ -364,12 +364,78 @@ public class EducationRunsTests
     [InlineData("• Civilekonom, Exempelskolan (2015-2018)", "• 2012 - 2015", "• Gymnasieexamen, Provgymnasiet (2012-2015)", "• 2009 - 2012")]
     [InlineData("• Civilekonom, Exempelskolan 2016", "• 2012 - 2015", "• Gymnasieexamen, Provgymnasiet 2012", "• 2009 - 2012")]
     [InlineData("Civilekonom, Exempelskolan", "• Utbytesår, Exempelhögskolan", "• 2014 - 2015")]
+    [InlineData("Exempeluniversitetet, Göteborg", "• 2012 - 2015", "• Civilekonom", "• 2009 - 2012", "• Ekonom")]
+    [InlineData("Exempeluniversitetet, Exempelby", "• 2012 - 2015", "• Civilekonom")]
+    [InlineData("Exempel Utbildning AB, Göteborg", "• 2012 - 2015", "• Systemutvecklare")]
+    [InlineData("Exempel Utbildning AB, Exempelby", "• 2012 - 2015", "• Systemutvecklare")]
+    [InlineData("Exempelskolan, Göteborg", "• 2012 - 2015", "• Civilekonom")]
+    [InlineData("• Exempeluniversitetet, Göteborg", "• 2012 - 2015", "• Provuniversitetet, Malmö", "• 2009 - 2012")]
+    [InlineData("Civilekonom, Exempelskolan (2015)", "• 2012 - 2015")]
+    [InlineData("Kurs i handel, Exempelskolan (2019)", "• 2012 - 2015", "Civilekonom, Provskolan")]
+    [InlineData("2015 Civilekonom, Exempelskolan", "• 2012 - 2015")]
+    [InlineData("Civilekonom, Exempelskolan 2015/2018", "• 2012 - 2015")]
+    [InlineData("Civilekonom, Exempelskolan 15-18", "• 2012 - 2015")]
+    [InlineData("Civilekonom, Exempelskolan 06/15", "• 2012 - 2015")]
+    [InlineData("Civilekonom, Exempelskolan (HT12 - VT15)", "• 2012 - 2015")]
+    [InlineData("• Civilekonom, Exempelskolan (2015)", "• 2012 - 2015", "• Gymnasieexamen, Provgymnasiet (2012)", "• 2009 - 2012")]
+    [InlineData("Kandidatexamen", "Exempeluniversitetet", "• 2012 - 2015")]
+    [InlineData("Exempeluniversitetet", "Kandidatexamen", "• 2012 - 2015")]
     public void Segment_PeriodItemThatNeedNotBeTheEducationsAbove_IsKeptUnderTheHeading(params string[] lines)
     {
         var content = Read(lines);
 
         content.Education.ShouldHaveSingleItem().Period.ShouldNotBe("2012 - 2015");
-        Kept(content).ShouldBe([string.Join("|", lines[1..])]);
+        Kept(content).ShouldBe([string.Join("|", lines[(lines[1][0] == '•' ? 1 : 2)..])]);
+    }
+
+    [Fact]
+    public void Segment_PeriodItemUnderTheDegreeOverItsSchoolAndTown_IsItsPeriod() =>
+        Fields(Read(["Kandidatexamen", "Exempeluniversitetet, Göteborg", "• 2012 - 2015"]))
+            .ShouldBe(["Kandidatexamen|Exempeluniversitetet, Göteborg|2012 - 2015"]);
+
+    [Fact]
+    public void Segment_PeriodItemUnderAnEducationWithItsPeriodAbove_IsKeptUnderTheHeading()
+    {
+        var content = Read(["2012 - 2015", "Civilekonom, Exempelskolan", "• 2009 - 2012", "Gymnasieexamen, Provgymnasiet"]);
+
+        Fields(content).ShouldBe(["Civilekonom|Exempelskolan|2012 - 2015"]);
+        Kept(content).ShouldBe(["• 2009 - 2012|Gymnasieexamen, Provgymnasiet"]);
+    }
+
+    // What follows the comma is no school, so the item starts no education and its period stays with it.
+    [Fact]
+    public void Segment_ItemOverItsPeriodThatNamesNoSchool_IsKeptWithItUnderTheHeading()
+    {
+        var content = Read([
+            "• Civilekonom, Exempelskolan", "• 2012 - 2015", "• Fristående kurser i ekonomi, statistik och juridik", "• 2009 - 2010"]);
+
+        Fields(content).ShouldBe(["Civilekonom|Exempelskolan|2012 - 2015"]);
+        Kept(content).ShouldBe(["• Fristående kurser i ekonomi, statistik och juridik|• 2009 - 2010"]);
+    }
+
+    // #2574: the section is read a second time for the dot, and the entries get their own lines back.
+    [Theory]
+    [InlineData("• 2012 - 2015")]
+    [InlineData(" · 2012 - 2015")]
+    public void Segment_PeriodItemBesideAnEducationWithADottedHeader_IsInThePeriodAlone(string item)
+    {
+        var content = Read(["Kandidatexamen i historia · Exempeluniversitetet", "2015 - 2018"], ["Gymnasieexamen, Exempelgymnasiet", item]);
+
+        Fields(content).ShouldBe(["Kandidatexamen i historia|Exempeluniversitetet|2015 - 2018", "Gymnasieexamen|Exempelgymnasiet|2012 - 2015"]);
+        Descriptions(content).ShouldBe([null, null]);
+        content.Sections.ShouldBeEmpty();
+    }
+
+    // ADR 0194, a known limit: read from the top the lines are a list of educations over their periods. Only the last one
+    // shows that the periods may stand above.
+    [Fact]
+    public void Segment_ListWithPeriodsAboveWhoseFirstEducationHasNone_ReadsThePeriodsAsBelow()
+    {
+        var content = Read([
+            "• Civilekonom, Exempelskolan", "• 2012 - 2015", "• Gymnasieexamen, Provgymnasiet", "• 2009 - 2012", "• Grundskola, Provskolan"]);
+
+        Fields(content).ShouldBe(["Civilekonom|Exempelskolan|2012 - 2015", "Gymnasieexamen|Provgymnasiet|2009 - 2012"]);
+        Kept(content).ShouldBe(["• Grundskola, Provskolan"]);
     }
 
     // ── What a saved CV holds ──────────────────────────────────────────────────────

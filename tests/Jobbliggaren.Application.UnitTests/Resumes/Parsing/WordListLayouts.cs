@@ -317,12 +317,48 @@ internal static class WordListLayouts
             select items.Replace("#", "|" + line, StringComparison.Ordinal)];
 
     private static IEnumerable<(string Body, Entry Entry)> UndatedOverALine(bool education) =>
-        from role in education ? Each("Gymnasieexamen", "Tekniskt basår", "Kurs i handel") : Each("Säljare", "Vikarierande säljare", "Personlig assistent", "Volontär i kaféet", "Ansvarig för kassan")
-        from employer in education ? Each("Provgymnasiet", "Provskolans vuxenutbildning") : Each("Provhuset", "Röda Korset", "Exempels bageri", "Privat arbetsgivare", "egen firma")
+        from role in education ? Each("Gymnasieexamen", "Tekniskt basår", "Kurs i handel", "Studerade ekonomi") : Each("Säljare", "Vikarierande säljare", "Personlig assistent", "Volontär i kaféet", "Ansvarig för kassan", "Arbetade som vårdbiträde", "Jobbade i butik", "Blandade uppdrag", "Fjärde maskinist", "Fairtrade ambassadör")
+        from employer in education ? Each("Provgymnasiet", "Provskolans vuxenutbildning") : Each("Provhuset", "Röda Korset", "Exempels bageri", "Privat arbetsgivare", "egen firma", "Exempels kommun", "Skövde kommun", "Skövde bostäder", "Tilde design")
         from employerFirst in Each(false, true)
         from line in Each("Jag trivdes.", "Jag trivdes", "Heltid", "heltid")
         let header = employerFirst ? Each(employer, role) : Each(role, employer)
-        select ($"*{header[0]}|*{header[1]}|{line}", new Entry(header[0], header[1], null, [line], [.. header, line], 1));
+        from isItem in Each(true, false)
+        select ($"*{header[0]}|{(isItem ? "*" : "")}{header[1]}|{line}", new Entry(header[0], header[1], null, [line], [.. header, line], 1));
+
+    /// <summary>A job or an education that names no employer or school, with its period in a form that dates no line, over
+    /// its tasks or over two undated entries; and one with its period below it over a list with another line.</summary>
+    internal static IEnumerable<Layout> HeadersWithoutAnEmployer() =>
+        from education in Each(false, true)
+        from form in Each("R (#)", "# R", "#: R", "R|(#)", "R # vid sidan av studier", "R sommaren 2019", "R (HT15 - VT18)", "R (2023)", "R|#, heltid", "R, Göteborg (#)", "R, heltid (#)", "R|Göteborg (#)", "R|2020 - 2023", "R, Göteborg|2020 - 2023")
+        from period in form.Contains('#', StringComparison.Ordinal) ? Each("2020 - 2023", "2020-2023", "2020–2023") : Each("")
+        let header = form.Replace("R", education ? "Civilekonom" : "Frilansfotograf", StringComparison.Ordinal).Replace("#", period, StringComparison.Ordinal)
+        from text in (form.EndsWith("|2020 - 2023", StringComparison.Ordinal) ? [] : (education ? Courses : Duties).Where(text => text.StartsWith('*')).Concat(UndatedPairs(education)))
+            .Concat(TextsWithALine.Where(text => text.StartsWith('*')))
+        select new Layout(education, $"{header}||{text}", [new Entry(education ? "Civilekonom" : "Frilansfotograf", "-", null, TextOf(text), TextOf(text), 0)]);
+
+    private static string[] TextOf(string text) =>
+        UndatedPairs(false).Concat(UndatedPairs(true)).Contains(text) ? []
+            : [.. text.Split('|', StringSplitOptions.RemoveEmptyEntries).Select(line => line.TrimStart('*'))];
+
+    private static string[] UndatedPairs(bool education) =>
+        education ? ["*Gymnasieexamen|*Provgymnasiet", "*Gymnasieexamen|*Provgymnasiet||*Tekniskt basår|*Provskolan"]
+            : ["*Säljare|*Provhuset", "*Säljare|*Provhuset||*Kassör|*Betahuset"];
+
+    /// <summary>Two entries whose names stand on one line with a middle dot, over a list each.</summary>
+    internal static IEnumerable<Layout> DottedHeaders() =>
+        from education in Each(false, true)
+        from form in Each("R · E|P", "R · E P", "P|R · E", "R · E 2023", "E · R|P", "R · E (P)")
+        from second in Each("R · E|P", "R · E P", "R · E 2019", "R, E|P")
+        from text in (education ? Courses : Duties).Concat(TextsWithALine)
+            .Concat(TextsWithALine.Select(text => text.Replace("Azure, Jira", "Azure · Jira", StringComparison.Ordinal).Replace("nära kunden", "åt Nordprov AB", StringComparison.Ordinal))).Distinct()
+        where text.Contains('*', StringComparison.Ordinal)
+        from textBelow in Each("", Text(education))
+        let above = Write(form, 0, education, true, 0, text, true, limit: 0)
+        let below = Write(second, 0, education, true, 1, textBelow, true, limit: 0)
+        select new Layout(education, above.Body + "||" + below.Body, [Dated(above.Entry, form), Dated(below.Entry, second)]);
+
+    private static Entry Dated(Entry entry, string form) =>
+        form.EndsWith("2023", StringComparison.Ordinal) || form.EndsWith("2019", StringComparison.Ordinal) ? entry with { Period = form[^4..] } : entry;
 
     private static string Text(bool education) =>
         education ? "*Kurs i handel|*Kurs i juridik" : "*Testade betalflöden|*Byggde testmiljö";

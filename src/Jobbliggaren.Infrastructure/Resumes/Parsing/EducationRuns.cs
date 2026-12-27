@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 namespace Jobbliggaren.Infrastructure.Resumes.Parsing;
 
 /// <summary>
@@ -6,7 +7,7 @@ namespace Jobbliggaren.Infrastructure.Resumes.Parsing;
 /// something false about a degree. A line that itself reads as an education is therefore never part of
 /// another's: it is handed back, verbatim, for the section under the user's own heading.
 /// </summary>
-internal static class EducationRuns
+internal static partial class EducationRuns
 {
     // A header written over two lines, the degree and the school, above its date.
     private const int HeaderLinesAboveDate = 2;
@@ -56,14 +57,15 @@ internal static class EducationRuns
     /// list item as a header, because under a job an item is a detail. The run is refused when anything but a plain
     /// sentence stands above the first item: an undated degree there may own the items below it.
     /// </summary>
-    internal static EntryBoundaries.RunSplit? SplitListed(IReadOnlyList<CvLine> run, string? excludedName)
+    internal static EntryBoundaries.RunSplit? SplitListed(
+        IReadOnlyList<CvLine> run, string? excludedName, EntryVocabulary vocabulary)
     {
         ArgumentNullException.ThrowIfNull(run);
 
         var starts = new List<int>();
         for (var i = 0; i < run.Count; i++)
         {
-            if (IsListedHeader(run, i, excludedName) && (starts.Count == 0 || run[i].Text[0] == run[starts[0]].Text[0]))
+            if (IsListedHeader(run, i, excludedName, vocabulary) && (starts.Count == 0 || run[i].Text[0] == run[starts[0]].Text[0]))
                 starts.Add(i);
         }
 
@@ -200,22 +202,21 @@ internal static class EducationRuns
     private static bool CouldBeHeaderLine(CvLine line) =>
         !line.InLabelScope && !EntryBoundaries.IsProseLine(line.Text);
 
-    private static bool IsListedHeader(IReadOnlyList<CvLine> run, int i, string? excludedName)
+    private static bool IsListedHeader(IReadOnlyList<CvLine> run, int i, string? excludedName, EntryVocabulary vocabulary)
     {
         var line = run[i];
         if (line.InLabelScope || !CvLineShapes.IsMarkerLed(line.Text))
             return false;
 
         var header = CvLineShapes.WithoutLeadMarker(line.Text);
-        var period = i + 1 < run.Count && !CarriesDate(header) && IsWholePeriod(run[i + 1])
+        var period = i + 1 < run.Count && IsWholePeriod(run[i + 1]) && !HoldsAYear(header) && NamesADegreeAndItsSchool(line, vocabulary)
             ? " " + CvLineShapes.WithoutLeadMarker(run[i + 1].Text)
             : "";
         return EntryBoundaries.IsDatedHeader(line with { Text = header + period }, excludedName);
     }
 
-    // The education's period as a list item directly under its degree and school. Under one of the two alone it can be
-    // the next education's, and what else the line holds would be in no field.
-    // Nor would the period under "Civilekonom, Exempelskolan (2015-2018)", which has one.
+    // The education's period as a list item directly under the line with its degree and school, or with the school and its
+    // town under the degree. Under one of the two alone it can be the next education's. A header with a year has a date.
     private static int? PeriodItem(IReadOnlyList<CvLine> lines, EntryVocabulary vocabulary)
     {
         string[] texts = [.. lines.Select(line => line.Text)];
@@ -226,11 +227,26 @@ internal static class EducationRuns
         return header + 1 < texts.Length
             && CvLineShapes.IsMarkerLed(texts[header + 1])
             && IsWholePeriod(lines[header + 1])
-            && !texts.Take(header + 1).Any(text => CarriesDate(text) || DatePatterns.DateRange().IsMatch(text))
-            && ReadsAsEducation(lines[header])
+            && !texts.Take(header + 1).Any(HoldsAYear)
+            && (header > 0 ? ReadsAsEducation(lines[header]) : NamesADegreeAndItsSchool(lines[header], vocabulary))
                 ? header + 1
                 : null;
     }
+
+    // Two fields that are no school and its town, "Exempeluniversitetet, Göteborg".
+    private static bool NamesADegreeAndItsSchool(CvLine line, EntryVocabulary vocabulary) =>
+        ReadsAsEducation(line)
+        && CvLineShapes.TryReadEntryFields(CvLineShapes.WithoutLeadMarker(line.Text), out var first, out var second, out _)
+        && !vocabulary.IsSchool(first)
+        && !vocabulary.IsOrganisation(first)
+        && !vocabulary.IsPlace(second);
+
+    // "(2015)", "2015/2018", "HT12 - VT15" and "15-18" too, which end no line as a date does.
+    private static bool HoldsAYear(string text) =>
+        DatePatterns.Year().IsMatch(text) || WordListText.NamesAPeriod(text) || TwoShortYears().IsMatch(text);
+
+    [GeneratedRegex(@"(?<!\d)\d{2} ?[-–/] ?\d{2}(?!\d)", RegexOptions.CultureInvariant)]
+    private static partial Regex TwoShortYears();
 
     private static bool IsWholePeriod(CvLine line)
     {

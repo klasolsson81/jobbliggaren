@@ -9,7 +9,7 @@ namespace Jobbliggaren.Infrastructure.Resumes.Parsing;
 /// </summary>
 internal sealed partial class PersonnummerCandidates
 {
-    private const int DigitsInPersonnummer = 10;
+    internal const int DigitsInPersonnummer = 10;
 
     internal const int MaxKeptChars = 200_000;
 

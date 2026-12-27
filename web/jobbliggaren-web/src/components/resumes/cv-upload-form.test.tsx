@@ -431,6 +431,8 @@ describe("CvUploadForm — personnummer-samtycket (ADR 0114, 5b B6)", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Vi hittade ett personnummer i filen och kunde inte läsa CV-texten i den.",
     );
+    // It stands in the scan's own text.
+    expect(screen.getByRole("alert")).not.toHaveTextContent(OUTSIDE_TEXT);
     expect(onUploaded).not.toHaveBeenCalled();
     expect(pushMock).not.toHaveBeenCalled();
   });

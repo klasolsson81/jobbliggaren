@@ -12,16 +12,18 @@ namespace Jobbliggaren.Infrastructure.Resumes.Parsing;
 /// filled from, saved building blocks, the workbook behind a chart and any other XML part, and in the CV's own parts
 /// what a reader of the page does not see, such as the code of a field or the name of a picture's file. It is for the
 /// personnummer scan alone (<see cref="PersonnummerCandidates"/>).
-/// <para>A part that cannot be read, or that holds a certificate, makes the file one that is not read in full. The
-/// address of a link is no text.</para>
+/// <para>A part that cannot be read, or that holds a certificate, makes the file one that is not read in full.</para>
 /// </summary>
 internal sealed partial class DocxTextBesideStories
 {
     // A workbook in the file is a package of its own. One inside that one is not read.
     private const int MaxDepth = 1;
 
-    // As much as an uploaded file may hold. The bytes also bound how many parts the package can list.
+    // As much as an uploaded file may hold.
     internal const int MaxPackageBytes = 10 * 1024 * 1024;
+
+    // Those in the packages in the file counted too. A CV with thousands of pictures has a part for each.
+    internal const int MaxParts = 20_000;
 
     private const string WordNamespace = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 
@@ -72,6 +74,7 @@ internal sealed partial class DocxTextBesideStories
     private readonly XmlReaderSettings _settings;
     private readonly ByteBudget _budget;
     private readonly CancellationToken _cancellationToken;
+    private int _parts;
 
     private DocxTextBesideStories(
         IReadOnlySet<ZipArchiveEntry> alreadyRead, IReadOnlySet<ZipArchiveEntry> holdNoDocument, XmlReaderSettings settings,
@@ -111,6 +114,12 @@ internal sealed partial class DocxTextBesideStories
         foreach (var part in parts)
         {
             _cancellationToken.ThrowIfCancellationRequested();
+            if (++_parts > MaxParts)
+            {
+                HasUnreadPart = true;
+                return;
+            }
+
             try
             {
                 switch (KindOf(part))
@@ -149,9 +158,8 @@ internal sealed partial class DocxTextBesideStories
         Binary,
     }
 
-    // By the first bytes: a part may have any name. The relationships hold addresses and names of parts. A picture or a
-    // font goes by its name: the first bytes of an embedded font are scrambled and may be those of anything. A drawing
-    // in SVG is XML, and its text is read.
+    // By the first bytes: a part may have any name. A picture or a font goes by its name: the first bytes of an embedded
+    // font are scrambled and may be those of anything. A drawing in SVG is XML.
     private Kind KindOf(ZipArchiveEntry part)
     {
         if (part.FullName.EndsWith(".rels", StringComparison.OrdinalIgnoreCase)
@@ -181,7 +189,7 @@ internal sealed partial class DocxTextBesideStories
         };
     }
 
-    // A drawing in SVG is a picture, and what a picture shows is not read.
+    // Formatting and drawings.
     private static bool IsWithoutText(ZipArchiveEntry part) =>
         FormattingParts.Contains(part.Name)
         || part.Name.StartsWith("theme", StringComparison.OrdinalIgnoreCase)
@@ -240,7 +248,7 @@ internal sealed partial class DocxTextBesideStories
                     more = !reader.EOF;
                     continue;
                 case XmlNodeType.Element:
-                    // It may name its holder by a personnummer, in a form that is not read here.
+                    // It may name its holder by a personnummer, and is not read.
                     HasUnreadPart |= reader is { LocalName: "X509Certificate", NamespaceURI: SignatureNamespace };
                     inCode = reader.LocalName is "instrText" or "delInstrText" && !reader.IsEmptyElement;
                     if (reader.LocalName is "fldChar" or "p")
@@ -277,10 +285,13 @@ internal sealed partial class DocxTextBesideStories
         KeepCode(code);
     }
 
-    // The addresses of the file's links once more, the points of a drawing by hand, and the id SharePoint gave the file.
+    // Not kept: they often look like a personnummer. SharePoint puts its id in an element of that name, and in a property
+    // with that name.
     private static bool IsSkipped(XmlReader reader) =>
         reader is { LocalName: "HLinks", NamespaceURI: PropertiesNamespace } or { NamespaceURI: InkNamespace }
-            or { LocalName: "_dlc_DocId" or "_dlc_DocIdUrl" };
+        || IsSharePointId(reader.LocalName == "property" ? reader.GetAttribute("name") : reader.LocalName);
+
+    private static bool IsSharePointId(string? name) => name is "_dlc_DocId" or "_dlc_DocIdUrl";
 
     private static bool IsWord(XmlReader reader) => reader.NamespaceURI is WordNamespace or StrictWordNamespace;
 
@@ -295,7 +306,10 @@ internal sealed partial class DocxTextBesideStories
 
     private void Keep(StringBuilder text)
     {
-        _numbers.Keep(text.ToString());
+        // A part may hold a million short ones.
+        if (text.Length >= PersonnummerCandidates.DigitsInPersonnummer)
+            _numbers.Keep(text.ToString());
+
         text.Clear();
     }
 
@@ -340,10 +354,11 @@ internal sealed partial class DocxTextBesideStories
         reader.MoveToElement();
     }
 
-    // In the code of a field: the address of a link or a picture, a bookmark the program named, and when a program for
-    // references wrote its record. A picture's own file has a name somebody gave it.
+    // Not kept: they often look like a personnummer. An address, and a name made by Word for Mac for a pasted picture.
+    // The name of a picture's own file is kept. The closing quote is looked for first, so that the time follows the
+    // length of the text.
     [GeneratedRegex(
-        """HYPERLINK\s+"[^"]*"|"(?:(?!file:)[a-z]+://|mailto:|tel:)[^"]*"|\b_\w+|\btimestamp="\d+""" + "\"",
+        """HYPERLINK\s+"[^"]*"|"(?=[^"]*")[^"]*/WebArchiveCopyPasteTempFiles/[^"]*"|"(?:(?!file:)[a-z]+://|mailto:|tel:)[^"]*"|\b_\w+|\btimestamp="\d+""" + "\"",
         RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
     private static partial Regex AddressOrMadeName();
 }

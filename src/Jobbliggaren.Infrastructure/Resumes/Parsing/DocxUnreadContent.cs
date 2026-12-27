@@ -136,6 +136,9 @@ internal sealed class DocxUnreadContent(bool countsPictures)
         {
             if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == passedOver)
                 _passedOver = null;
+            // The same object once more, which Word may keep in a part of its own.
+            else if (reader is { NodeType: XmlNodeType.Element, LocalName: "OLEObject", NamespaceURI: OfficeNamespace })
+                HoldsNoDocument(reader);
         }
         else if (reader.NodeType == XmlNodeType.Element)
         {
@@ -166,11 +169,8 @@ internal sealed class DocxUnreadContent(bool countsPictures)
 
             // The picture that shows it is measured as any other.
             case (OfficeNamespace, "OLEObject"):
-                if (!NoDocument.Contains(reader.GetAttribute("ProgID")))
+                if (!HoldsNoDocument(reader))
                     Any = true;
-                else if ((reader.GetAttribute("id", RelationshipsNamespace)
-                    ?? reader.GetAttribute("id", StrictRelationshipsNamespace)) is { } part)
-                    _holdNoDocument.Add(part);
                 break;
 
             case (CompatibilityNamespace, "AlternateContent") when !reader.IsEmptyElement:
@@ -249,6 +249,17 @@ internal sealed class DocxUnreadContent(bool countsPictures)
                     holder.Pictures.Add(new Picture(holder.Area, holder.Text));
                 break;
         }
+    }
+
+    private bool HoldsNoDocument(XmlReader reader)
+    {
+        if (!NoDocument.Contains(reader.GetAttribute("ProgID")))
+            return false;
+
+        if ((reader.GetAttribute("id", RelationshipsNamespace)
+            ?? reader.GetAttribute("id", StrictRelationshipsNamespace)) is { } part)
+            _holdNoDocument.Add(part);
+        return true;
     }
 
     private void Push(Drawing drawing)

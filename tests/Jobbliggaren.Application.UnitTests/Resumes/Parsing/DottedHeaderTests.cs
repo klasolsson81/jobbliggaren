@@ -454,6 +454,8 @@ public class DottedHeaderTests
     [InlineData("Arbetsgivare: Exempel AB · Kista")]
     [InlineData("Konsultuppdrag via Exempel Konsult AB")]
     [InlineData("Konsultuppdrag via Exempels kommun")]
+    [InlineData("Exempels kommun hemtjänsten")]
+    [InlineData("Exempels kommun hemtjänsten / 2015 – 2023")]
     [InlineData("Konsultuppdrag via Exempel Konsult AB:")]
     // An employer with its department, and one whose name begins as a department does.
     [InlineData("Exempel AB norra Säljavdelningen")]
@@ -507,6 +509,10 @@ public class DottedHeaderTests
     // Nor does a sentence or a customer in the job's own text.
     [Theory]
     [InlineData("Samarbete med kommun och region")]
+    [InlineData("Hjälpte Exempels kommun med IT")]
+    [InlineData("Samarbete med skolor, Exempels kommun och föreningar")]
+    [InlineData("Ansvarade för avtal med Exempels kommun")]
+    [InlineData("Byggde system åt Exempels kommun och två skolor")]
     [InlineData("Exempel AB driver butiker")]
     [InlineData("Skötte driften åt Nordprov AB")]
     [InlineData("Exempel AB är en detaljhandelskedja med 40 butiker.")]
@@ -574,6 +580,12 @@ public class DottedHeaderTests
     [InlineData("Montör, Nordprov AB / 2018 – 2023 / Utbildning och kurser / • Truckkort", "Civilingenjör · Exempels tekniska högskola / 2012 – 2017", "Civilingenjör | Exempels tekniska högskola | 2012 – 2017 | -")]
     [InlineData("Montör · Nordprov AB / 2020 – 2023 / Exempel AB med kontor i Kista / Distriktschef · Region Dalarna / 2017 – 2020", "Säljare · Region Dalarna / 2015 – 2017", "Säljare | Region Dalarna | 2015 – 2017 | -")]
     [InlineData("Montör · Nordprov AB / 2020 – 2023 / Exempel AB norra distriktet / Distriktschef · Region Dalarna / 2017 – 2020", "Säljare · Region Dalarna / 2015 – 2017", "Säljare | Region Dalarna | 2015 – 2017 | -")]
+    [InlineData("Montör · Nordprov AB / 2020 – 2023 / Exempels kommun hemtjänsten / Distriktschef · Region Dalarna / 2017 – 2020", "Säljare · Region Dalarna / 2015 – 2017", "Säljare | Region Dalarna | 2015 – 2017 | -")]
+    [InlineData("Montör · Nordprov AB / 2020 – 2023 / Exempels kommun avdelning nord / Distriktschef · Region Dalarna / 2017 – 2020", "Säljare · Region Dalarna / 2015 – 2017", "Säljare | Region Dalarna | 2015 – 2017 | -")]
+    [InlineData("Arbetsgivare: Exempels kommun hemtjänsten", "Testledare · Nordprov AB / 2019 – 2023", "Testledare | Nordprov AB | 2019 – 2023 | -")]
+    [InlineData("Konsultuppdrag via Exempels kommun hemtjänsten", "Testledare · Nordprov AB / 2019 – 2023", "Testledare | Nordprov AB | 2019 – 2023 | -")]
+    [InlineData("Exempels kommun socialförvaltningen / 2015 – 2023 / Undersköterska", "Testledare · Nordprov AB / 2019 – 2023", "Testledare | Nordprov AB | 2019 – 2023 | -")]
+    [InlineData("Exempels kommun hemtjänsten / • Undersköterska 2018 – 2023 / • Receptionist 2015 – 2018", "Testledare · Nordprov AB / 2019 – 2023", "Testledare | Nordprov AB | 2019 – 2023 | -")]
     [InlineData("Exempel frisör i Kista AB", "Testledare · Nordprov AB / 2019 – 2023", "Testledare | Nordprov AB | 2019 – 2023 | -")]
     [InlineData("Utbildning och kurser", "Systemutvecklare · Exempel Utbildning AB / 2015 – 2017", "Systemutvecklare | Exempel Utbildning AB | 2015 – 2017 | -")]
     [InlineData("Utvalda uppdrag", "Testledare · Nordprov AB / 2021 – 2022", "Testledare | Nordprov AB | 2021 – 2022 | -")]
@@ -591,6 +603,11 @@ public class DottedHeaderTests
     [InlineData("Ansvarig under ombyggnaden, Göteborg 2020 – 2021")]
     // A short line about a customer, which has the form of a name.
     [InlineData("Montör, Nordprov AB / 2020 – 2023 // Byggde åt Nordprov AB")]
+    [InlineData("Montör, Nordprov AB / 2020 – 2023 // Hjälpte Exempels kommun med IT")]
+    [InlineData("Montör, Nordprov AB / 2020 – 2023 // • Hjälpte Exempels kommun med IT")]
+    // The same inside a dotted job's block, where the name goes on or its form has a capital.
+    [InlineData("Montör · Nordprov AB / 2020 – 2023 / Samarbete med Exempels kommun Hemtjänst")]
+    [InlineData("Montör · Nordprov AB / 2020 – 2023 / Hjälpte Exempels Stad med IT")]
     public void Segment_ADottedJobBelowWhatMayBeAnEmployersBlock_IsNotRead_AcceptedAndKnown(string above) =>
         ShouldReadWithoutTheDot(Text("Arbetslivserfarenhet", $"{above} // Receptionist · Exempel AB / 2016 – 2020"));
 

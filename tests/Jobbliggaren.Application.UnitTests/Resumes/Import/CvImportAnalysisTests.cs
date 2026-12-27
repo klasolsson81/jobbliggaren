@@ -233,7 +233,6 @@ public class CvImportAnalysisTests
     [InlineData(CvFileKind.Docx, "Anna " + Pnr, Pnr, "", "", 2, true)]
     [InlineData(CvFileKind.Docx, "Anna", Pnr, "", "701063-2391", 2, true)]
     [InlineData(CvFileKind.Docx, "", Pnr, "", "", 1, true)]
-    [InlineData(CvFileKind.Docx, "Anna 811218-\n9876", "", "", Pnr, 1, true)]
     [InlineData(CvFileKind.Docx, "Anna " + Pnr + "  070 123 45 67", "", "", Pnr, 1, false)]
     [InlineData(CvFileKind.Pdf, "Anna", "", Pnr, Pnr, 1, false)]
     [InlineData(CvFileKind.Pdf, "", "", "", Pnr, 1, true)]

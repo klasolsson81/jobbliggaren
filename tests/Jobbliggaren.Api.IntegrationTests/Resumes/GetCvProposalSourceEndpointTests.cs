@@ -117,7 +117,7 @@ public class GetCvProposalSourceEndpointTests(ApiFactory factory)
         source.GetProperty("canStoreOriginal").GetBoolean().ShouldBeTrue();
     }
 
-    // #2556: the match guide says it on the first page it opens on, not only right after the upload.
+    // #2556: the match guide says it on its first page, not only right after the upload.
     [Fact]
     public async Task A_saved_cv_with_an_unread_page_says_that_its_file_is_not_stored()
     {

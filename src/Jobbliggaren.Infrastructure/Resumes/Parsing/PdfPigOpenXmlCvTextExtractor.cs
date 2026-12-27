@@ -146,7 +146,7 @@ internal static class PdfPigOpenXmlCvTextExtractor
                         ? CvExtractionStatus.NoTextLayer
                         : CvExtractionStatus.Empty,
                     AuxiliaryText: string.Empty,
-                    RevisionText: string.Empty)
+                    RevisionText: beside.ShownNumbers)
                 {
                     NumbersBesideText = beside.Numbers,
                 };
@@ -154,12 +154,12 @@ internal static class PdfPigOpenXmlCvTextExtractor
 
             var joined = measuredWhole ? TryJoinWraps(text, streamLines) : null;
             var inStreamOrder = new CvExtractionResult(
-                joined?.Text ?? text, CvExtractionStatus.Extracted, string.Empty, string.Empty)
+                joined?.Text ?? text, CvExtractionStatus.Extracted, string.Empty, beside.ShownNumbers)
             {
                 Provenance = joined?.Provenance ?? CvTextProvenance.None,
             };
 
-            var read = ReadInPageOrder(pages, measuredWhole, inStreamOrder) ?? inStreamOrder;
+            var read = ReadInPageOrder(pages, measuredWhole, inStreamOrder, beside.ShownNumbers) ?? inStreamOrder;
 
             // A stamp or a page number on a scan is not the CV's text. It is still scanned for a personnummer.
             return PdfUnreadPages.AreAllThatShowSomething(parts)
@@ -207,10 +207,11 @@ internal static class PdfPigOpenXmlCvTextExtractor
     /// <summary>
     /// #2365: the same pages, each read top to bottom where it admits one reading
     /// (<see cref="PdfReadingOrder"/>), with the lines only <paramref name="inStreamOrder"/> holds
-    /// as <c>RevisionText</c>. Null when no page moves and when anything in the pass fails.
+    /// as <c>RevisionText</c>, and after them <paramref name="shownNumbers"/>. Null when no page moves and when anything
+    /// in the pass fails.
     /// </summary>
     internal static CvExtractionResult? ReadInPageOrder(
-        IReadOnlyList<StreamPage> pages, bool measuredWhole, CvExtractionResult inStreamOrder)
+        IReadOnlyList<StreamPage> pages, bool measuredWhole, CvExtractionResult inStreamOrder, string shownNumbers = "")
     {
         try
         {
@@ -234,8 +235,10 @@ internal static class PdfPigOpenXmlCvTextExtractor
             var joined = measuredWhole ? TryJoinWraps(text, lines) : null;
             var rawText = joined?.Text ?? text;
 
+            var missing = LinesMissingFrom(rawText, inStreamOrder.RawText);
             return new CvExtractionResult(
-                rawText, CvExtractionStatus.Extracted, string.Empty, LinesMissingFrom(rawText, inStreamOrder.RawText))
+                rawText, CvExtractionStatus.Extracted, string.Empty,
+                shownNumbers.Length == 0 || missing.Length == 0 ? missing + shownNumbers : missing + "\n" + shownNumbers)
             {
                 Provenance = joined?.Provenance ?? CvTextProvenance.None,
             };

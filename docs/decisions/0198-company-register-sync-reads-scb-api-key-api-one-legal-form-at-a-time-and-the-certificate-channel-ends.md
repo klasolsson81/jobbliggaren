@@ -419,7 +419,7 @@ Before the PR merges (`senior-cto-advisor`, verdict 2): the recording under B5, 
    - Upserted 1 179 326 rows, deregistered 7 427, with the sweep applied.
    - The four exclusion counts, the misrouted rows and the failed forms: 0 each.
    - Table: 1 197 098 rows (786 185 Active, 410 913 Deregistered). The personnummer check: 0.
-   - Member rows without a register row: 0 directly afterwards. **Owed:** the same check after the materialisation of 2026-12-27 05:30 UTC.
+   - Member rows without a register row: 0 directly afterwards, and 0 after the materialisation of 2026-12-27 05:30 UTC (1 707 members). The members were 3 969 before the run: of 7 watches, 3 were already over `MaxPerCriterion` (2 500), and the run's new companies took one more over it. A watch over the limit keeps no members.
 
 ### What stays open
 

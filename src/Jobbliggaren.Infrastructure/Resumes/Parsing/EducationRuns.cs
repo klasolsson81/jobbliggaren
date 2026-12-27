@@ -233,13 +233,19 @@ internal static partial class EducationRuns
                 : null;
     }
 
-    // Two fields that are no school and its town, "Exempeluniversitetet, Göteborg".
+    // Two fields, the second with a capital letter. No field is asked to be a degree or a school a vocabulary knows. What is
+    // refused is a first field that is known as a school or an organisation, a second that is a known town, and a second that
+    // lists things: "Kurser i Excel, Word och PowerPoint".
     private static bool NamesADegreeAndItsSchool(CvLine line, EntryVocabulary vocabulary) =>
         ReadsAsEducation(line)
         && CvLineShapes.TryReadEntryFields(CvLineShapes.WithoutLeadMarker(line.Text), out var first, out var second, out _)
         && !vocabulary.IsSchool(first)
         && !vocabulary.IsOrganisation(first)
-        && !vocabulary.IsPlace(second);
+        && !vocabulary.IsPlace(second)
+        && (!JoiningWord().IsMatch(second) || vocabulary.IsSchool(second));
+
+    [GeneratedRegex(@" (?:och|samt|&) ", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+    private static partial Regex JoiningWord();
 
     // "(2015)", "2015/2018", "HT12 - VT15" and "15-18" too, which end no line as a date does.
     private static bool HoldsAYear(string text) =>

@@ -105,7 +105,7 @@ public partial class WordListMeasurementTests
         Measure(ListsWithOtherLines()).ShouldBe(
         [
             "Jobs: 8784",
-            "better: 72",
+            "better: 48",
             "a right field lost under limit 1: 240",
             "of them in a CV that is saved: 240",
             "saved before, held back now: 0",
@@ -132,6 +132,48 @@ public partial class WordListMeasurementTests
             "held back before, saved now: 0",
             "a word in no field: 0",
             "Educations: 648",
+            "better: 0",
+            "saved before, held back now: 0",
+            "saved before with an entry that was right, held back now: 0",
+            "held back before, saved now: 0",
+            "a word in no field: 0",
+        ]);
+
+    // The 4 are a label or a sentence over a list too. A line above the header is no part of the entry, so it is none of its
+    // two names: with it counted as one, 28 were held back.
+    [Fact]
+    public void Segment_ListsBelowAHeaderWithALineAboveIt_ReadAsCounted() =>
+        Measure(HeadersBelowALine()).ShouldBe(
+        [
+            "Jobs: 672",
+            "better: 84",
+            "saved before, held back now: 4",
+            "saved before with an entry that was right, held back now: 0",
+            "held back before, saved now: 0",
+            "a word in no field: 0",
+            "Educations: 672",
+            "better: 0",
+            "saved before, held back now: 0",
+            "saved before with an entry that was right, held back now: 0",
+            "held back before, saved now: 0",
+            "a word in no field: 0",
+        ]);
+
+    // The 321 end in a sentence, which made the whole list text before a line that is no item was asked about. 564 were lost
+    // when a list with such a line could stand under a header.
+    [Fact]
+    public void Segment_UndatedHeadersOverAListWithALine_ReadAsCounted() =>
+        Measure(HeadersThatEndInAMarkOverALine()).ShouldBe(
+        [
+            "Jobs: 6048",
+            "better: 0",
+            "a right field lost under limit 1: 321",
+            "of them in a CV that is saved: 321",
+            "saved before, held back now: 0",
+            "saved before with an entry that was right, held back now: 0",
+            "held back before, saved now: 0",
+            "a word in no field: 0",
+            "Educations: 3960",
             "better: 0",
             "saved before, held back now: 0",
             "saved before with an entry that was right, held back now: 0",

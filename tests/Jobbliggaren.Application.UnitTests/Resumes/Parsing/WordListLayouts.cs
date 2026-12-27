@@ -186,6 +186,22 @@ internal static class WordListLayouts
         let entry = Write(form == "R" ? $"R{mark}|E" : form + mark, form == "R" ? 2 : 0, education, known, 1, text, false)
         select new Layout(education, above.Body + "||" + entry.Body, [above.Entry, entry.Entry]);
 
+    /// <summary>An undated entry with its header as a plain line, over a list with a line below it that is no item.</summary>
+    internal static IEnumerable<Layout> HeadersThatEndInAMarkOverALine() =>
+        from education in Each(false, true)
+        from known in Each(true, false)
+        from first in Each("R, E|P", "R, E P", "P|R, E")
+        from mark in Each("", ".", ",", ":")
+        from form in Each("R, E", "R hos E", "R på E", "R - E", "R - egen firma", "R")
+        where !education || form != "R - egen firma"
+        from text in (education ? Courses : Duties).Where(text => text.StartsWith('*')).Append("*Testade betalflöden|*Byggde testmiljö|*Ledde ett team")
+        from line in Each("Heltid", "Arbetade nära kunden", "Arbetade nära kunden.")
+        let above = Write(first, 0, education, known, 0, "", false)
+        let entry = Write(form == "R" ? $"R{mark}|E" : form + mark, form == "R" ? 2 : 0, education, known, 1, $"{text}|{line}", false)
+        select new Layout(
+            education, above.Body + "||" + entry.Body,
+            [above.Entry, form == "R - egen firma" ? entry.Entry with { Employer = "egen firma" } : entry.Entry]);
+
     private static readonly string[] OtherPeriods =
     [
         "06/15 - 08/18", "15-18", "15/16", "09 - 12", "09/10 - 11/12", "150601-180630", "201506-201806", "Sommaren 15", "Sommaren -15",
@@ -311,6 +327,21 @@ internal static class WordListLayouts
         from text in TextsWithALine
         let lines = text.Split('|').Select(line => line.TrimStart('*')).ToArray()
         select new Layout(education, $"{header}||{text}", [new Entry(role, "-", period, lines, lines, 0)]);
+
+    /// <summary>The same with a line above the header that ends in a mark. The entry starts on the line below it.</summary>
+    internal static IEnumerable<Layout> HeadersBelowALine() =>
+        from education in Each(false, true)
+        let role = education ? "Civilekonom" : "Frilansfotograf"
+        let employer = education ? "Exempelskolan" : "Exempel AB"
+        from line in Each("Konsultuppdrag:", "Testledare,", "Titel: Testledare", "Jag arbetade som konsult.")
+        from form in Each("R, Göteborg|P", "R, Göteborg P", "R, heltid|P", "E, Göteborg|P", "E, Göteborg P", "R, E|P", "R, E P")
+        let header = form.Replace("R", role, StringComparison.Ordinal).Replace("E", employer, StringComparison.Ordinal)
+            .Replace("P", "2020 - 2023", StringComparison.Ordinal)
+        from text in TextsWithALine
+        let lines = text.Split('|').Select(line => line.TrimStart('*')).ToArray()
+        select new Layout(
+            education, $"{line}|{header}||{text}",
+            [new Entry(form[0] == 'R' ? role : "-", form.Contains('E', StringComparison.Ordinal) ? employer : "-", "2020 - 2023", lines, [line, .. lines], 0)]);
 
     /// <summary>Two entries whose names stand on one line with a middle dot, over a list each.</summary>
     internal static IEnumerable<Layout> DottedHeaders() =>

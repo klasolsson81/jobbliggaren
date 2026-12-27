@@ -19,7 +19,7 @@ internal static partial class WordListText
     /// run of their own when they belong to the entry before. A section without a Word list is not touched.
     /// </summary>
     internal static List<List<CvLine>> Read(
-        List<List<CvLine>> runs, ParsedSectionKind kind, EntryVocabulary vocabulary)
+        List<List<CvLine>> runs, ParsedSectionKind kind, string? excludedName, EntryVocabulary vocabulary)
     {
         ArgumentNullException.ThrowIfNull(runs);
 
@@ -66,7 +66,8 @@ internal static partial class WordListText
             }
 
             entryTakesText = TakesText(run);
-            entryNamesBoth = !IsReadTwice(run) && NamesARoleAndItsEmployer(run.GetRange(opening, run.Count - opening), vocabulary);
+            entryNamesBoth = entryTakesText && !IsReadTwice(run)
+                && NamesARoleAndItsEmployer(run.GetRange(opening, run.Count - opening), kind, excludedName, vocabulary);
             headerAbove = entryTakesText || run.Exists(line => !line.IsListItem);
         }
 
@@ -85,21 +86,17 @@ internal static partial class WordListText
 
     // A job's tasks with a line among or below them that is no item, whatever it says. An undated job as items can stand
     // over any line, so the first item and the line below it must both open as a task does: a role or an employer that
-    // happens to look so has the other one below it, and that is a name.
-    private static bool IsATaskListOverALine(List<CvLine> run, ParsedSectionKind kind, EntryVocabulary vocabulary)
-    {
-        if (kind == ParsedSectionKind.Education || UndatedItems(run, vocabulary) is not { } items)
-            return false;
-
-        var first = run.FindIndex(line => line.IsListItem);
-        return first + 1 < run.Count
-            && OpensAsATask(run[first], vocabulary)
-            && OpensAsATask(run[first + 1], vocabulary)
-            && !NamesAnOrganisation(items[0], vocabulary)
-            && run.GetRange(0, first).TrueForAll(line => EntryBoundaries.IsProseLine(line.Text))
-            && run.TrueForAll(line => line.IsListItem || !(CanHeadAnEntry(line, vocabulary) || NamesAnOrganisation(line, vocabulary)))
-            && !HoldsARoleOverItsEmployer(run);
-    }
+    // happens to look so has the other one below it, and that is a name. A line above the items can be an undated job's
+    // header whatever mark ends it, "Kock - egen firma.", so the run opens with an item.
+    private static bool IsATaskListOverALine(List<CvLine> run, ParsedSectionKind kind, EntryVocabulary vocabulary) =>
+        kind != ParsedSectionKind.Education
+        && run is [{ IsListItem: true } first, var second, ..]
+        && UndatedItems(run, vocabulary) is not null
+        && OpensAsATask(first, vocabulary)
+        && OpensAsATask(second, vocabulary)
+        && !NamesAnOrganisation(first, vocabulary)
+        && run.TrueForAll(line => line.IsListItem || !(CanHeadAnEntry(line, vocabulary) || NamesAnOrganisation(line, vocabulary)))
+        && !HoldsARoleOverItsEmployer(run);
 
     // The items of a run where no line is dated and the items open no entry, or null.
     private static List<CvLine>? UndatedItems(List<CvLine> run, EntryVocabulary vocabulary) =>
@@ -307,15 +304,21 @@ internal static partial class WordListText
         && !run.TrueForAll(line => DatePatterns.IsDateOnlyLine(line.Text));
 
     // A section with a middle dot is read a second time with a dash for it (#2574), and the second reading is kept only
-    // when nothing else has moved. A rule that asks for the two names answers differently then, so it is not asked at all.
+    // when nothing else has moved. A rule that asks for the two names answers differently then, so it is not asked while the
+    // section is read twice. A CV whose dotted names cannot be read so is read a third time as it stands, and there it is.
     private static bool IsReadTwice(List<CvLine> run) => run[0].Row >= 0;
 
-    // The entry above has both names. "Frilansfotograf" over "2018 - 2023" has one, and "Göteborg" or "heltid" after a comma
+    // The entry the run gives has both names, and a line above that entry is none of them: "Konsultuppdrag:" over "Exempel AB,
+    // Göteborg". "Frilansfotograf" over "2018 - 2023" has one, and "Göteborg" or "heltid" after a comma
     // is no employer. Without an employer the job cannot be saved, and the list can be all that is.
-    private static bool NamesARoleAndItsEmployer(List<CvLine> entry, EntryVocabulary vocabulary) =>
-        HeadingDrivenResumeSegmenter.EntryNames(entry, vocabulary) is ({ Length: > 0 }, { Length: > 0 } employer)
-        && !char.IsLower(employer[0])
-        && !vocabulary.IsPlace(employer);
+    private static bool NamesARoleAndItsEmployer(
+        List<CvLine> run, ParsedSectionKind kind, string? excludedName, EntryVocabulary vocabulary)
+    {
+        var above = HeadingDrivenResumeSegmenter.LinesAboveTheEntry(run, kind, excludedName, vocabulary);
+        return HeadingDrivenResumeSegmenter.EntryNames(run.GetRange(above, run.Count - above), vocabulary) is ({ Length: > 0 }, { Length: > 0 } employer)
+            && !char.IsLower(employer[0])
+            && !vocabulary.IsPlace(employer);
+    }
 
     // "Testare, Prov AB", or "Testare" over "Prov AB" in either order, or the degree "Fil. kand.", or a period in any item:
     // "2015 - 2018, Malmö", "(2015 - 2018)", "Sommaren 2019" and "HT09 - VT12". A year alone shows one only in an item that

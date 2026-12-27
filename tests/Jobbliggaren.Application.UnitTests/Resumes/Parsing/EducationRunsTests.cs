@@ -402,15 +402,50 @@ public class EducationRunsTests
         Kept(content).ShouldBe(["• 2009 - 2012|Gymnasieexamen, Provgymnasiet"]);
     }
 
-    // What follows the comma is no school, so the item starts no education and its period stays with it.
-    [Fact]
-    public void Segment_ItemOverItsPeriodThatNamesNoSchool_IsKeptWithItUnderTheHeading()
+    // What follows the comma opens with a small letter or lists things, so the item starts no education and its period stays
+    // with it.
+    [Theory]
+    [InlineData("• Fristående kurser i ekonomi, statistik och juridik")]
+    [InlineData("• Kurser i Excel, Word och PowerPoint")]
+    [InlineData("• Kurser i Excel, Word samt PowerPoint")]
+    [InlineData("• Kurser i Excel, Word & PowerPoint")]
+    public void Segment_ItemOverItsPeriodThatNamesNoSchool_IsKeptWithItUnderTheHeading(string item)
     {
-        var content = Read([
-            "• Civilekonom, Exempelskolan", "• 2012 - 2015", "• Fristående kurser i ekonomi, statistik och juridik", "• 2009 - 2010"]);
+        var content = Read(["• Civilekonom, Exempelskolan", "• 2012 - 2015", item, "• 2009 - 2010"]);
 
         Fields(content).ShouldBe(["Civilekonom|Exempelskolan|2012 - 2015"]);
-        Kept(content).ShouldBe(["• Fristående kurser i ekonomi, statistik och juridik|• 2009 - 2010"]);
+        Kept(content).ShouldBe([$"{item}|• 2009 - 2010"]);
+    }
+
+    [Fact]
+    public void Segment_ItemOverItsPeriodWithASchoolThatHoldsTheWordAnd_IsAnEducation() =>
+        Fields(Read(["• Civilekonom, Exempelskolan", "• 2012 - 2015", "• Kandidatexamen, Högskolan för scen och musik", "• 2009 - 2012"]))
+            .ShouldBe(["Civilekonom|Exempelskolan|2012 - 2015", "Kandidatexamen|Högskolan för scen och musik|2009 - 2012"]);
+
+    // ADR 0194, a known limit: two names with a capital letter have the form of a degree and its school.
+    [Fact]
+    public void Segment_ItemOverItsPeriodThatNamesTwoSubjects_IsReadAsAnEducation() =>
+        Fields(Read(["• Civilekonom, Exempelskolan", "• 2012 - 2015", "• Kurser i Excel, Word", "• 2009 - 2010"]))
+            .ShouldBe(["Civilekonom|Exempelskolan|2012 - 2015", "Kurser i Excel|Word|2009 - 2010"]);
+
+    // ADR 0194, a known limit: no vocabulary knows a school by the ending "-skolan".
+    [Fact]
+    public void Segment_PeriodItemUnderASchoolNoListKnowsThatHoldsTheWordAnd_IsKeptUnderTheHeading()
+    {
+        var content = Read(["Ekonom, Exempelskolan för handel och ekonomi", "• 2012 - 2015"]);
+
+        Fields(content).ShouldBe(["Ekonom|Exempelskolan för handel och ekonomi|"]);
+        Kept(content).ShouldBe(["• 2012 - 2015"]);
+    }
+
+    // ADR 0194, a known limit: neither the school nor the town is in a vocabulary, and the period is the first programme's.
+    [Fact]
+    public void Segment_PeriodItemUnderASchoolAndATownNoListKnows_GoesToTheSchool()
+    {
+        var content = Read(["Provgymnasiet, Kista", "• 2012 - 2015", "• Naturvetenskap", "• 2009 - 2012", "• Samhällskunskap"]);
+
+        Fields(content).ShouldBe(["Provgymnasiet|Kista|2012 - 2015"]);
+        Kept(content).ShouldBe(["• Naturvetenskap|• 2009 - 2012|• Samhällskunskap"]);
     }
 
     // #2574: the section is read a second time for the dot, and the entries get their own lines back.

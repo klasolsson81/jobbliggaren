@@ -730,7 +730,7 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
     private static TypedSplit SplitTypedEntries(
         IReadOnlyList<CvLine> lines, ParsedSectionKind kind, string? excludedName, EntryVocabulary vocabulary)
     {
-        var runs = WordListText.Read(BlankLineRuns(lines), kind, vocabulary);
+        var runs = WordListText.Read(BlankLineRuns(lines), kind, excludedName, vocabulary);
         var lead = new List<IReadOnlyList<string>>();
         var entries = new List<EntryBuilder>();
 
@@ -778,11 +778,7 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
                 continue;
             }
 
-            var start = EntryBoundaries.FirstEntryStart(run, excludedName, vocabulary)
-                ?? (kind == ParsedSectionKind.Education
-                    ? EducationRuns.SentencesAboveTheHeader(run, excludedName, vocabulary)
-                    : null);
-            var above = Math.Max(start ?? 0, LeadingLabelLines(run));
+            var above = LinesAboveTheEntry(run, kind, excludedName, vocabulary);
             var own = run.GetRange(above, run.Count - above);
             if (above > 0 && entries.Count == 0)
             {
@@ -796,6 +792,18 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
         }
 
         return new TypedSplit([.. entries.Select(e => e.Build())], lead);
+    }
+
+    /// <summary>How many of the lines a run with evidence opens with stand above its entry, where a section has more than
+    /// one run.</summary>
+    internal static int LinesAboveTheEntry(
+        List<CvLine> run, ParsedSectionKind kind, string? excludedName, EntryVocabulary vocabulary)
+    {
+        var start = EntryBoundaries.FirstEntryStart(run, excludedName, vocabulary)
+            ?? (kind == ParsedSectionKind.Education
+                ? EducationRuns.SentencesAboveTheHeader(run, excludedName, vocabulary)
+                : null);
+        return Math.Max(start ?? 0, LeadingLabelLines(run));
     }
 
     // The lines a run opens with that lie in a label's scope (#2345, ADR 0195 D6).

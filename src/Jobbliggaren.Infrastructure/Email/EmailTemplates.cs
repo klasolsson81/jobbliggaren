@@ -102,7 +102,7 @@ internal static partial class EmailTemplates
                 {actionLink}
 
                 Du får detta för att du har slagit på bevakningen av nya annonser och för att både e-postnotiser och
-                ”Toppmatchningar via e-post” är på. Du kan stänga av mejlen i dina inställningar:
+                ”Toppmatchningar direkt” är på. Du kan stänga av mejlen i dina inställningar:
                 {settingsLink}
 
                 Vänliga hälsningar,
@@ -116,7 +116,7 @@ internal static partial class EmailTemplates
                     + EmailHtml.Button(actionLink, actionLabel)
                     + EmailHtml.LinkParagraph(
                         "Du får detta för att du har slagit på bevakningen av nya annonser och för att både "
-                        + "e-postnotiser och ”Toppmatchningar via e-post” är på. Du kan stänga av mejlen:",
+                        + "e-postnotiser och ”Toppmatchningar direkt” är på. Du kan stänga av mejlen:",
                         settingsLink,
                         "Ändra dina inställningar")
                     + EmailHtml.SignOff()));

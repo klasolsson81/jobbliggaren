@@ -30,6 +30,10 @@ public sealed record JobSeekerProfileDto(
     // consent flags).
     bool TopMatchMailEnabled,
     bool MatchSummaryMailEnabled,
+    bool PeriodicReportMailEnabled,
+    // #1665 — whether the report lists new Good matches (opt-in, default off), without its stamps.
+    bool GoodMatchReportMailEnabled,
+    bool TopMatchReportMailEnabled,
     // ADR 0188 (#2265) — whether the junior quick link shows in the /jobb hero, as on/off and never the stamp.
     bool JuniorQuickLinkEnabled,
     DateTimeOffset CreatedAt,
@@ -56,6 +60,9 @@ public sealed record JobSeekerProfileDto(
         js.Preferences.CriterionAdMailConsentEnabled,
         js.Preferences.TopMatchMailOffAt is null,
         js.Preferences.MatchSummaryMailOffAt is null,
+        js.Preferences.PeriodicReportMailOffAt is null,
+        js.Preferences.GoodMatchReportMailEnabled,
+        js.Preferences.TopMatchReportMailEnabled,
         js.Preferences.JuniorQuickLinkOffAt is null,
         js.CreatedAt,
         js.MatchPreferences.PreferredOccupationGroups.Count > 0,

@@ -16,7 +16,7 @@ export interface NoticeSettings {
   /** The e-mail consent, row 21 of ADR 0144 D4. */
   readonly mailConsent: boolean;
   readonly topMatchMail: boolean;
-  readonly summaryMail: boolean;
+  readonly reportMail: boolean;
   readonly cadence: DigestCadence;
 }
 
@@ -27,7 +27,7 @@ export const NOTICE_CONTROLS = [
   "matchConsent",
   "mailConsent",
   "topMatchMail",
-  "summaryMail",
+  "reportMail",
   "cadence",
 ] as const satisfies ReadonlyArray<NoticeControl>;
 
@@ -36,7 +36,7 @@ export const NOTICE_LABEL_KEY = {
   matchConsent: "backgroundMatch.toggleLabel",
   mailConsent: "notificationMailConsent.toggleLabel",
   topMatchMail: "backgroundMatch.topMatchLabel",
-  summaryMail: "backgroundMatch.summaryLabel",
+  reportMail: "reportMail.toggleLabel",
   cadence: "backgroundMatch.cadenceLabel",
 } as const satisfies Record<NoticeControl, string>;
 
@@ -45,13 +45,9 @@ export const CADENCE_LABEL_KEY = {
   Weekly: "backgroundMatch.cadenceWeekly",
 } as const satisfies Record<DigestCadence, string>;
 
-/**
- * The saved settings the guide opens with. `otherReportMail` (row 8 or row 22) decides only whether the
- * cadence hint shows, and it sits outside `NoticeSettings` so that no plan can write it.
- */
+/** The saved settings the guide opens with. */
 export interface PersistedNotices {
   readonly settings: NoticeSettings;
-  readonly otherReportMail: boolean;
 }
 
 export function persistedNoticesFromProfile(
@@ -60,10 +56,8 @@ export function persistedNoticesFromProfile(
     | "backgroundMatchNotificationsEnabled"
     | "notificationMailConsentEnabled"
     | "topMatchMailEnabled"
-    | "matchSummaryMailEnabled"
+    | "periodicReportMailEnabled"
     | "digestCadence"
-    | "followedCompanyNotificationsEnabled"
-    | "criterionAdMailConsentEnabled"
   >,
 ): PersistedNotices {
   return {
@@ -71,10 +65,9 @@ export function persistedNoticesFromProfile(
       matchConsent: profile.backgroundMatchNotificationsEnabled,
       mailConsent: profile.notificationMailConsentEnabled,
       topMatchMail: profile.topMatchMailEnabled,
-      summaryMail: profile.matchSummaryMailEnabled,
+      reportMail: profile.periodicReportMailEnabled,
       cadence: profile.digestCadence,
     },
-    otherReportMail: profile.followedCompanyNotificationsEnabled || profile.criterionAdMailConsentEnabled,
   };
 }
 
@@ -91,8 +84,8 @@ export function noticeVisibility(draft: NoticeSettings): NoticeVisibility {
     matchConsent: true,
     mailConsent: true,
     topMatchMail: matchMails,
-    summaryMail: matchMails,
-    cadence: matchMails && draft.summaryMail,
+    reportMail: matchMails,
+    cadence: matchMails && draft.reportMail,
   };
 }
 
@@ -116,7 +109,7 @@ function phaseOf(write: SaveWrite): (typeof PHASES)[number] {
       return write.value ? "grant" : "withdraw";
     case "preferences":
     case "topMatchMail":
-    case "summaryMail":
+    case "reportMail":
     case "cadence":
       return "setting";
     default:

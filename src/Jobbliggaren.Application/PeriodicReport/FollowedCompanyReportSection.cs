@@ -115,7 +115,7 @@ internal sealed class FollowedCompanyReportSection(
 
         // The page shows the oldest unread hits first and counts hits, not ads, so earlier ones can fill it. Asked only
         // when the mail does not list every row itself.
-        var pageIsCrowded = rows.Count > PeriodicReportEmail.MaxItemsPerSection
+        var pageIsCrowded = rows.Count > PeriodicReportEmail.MaxItemsPerList
             && await NewFollowedCompanyAdSet.NewHits(db, userId, scope.LastSeen).CountAsync(ct)
                 > ListNewFollowedCompanyAdsQueryHandler.MaxRows;
 
@@ -158,7 +158,7 @@ internal sealed class FollowedCompanyReportRows(
             return null;
 
         return new FollowedCompanyReportContent(
-            [.. ads.Take(PeriodicReportEmail.MaxItemsPerSection).Select(row => new PeriodicReportAdItem(row.Title, row.Company))],
+            [.. ads.Take(PeriodicReportEmail.MaxItemsPerList).Select(row => new PeriodicReportAdItem(row.Title, row.Company))],
             PeriodicReportCount.Of(ads.Count, ListNewFollowedCompanyAdsQueryHandler.MaxRows, pageIsCrowded),
             filterSummary);
     }

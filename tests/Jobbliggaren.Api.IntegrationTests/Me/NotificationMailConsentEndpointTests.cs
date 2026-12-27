@@ -22,7 +22,7 @@ namespace Jobbliggaren.Api.IntegrationTests.MyProfile;
 /// #2413 — <c>PUT /api/v1/me/notification-mail-consent</c>, the e-mail consent, end to end on the wired API and real
 /// Postgres. The load-bearing pins: a write in either direction stamps the consent's own triple and leaves both
 /// purpose consents, both mail types, the cadence and the bell exactly as they were; it is audited under its own name
-/// with the requested <c>enabled</c> only (E10); it rides the consent bucket and no other route does (T8); and the
+/// with the requested <c>enabled</c>, the text's version and whether it turned on the Top and the Good matches in the report (E10, #1665); it rides the consent bucket and no other route does (T8); and the
 /// retired pause route is gone.
 /// </summary>
 [Collection("Api")]
@@ -32,6 +32,8 @@ public class NotificationMailConsentEndpointTests(ApiFactory factory)
     private const string MatchConsentPath = "/api/v1/me/background-match-notification-consent";
     private const string FollowConsentPath = "/api/v1/me/followed-company-notification-consent";
     private const string CriterionConsentPath = "/api/v1/me/criterion-ad-mail-consent";
+    private const string GoodMatchReportMailPath = "/api/v1/me/good-match-report-mail";
+    private const string TopMatchReportMailPath = "/api/v1/me/top-match-report-mail";
     private const string TopMatchMailPath = "/api/v1/me/top-match-mail";
     private const string SummaryMailPath = "/api/v1/me/match-summary-mail";
     private const string CadencePath = "/api/v1/me/digest-cadence";
@@ -154,7 +156,7 @@ public class NotificationMailConsentEndpointTests(ApiFactory factory)
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task PUT_writes_exactly_one_audit_row_carrying_only_the_requested_enabled(bool enabled)
+    public async Task PUT_without_a_text_version_writes_exactly_one_audit_row_with_the_requested_enabled(bool enabled)
     {
         var userId = await AuthenticateAsync();
         if (!enabled)
@@ -170,9 +172,67 @@ public class NotificationMailConsentEndpointTests(ApiFactory factory)
         entry.AggregateId.ShouldBe(jobSeekerId);
         entry.UserId.ShouldBe(userId);
         using var payload = JsonDocument.Parse(entry.Payload.ShouldNotBeNull());
-        var property = payload.RootElement.EnumerateObject().ShouldHaveSingleItem();
-        property.Name.ShouldBe("enabled");
-        property.Value.ValueKind.ShouldBe(enabled ? JsonValueKind.True : JsonValueKind.False);
+        payload.RootElement.EnumerateObject().Select(property => property.Name)
+            .ShouldBe(["enabled", "textVersion", "goodMatchReportMailTurnedOn", "topMatchReportMailTurnedOn"], ignoreOrder: true);
+        payload.RootElement.GetProperty("enabled").ValueKind.ShouldBe(enabled ? JsonValueKind.True : JsonValueKind.False);
+        payload.RootElement.GetProperty("textVersion").ValueKind.ShouldBe(JsonValueKind.Null);
+        payload.RootElement.GetProperty("goodMatchReportMailTurnedOn").GetBoolean().ShouldBeFalse();
+        payload.RootElement.GetProperty("topMatchReportMailTurnedOn").GetBoolean().ShouldBeFalse();
+    }
+
+    // #1665: the first yes under the text that names Top and Good matches in the report turns them on, also with the mails
+    // sent right away off, and the audit row says so. A yes under another text does not, and what the client sent is not
+    // stored.
+    [Theory]
+    [InlineData("2", true, "2")]
+    [InlineData("someone@example.com", false, "unknown")]
+    public async Task PUT_grant_with_a_text_version_turns_the_top_and_good_matches_on_only_when_the_server_knows_it(
+        string textVersion, bool turnedOn, string audited)
+    {
+        var userId = await AuthenticateAsync();
+        var jobSeekerId = (await ReadSeekerAsync(userId)).Id.Value;
+
+        await PutAsync(TopMatchMailPath, new { enabled = false });
+
+        await PutAsync(ConsentPath, new { enabled = true, textVersion });
+
+        var profile = await GetProfileAsync();
+        profile.GetProperty("notificationMailConsentEnabled").GetBoolean().ShouldBeTrue();
+        profile.GetProperty("goodMatchReportMailEnabled").GetBoolean().ShouldBe(turnedOn);
+        profile.GetProperty("topMatchReportMailEnabled").GetBoolean().ShouldBe(turnedOn);
+        profile.GetProperty("topMatchMailEnabled").GetBoolean().ShouldBeFalse();
+        var stored = (await ReadSeekerAsync(userId)).Preferences;
+        stored.GoodMatchReportMailAt.ShouldBe(turnedOn ? stored.NotificationMailConsentAt : null);
+        stored.TopMatchReportMailAt.ShouldBe(turnedOn ? stored.NotificationMailConsentAt : null);
+        var entry = (await ReadAuditEntriesAsync(jobSeekerId)).Where(a => a.EventType == EventType).ShouldHaveSingleItem();
+        entry.Payload.ShouldNotBeNull().ShouldNotContain("@");
+        using var payload = JsonDocument.Parse(entry.Payload);
+        payload.RootElement.GetProperty("textVersion").GetString().ShouldBe(audited);
+        payload.RootElement.GetProperty("goodMatchReportMailTurnedOn").GetBoolean().ShouldBe(turnedOn);
+        payload.RootElement.GetProperty("topMatchReportMailTurnedOn").GetBoolean().ShouldBe(turnedOn);
+    }
+
+    // #1665, Major: who has turned the Good or the Top matches off themself keeps them off when e-mail is turned off and on.
+    [Fact]
+    public async Task PUT_regrant_never_turns_on_matches_in_the_report_the_user_has_turned_off()
+    {
+        var userId = await AuthenticateAsync();
+        await PutAsync(ConsentPath, new { enabled = true, textVersion = "2" });
+        await PutAsync(GoodMatchReportMailPath, new { enabled = false });
+        await PutAsync(TopMatchReportMailPath, new { enabled = false });
+        var before = (await ReadSeekerAsync(userId)).Preferences;
+        await PutAsync(ConsentPath, new { enabled = false, textVersion = "2" });
+
+        await PutAsync(ConsentPath, new { enabled = true, textVersion = "2" });
+
+        var stored = (await ReadSeekerAsync(userId)).Preferences;
+        stored.NotificationMailConsentEnabled.ShouldBeTrue();
+        stored.GoodMatchReportMailEnabled.ShouldBeFalse();
+        stored.GoodMatchReportMailAt.ShouldBe(before.GoodMatchReportMailAt);
+        stored.GoodMatchReportMailWithdrawnAt.ShouldBe(before.GoodMatchReportMailWithdrawnAt);
+        stored.TopMatchReportMailEnabled.ShouldBeFalse();
+        stored.TopMatchReportMailAt.ShouldBe(before.TopMatchReportMailAt);
+        stored.TopMatchReportMailWithdrawnAt.ShouldBe(before.TopMatchReportMailWithdrawnAt);
     }
 
     // T5: every other control moved off its default first, so a write that touched any of them would show.
@@ -229,6 +289,8 @@ public class NotificationMailConsentEndpointTests(ApiFactory factory)
     [InlineData(MatchConsentPath)]
     [InlineData(FollowConsentPath)]
     [InlineData(CriterionConsentPath)]
+    [InlineData(GoodMatchReportMailPath)]
+    [InlineData(TopMatchReportMailPath)]
     [InlineData(TopMatchMailPath)]
     [InlineData(SummaryMailPath)]
     public async Task PUT_on_another_control_in_either_direction_leaves_the_consent_triple_alone(string path)
@@ -269,10 +331,11 @@ public class NotificationMailConsentEndpointTests(ApiFactory factory)
 
     // ── T8: the consent bucket's wiring ─────────────────────────────────────────────────────────
 
-    private static readonly string[] ConsentRoutes = [MatchConsentPath, FollowConsentPath, ConsentPath, CriterionConsentPath];
+    private static readonly string[] ConsentRoutes =
+        [MatchConsentPath, FollowConsentPath, ConsentPath, CriterionConsentPath, GoodMatchReportMailPath, TopMatchReportMailPath];
 
     [Fact]
-    public void Exactly_the_four_consent_routes_carry_the_consent_bucket()
+    public void Exactly_the_six_consent_routes_carry_the_consent_bucket()
     {
         var onConsentWrite = Endpoints()
             .Where(endpoint => endpoint.Metadata.GetMetadata<EnableRateLimitingAttribute>()?.PolicyName

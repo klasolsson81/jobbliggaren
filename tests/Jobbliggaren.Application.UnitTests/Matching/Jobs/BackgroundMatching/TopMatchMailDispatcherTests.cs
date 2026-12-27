@@ -163,6 +163,54 @@ public class TopMatchMailDispatcherTests
         (await ReloadAsync(sent)).SentAt.ShouldBe(Now.AddMinutes(-9));
     }
 
+    // #1665: the report may have mailed a Top match just now. It is not mailed again, and it is not this mail's own last
+    // send, so a new match does not wait for it.
+    [Fact]
+    public async Task DispatchAsync_AfterTheReportMailedATopMatch_NeverSendsThatOne_AndANewOneGoesAtOnce()
+    {
+        var seeker = await SeedConsentingSeekerAsync();
+        var reported = await SeedFreshTopMatchAsync(seeker.UserId, Now.AddMinutes(-10));
+        reported.MarkQueued();
+        reported.MarkSentInReport(new FakeDateTimeProvider(Now.AddMinutes(-1)));
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        var fresh = await SeedFreshTopMatchAsync(seeker.UserId, Now.AddMinutes(-5));
+
+        (await DispatchAsync()).ShouldBe(1);
+
+        Sends.ShouldHaveSingleItem().Mail.Items.Select(item => item.JobAdId).ShouldBe([fresh.JobAdId.Value]);
+        (await ReloadAsync(reported)).SentAt.ShouldBe(Now.AddMinutes(-1));
+    }
+
+    // With a gap between two mails, unlike the rule in use: only this mail's own sends count, also one the report has listed.
+    [Theory]
+    [InlineData(false, 0)]
+    [InlineData(true, 1)]
+    public async Task DispatchAsync_WithAGapBetweenMails_CountsWhatThisMailSentAndNotWhatTheReportSent(
+        bool sentByTheReport, int mails)
+    {
+        var seeker = await SeedConsentingSeekerAsync();
+        var sent = await SeedFreshTopMatchAsync(seeker.UserId, Now.AddMinutes(-10));
+        sent.MarkQueued();
+        var sentAt = new FakeDateTimeProvider(Now.AddMinutes(-9));
+        if (sentByTheReport)
+        {
+            sent.MarkSentInReport(sentAt).IsSuccess.ShouldBeTrue();
+        }
+        else
+        {
+            sent.MarkSent(sentAt).IsSuccess.ShouldBeTrue();
+            sent.MarkListedInReport(new FakeDateTimeProvider(Now.AddMinutes(-2))).IsSuccess.ShouldBeTrue();
+        }
+
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        await SeedFreshTopMatchAsync(seeker.UserId, Now.AddMinutes(-5));
+
+        (await Dispatcher(null).DispatchAsync(
+            new MailPacingRule(TimeSpan.FromHours(1), 20), TestContext.Current.CancellationToken)).ShouldBe(mails);
+
+        Sends.Count.ShouldBe(mails);
+    }
+
     [Fact]
     public async Task DispatchAsync_RowForAnAdArchivedSinceTheMatch_IsNotMailed()
     {

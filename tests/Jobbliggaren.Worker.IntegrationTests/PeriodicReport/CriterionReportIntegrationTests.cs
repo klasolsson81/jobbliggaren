@@ -78,7 +78,7 @@ public sealed class CriterionReportIntegrationTests(WorkerTestFixture fixture) :
             db.UserJobAdMatches.Add(UserJobAdMatch.Create(
                 userId, matched, NotifiableMatchGrade.Strong, [], new FixedClock(Now.AddHours(-3))).Value);
             db.UserJobAdMatches.Add(UserJobAdMatch.Create(
-                userId, twice, NotifiableMatchGrade.Good, [], new FixedClock(Now.AddHours(-3))).Value);
+                userId, twice, NotifiableMatchGrade.Top, [], new FixedClock(Now.AddHours(-3))).Value);
         });
         await FollowHitAsync(userId, followed);
         foreach (var ad in new[] { matched, followed, twice })
@@ -89,8 +89,8 @@ public sealed class CriterionReportIntegrationTests(WorkerTestFixture fixture) :
         (await PeriodicReportRig.RunAsync(fixture, sender, Now, Ct)).ShouldBe(1);
 
         var mail = PeriodicReportRig.ReportsTo(sender, email).ShouldHaveSingleItem();
-        mail.Matches.ShouldNotBeNull().Items.Select(item => item.JobTitle).ShouldBe(["Matchad"]);
-        mail.Matches.Others.ShouldBe(new OtherMatchCounts(Good: 1, Top: 0, Limit: 1));
+        mail.Matches.ShouldNotBeNull().Strong.ShouldNotBeNull().Items.Select(item => item.JobTitle).ShouldBe(["Matchad"]);
+        mail.Matches.Others.ShouldBe(new OtherMatchCounts(Good: 0, Top: 1, Limit: 1));
         mail.FollowedCompanies.ShouldNotBeNull().Items.Select(item => item.JobTitle).ShouldBe(["Följd"]);
         mail.CriterionAds.ShouldNotBeNull().Items.Select(item => item.JobTitle).ShouldBe(["Två bevakningar"]);
         mail.CriterionAds.Count.Total.ShouldBe(1);
@@ -103,7 +103,7 @@ public sealed class CriterionReportIntegrationTests(WorkerTestFixture fixture) :
     {
         var (userId, email) = await SeekerAsync(Now.AddDays(-2));
         var watch = await WatchAsync(userId);
-        for (var i = 0; i < PeriodicReportEmail.MaxItemsPerSection + 2; i++)
+        for (var i = 0; i < PeriodicReportEmail.MaxItemsPerList + 2; i++)
             await HitAsync(watch, $"Roll {i}", Now.AddHours(-2).AddSeconds(i));
         int onThePage;
         using (var scope = fixture.Services.CreateScope())
@@ -124,7 +124,7 @@ public sealed class CriterionReportIntegrationTests(WorkerTestFixture fixture) :
 
         var section = PeriodicReportRig.ReportsTo(sender, email).ShouldHaveSingleItem().CriterionAds.ShouldNotBeNull();
         section.Count.ShouldBe(new PeriodicReportCount(onThePage, ListNewCriterionAdsQueryHandler.MaxRows));
-        section.Items.Count.ShouldBe(PeriodicReportEmail.MaxItemsPerSection);
+        section.Items.Count.ShouldBe(PeriodicReportEmail.MaxItemsPerList);
     }
 
     // K8: withdrawn, or withdrawn and given again, between the read of the rows and the claim. A new consent covers
@@ -201,6 +201,51 @@ public sealed class CriterionReportIntegrationTests(WorkerTestFixture fixture) :
         ofTheSection.Any(sql => sql.Contains("user_job_ad_matches", StringComparison.Ordinal)).ShouldBe(matching);
         ofTheSection.ShouldAllBe(sql => !sql.Contains("followed_company_ad_hits", StringComparison.Ordinal),
             "the followed companies' consent was never given");
+    }
+
+    // #1665, D4: a first consent to matching reads seven days back, so the scan can store a match of an ad the report has
+    // already mailed from a watch. It is not mailed again while the consent that ad was mailed under stands.
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public async Task RunAsync_AnAdAlreadyMailedFromAWatch_IsNotMailedAgainAsAMatch(bool followed, bool consentStands)
+    {
+        var (userId, email) = await SeekerAsync(Now.AddDays(-2), follow: true);
+        var mailed = await AdAsync("Redan mejlad");
+        if (followed)
+            await FollowHitAsync(userId, mailed);
+        else
+            await HitAsync(await WatchAsync(userId), mailed, Now.AddHours(-2));
+        var sender = Substitute.For<IEmailSender>();
+        (await PeriodicReportRig.RunAsync(fixture, sender, Now, Ct)).ShouldBe(1);
+
+        var consented = new FixedClock(Now.AddHours(8));
+        var stored = new FixedClock(Now.AddHours(9));
+        var fresh = await AdAsync("Ny");
+        await SaveAsync(db =>
+        {
+            var seeker = db.JobSeekers.Single(js => js.UserId == userId);
+            seeker.UpdateNotificationConsent(enabled: true, consented);
+            seeker.UpdateGoodMatchReportMail(enabled: true, consented);
+            if (!consentStands && followed)
+                seeker.UpdateFollowedCompanyNotificationConsent(enabled: false, consented);
+            if (!consentStands && !followed)
+                seeker.UpdateCriterionAdMailConsent(enabled: false, consented);
+            foreach (var ad in new[] { mailed, fresh })
+                db.UserJobAdMatches.Add(UserJobAdMatch.Create(userId, ad, NotifiableMatchGrade.Good, [], stored).Value);
+        });
+        (await PeriodicReportRig.RunAsync(fixture, sender, PeriodicReportRig.MondayNightAfter(Now), Ct)).ShouldBe(1);
+
+        var listed = PeriodicReportRig.ReportsTo(sender, email)[^1].Matches.ShouldNotBeNull().Good.ShouldNotBeNull();
+        listed.Items.Select(item => item.JobTitle)
+            .ShouldBe(consentStands ? ["Ny"] : ["Ny", "Redan mejlad"], ignoreOrder: true);
+        listed.Count.Total.ShouldBe(consentStands ? 1 : 2);
+        using var scope = fixture.Services.CreateScope();
+        (await scope.ServiceProvider.GetRequiredService<AppDbContext>().UserJobAdMatches.AsNoTracking()
+                .SingleAsync(match => match.UserId == userId && match.JobAdId == mailed, Ct))
+            .NotificationStatus.ShouldBe(consentStands ? NotificationStatus.Pending : NotificationStatus.Sent);
     }
 
     private async Task<int> RunAsync(IEmailSender sender, IInterceptor interceptor)

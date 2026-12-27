@@ -1,3 +1,4 @@
+using Jobbliggaren.Application.Resumes.Abstractions;
 using Jobbliggaren.Application.Resumes.Import;
 using Jobbliggaren.Domain.Resumes.Parsing;
 
@@ -12,6 +13,13 @@ public static class CvImportReplayClassifier
     public static CvImportReplayFileOutcome Classify(CvImportAnalysisResult analysis)
     {
         ArgumentNullException.ThrowIfNull(analysis);
+
+        // What the import stores nothing of has no outcome (#2556). Counted as a file without usable text it would read
+        // as a section this release lost.
+        if (analysis.Extraction.Status == CvExtractionStatus.TimedOut)
+            return CvImportReplayFileOutcome.NotProcessed(CvImportReplayFileStage.TimedOut);
+        if (analysis.Extraction.Status == CvExtractionStatus.ReaderStopped || analysis.Refusal is not null)
+            return CvImportReplayFileOutcome.NotProcessed(CvImportReplayFileStage.FailedAnalysis);
 
         return new CvImportReplayFileOutcome(
             CvImportReplayFileStage.Processed,

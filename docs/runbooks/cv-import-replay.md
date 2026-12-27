@@ -69,7 +69,7 @@ The totals of a completed run:
 | `cohort` | Stored originals at the cutoff. |
 | `excludedPnrFlagged`, `excludedDiscardedParse`, `excludedOwnerMissing`, `excludedOwnerDeleting` | Never opened. Counted in that order of precedence, so with `eligible` they add up to `cohort`. |
 | `eligible` | What the run set out to read. |
-| `processed`, `skippedNoKey`, `failedOpen`, `failedAnalysis`, `failedTimedOut` | Add up to `eligible`. `failedOpen` is a file that was no longer eligible when its bytes were read, or whose envelope or owner's key did not open. |
+| `processed`, `skippedNoKey`, `failedOpen`, `failedAnalysis`, `failedTimedOut` | Add up to `eligible`. `failedOpen` is a file that was no longer eligible when its bytes were read, or whose envelope or owner's key did not open. From the first release with ADR 0197's Amendment of 2026-12-27, a file whose reader reached its deadline is in `failedTimedOut` and one whose reader stopped, or whose text is longer than a CV may be, is in `failedAnalysis`. Before it they were processed, under `noUsableText`. |
 | `personnummerFoundNowCleanAtImport` | Files the import stored as clean in which this release's extraction finds a personnummer. |
 | `skillsSection` | `noUsableText`, `notFound`, `degraded`, `readUnresolved`, `readResolved`; they add up to `processed`. They describe the declared Skills section only, never the reserve (ADR 0210). |
 | `skillProposalsEmpty` / `NonEmpty`, `occupationProposalsEmpty` / `NonEmpty` | What the chain proposes now. For skills that includes the reserve, from the first release with ADR 0210. |

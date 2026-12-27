@@ -21,12 +21,16 @@ internal static class PdfReaderLimits
     /// <summary>How many bytes of CV files this process handles before it returns their memory.</summary>
     public const long BytesBeforeMemoryIsReturned = 4L * 1024 * 1024;
 
-    /// <summary>The most a reader may answer about the file itself: room for the longest text it returns, twice.</summary>
-    public const int ReadingBytes = 16 * 1024 * 1024;
+    /// <summary>
+    /// The most a reader may answer about the file itself. The largest answer measured for a CV that can be saved
+    /// (<c>CvSize</c>) is 2.4 MB, with tracked changes in every line and in a header as long as the CV.
+    /// </summary>
+    public const int ReadingBytes = 8 * 1024 * 1024;
 
     /// <summary>
-    /// The most its sections may take. The longest text gives 2 MB, or 5 MB in Chinese. As objects they take many
-    /// times the memory, and this process shares its container with every request.
+    /// The most its sections may take: 1 MB measured for a CV that can be saved, 5 MB for the longest text the reader
+    /// lets through, both in Chinese. As objects they take many times the memory, and this process shares its container
+    /// with every request.
     /// </summary>
     public const int SectionsBytes = 8 * 1024 * 1024;
 

@@ -95,10 +95,13 @@ public class ImapDmarcMailboxSessionFaultTests
         (await mailbox.OpenAsync(TestContext.Current.CancellationToken)).ShouldBe(new DmarcMailboxOpen.Failed(DmarcSessionFault.Timeout));
     }
 
+    // The session has to open within it first, also while the rest of the suite keeps every core busy.
+    private static readonly TimeSpan TimeToOpen = TimeSpan.FromSeconds(3);
+
     [Fact]
     public async Task A_command_the_server_never_answers_is_a_timeout()
     {
-        await using var harness = new MailboxHarness(ScriptedMailbox.WithUids([3, 6, 9]), commandTimeout: TimeSpan.FromMilliseconds(500));
+        await using var harness = new MailboxHarness(ScriptedMailbox.WithUids([3, 6, 9]), commandTimeout: TimeToOpen);
         await using var session = await harness.OpenAsync();
         harness.Server.Intercept = command => command.StartsWith("FETCH", StringComparison.Ordinal) ? new Interception.Hang() : null;
 
@@ -109,7 +112,7 @@ public class ImapDmarcMailboxSessionFaultTests
     [Fact]
     public async Task A_fetch_the_server_never_answers_is_a_timeout()
     {
-        await using var harness = new MailboxHarness(ScriptedMailbox.Of(Messages.YahooShaped(5, Messages.Bytes("zip"))), commandTimeout: TimeSpan.FromMilliseconds(500));
+        await using var harness = new MailboxHarness(ScriptedMailbox.Of(Messages.YahooShaped(5, Messages.Bytes("zip"))), commandTimeout: TimeToOpen);
         await using var session = await harness.OpenAsync();
         harness.Server.Intercept = command => command.StartsWith("UID FETCH", StringComparison.Ordinal) ? new Interception.Hang() : null;
 

@@ -30,10 +30,11 @@ public enum CvImportReplayFileStage
     /// key did not open.</summary>
     FailedOpen,
 
-    /// <summary>Opened, and the chain threw.</summary>
+    /// <summary>Opened, and the chain threw, its reader stopped, or the text is longer than a CV may be.</summary>
     FailedAnalysis,
 
-    /// <summary>Opened, and the chain did not finish within <see cref="CvImportReplayPolicy.PerFileLimit"/>.</summary>
+    /// <summary>Opened, and the reader reached its deadline or the chain did not finish within
+    /// <see cref="CvImportReplayPolicy.PerFileLimit"/>.</summary>
     TimedOut,
 }
 

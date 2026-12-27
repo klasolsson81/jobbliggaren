@@ -299,6 +299,44 @@ public class ImportResumeCommandHandlerTests
         _sealer.DidNotReceive().Seal(Arg.Any<ReadOnlyMemory<byte>>());
     }
 
+    // #2556: the reader returns the sections beside the text. A number that only they hold is stored with the parse, so
+    // it flags the parse and holds the file back like one in the text.
+    [Fact]
+    public async Task Handle_PersonnummerInTheSectionsOnly_IsFlagged_AndNoOriginalIsStored()
+    {
+        var db = TestAppDbContextFactory.Create();
+        await SeedJobSeekerAsync(db);
+        StubExtractor("Anna Andersson", CvExtractionStatus.Extracted);
+        var segmentation = ConfidentSegmentation(experienceTitle: null);
+        StubSegmenter(segmentation with
+        {
+            Content = segmentation.Content with { Contact = segmentation.Content.Contact with { FullName = "Anna 811218-9876" } },
+        });
+
+        var result = await CreateSut(db).Handle(PdfCommand(), CancellationToken.None);
+
+        result.IsSuccess.ShouldBeTrue();
+        result.Value.Personnummer.Count.ShouldBe(1);
+        db.ParsedResumes.Local.ShouldHaveSingleItem().Personnummer.Found.ShouldBeTrue();
+        db.ResumeFiles.Local.ShouldBeEmpty();
+        _sealer.DidNotReceive().Seal(Arg.Any<ReadOnlyMemory<byte>>());
+    }
+
+    [Fact]
+    public async Task Handle_ATextLongerThanACvMayBe_IsRefused_AndStoresNothing()
+    {
+        var db = TestAppDbContextFactory.Create();
+        await SeedJobSeekerAsync(db);
+        StubExtractor(new string('a', CvSize.MaxCharacters + 1), CvExtractionStatus.Extracted);
+        StubSegmenter(ConfidentSegmentation(experienceTitle: null));
+
+        var result = await CreateSut(db).Handle(PdfCommand(), CancellationToken.None);
+
+        result.Error.Code.ShouldBe("Resume.TooLong");
+        db.ParsedResumes.Local.ShouldBeEmpty();
+        db.ResumeFiles.Local.ShouldBeEmpty();
+    }
+
     [Fact]
     public async Task Handle_PersonnummerInBody_WithAcknowledge_CapturesFlaggedOriginal_WithConsentEvidence()
     {

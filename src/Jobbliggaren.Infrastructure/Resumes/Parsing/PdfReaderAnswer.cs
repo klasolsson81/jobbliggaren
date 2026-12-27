@@ -14,13 +14,16 @@ namespace Jobbliggaren.Infrastructure.Resumes.Parsing;
 /// <summary>
 /// How the reader process hands its reading over. Text travels as its own UTF-16 units and numbers as
 /// their own bits, so what comes out is what went in, a lone surrogate included. The sections travel as the JSON they
-/// are stored as, where a lone surrogate is replaced.
+/// are stored as, where a lone surrogate is replaced. The line provenance stays in the reader, where the segmenter has
+/// read it: no one else does.
 /// </summary>
 internal static class PdfReaderAnswer
 {
     private static readonly JsonSerializerOptions Sections = new(EncryptedFieldRegistry.ContentJsonOptions)
     {
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+        RespectNullableAnnotations = true,
+        RespectRequiredConstructorParameters = true,
         Converters = { new JsonStringEnumConverter(namingPolicy: null, allowIntegerValues: false) },
     };
 
@@ -33,15 +36,6 @@ internal static class PdfReaderAnswer
         WriteText(writer, extraction.RawText);
         WriteText(writer, extraction.AuxiliaryText);
         WriteText(writer, extraction.RevisionText);
-        writer.Write(extraction.Provenance.LineCount);
-        for (var line = 0; line < extraction.Provenance.LineCount; line++)
-        {
-            var provenance = extraction.Provenance[line];
-            WriteOptional(writer, provenance.FirstSegmentLength, writer.Write);
-            WriteOptional(writer, provenance.Left, writer.Write);
-            WriteOptional(writer, provenance.SpaceWidth, writer.Write);
-            writer.Write(provenance.IsListItem);
-        }
 
         var layout = reading.Layout;
         writer.Write(extraction.Unread.Pages.Count);
@@ -88,16 +82,6 @@ internal static class PdfReaderAnswer
             var rawText = ReadText(reader);
             var auxiliaryText = ReadText(reader);
             var revisionText = ReadText(reader);
-            var lines = new CvLineProvenance[ReadCount(reader, smallestItem: 4)];
-            for (var line = 0; line < lines.Length; line++)
-            {
-                lines[line] = new CvLineProvenance(
-                    ReadOptional(reader, reader.ReadInt32),
-                    ReadOptional(reader, reader.ReadDouble),
-                    ReadOptional(reader, reader.ReadDouble),
-                    reader.ReadBoolean());
-            }
-
             var unreadPages = new int[ReadCount(reader, smallestItem: sizeof(int))];
             for (var page = 0; page < unreadPages.Length; page++)
                 unreadPages[page] = reader.ReadInt32();
@@ -130,7 +114,6 @@ internal static class PdfReaderAnswer
                 new CvExtractionResult(rawText, status, auxiliaryText, revisionText)
                 {
                     Unread = new UnreadParts(unreadPages, hasOtherUnreadPart),
-                    Provenance = lines.Length == 0 ? CvTextProvenance.None : CvTextProvenance.For(rawText, lines),
                 },
                 new CvLayoutMetrics(geometry, fileSizeBytes, pageCount, minMargin, fontRuns),
                 segmentation);
@@ -153,9 +136,27 @@ internal static class PdfReaderAnswer
     }
 
     private static T ReadJson<T>(BinaryReader reader)
-        where T : class =>
-        JsonSerializer.Deserialize<T>(reader.ReadBytes(ReadCount(reader, smallestItem: 1)), Sections)
-        ?? throw new InvalidDataException("A part of the answer is empty.");
+        where T : class
+    {
+        var json = reader.ReadBytes(ReadCount(reader, smallestItem: 1));
+        ThrowIfAListHoldsNull(json);
+        return JsonSerializer.Deserialize<T>(json, Sections)
+            ?? throw new InvalidDataException("A part of the answer is empty.");
+    }
+
+    // The one null the serializer lets through where the type allows none.
+    private static void ThrowIfAListHoldsNull(ReadOnlySpan<byte> json)
+    {
+        var tokens = new Utf8JsonReader(json);
+        var previous = JsonTokenType.None;
+        while (tokens.Read())
+        {
+            if (tokens.TokenType == JsonTokenType.Null && previous != JsonTokenType.PropertyName)
+                throw new InvalidDataException("A list in the answer holds nothing where it should hold something.");
+
+            previous = tokens.TokenType;
+        }
+    }
 
     private static void WriteText(BinaryWriter writer, string text)
     {

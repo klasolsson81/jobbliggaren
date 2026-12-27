@@ -19,9 +19,9 @@ namespace Jobbliggaren.Application.Resumes.Commands.ImportResume;
 
 /// <summary>
 /// F4-8 import/parse orchestration (thin handler — the Infrastructure ports do the
-/// heavy lifting). Flow (ADR 0074): resolve file kind (MIME + magic bytes) → extract →
-/// normalize a transient scan-copy → run the personnummer guard on the extracted text BEFORE
-/// persist (Invariant 1) → segment → derive an SSYK proposal (F4-3, user confirms
+/// heavy lifting). Flow (ADR 0074): resolve file kind (MIME + magic bytes) → read the file, which gives its text and
+/// the text's sections → run the personnummer guard over both BEFORE anything of them is used or
+/// persisted (Invariant 1) → derive an SSYK proposal (F4-3, user confirms
 /// later) → construct the aggregate → capture the original file as a Form C-sealed
 /// <see cref="ResumeFile"/> when the body scan is clean OR the user acknowledged the
 /// flagged storage (Fas 4b PR-9a, ADR 0100; consent path CV-pivot 5b, DPIA #659
@@ -76,7 +76,7 @@ public sealed class ImportResumeCommandHandler(
                 "Resume.UnsupportedFileFormat",
                 "Filformatet stöds inte. Ladda upp en PDF- eller Word-fil (DOCX)."));
 
-        // 1. The chain from the bytes to what the CV proposes: read, personnummer scan of the text,
+        // 1. The chain from the bytes to what the CV proposes: read, personnummer scan,
         //    occupation candidates, skill proposals. One chain, shared with the counts-only
         //    replay (CvImportAnalysis), so the two cannot read a file differently.
         var analysis = await new CvImportAnalysis(
@@ -93,6 +93,8 @@ public sealed class ImportResumeCommandHandler(
         //     and never sees a part of the CV presented as the whole.
         if (RefusalOf(extraction.Status) is { } refusal)
             return Result.Failure<ImportResumeResponse>(refusal);
+        if (analysis.Refusal is { } tooLong)
+            return Result.Failure<ImportResumeResponse>(tooLong);
 
         // 1b. Non-PII page geometry, read in the same pass (Fas 4b PR-6b). A DOCX, corrupt or scanned file
         //     yields NotApplicable/Failed metrics with the file size known, so the geometry criteria

@@ -1259,6 +1259,12 @@ jobs:
         if: matrix.name == 'caddy' && needs.scope.outputs[matrix.area] == 'true'
         run: bash deploy/caddy/edge-modes.test.sh jobbliggaren-caddy:ci
 
+      # The API and the replay start the CV reader from the published files, and no test does (#2556). Its answer on
+      # invented CVs has to hold their sections, and the largest CV that can be saved has to fit in production's limits.
+      - name: CV reader (${{ matrix.name }})
+        if: (matrix.name == 'api' || matrix.name == 'migrate') && needs.scope.outputs[matrix.area] == 'true'
+        run: bash .github/scripts/cv-reader-in-image.sh jobbliggaren-${{ matrix.name }}:ci
+
       - name: Trivy ${{ matrix.name }}
         if: needs.scope.outputs[matrix.area] == 'true'
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0

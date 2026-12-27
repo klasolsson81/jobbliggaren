@@ -40,6 +40,19 @@ public class CvFileIsReadInItsOwnProcessTests
             .Except([Parsing + "HeadingDrivenResumeSegmenter"], StringComparer.Ordinal)
             .ShouldBe([Parsing + "PdfReaderProcess"]);
 
+    // #2556: the sections come beside the text, so whoever reads them has to scan first, and one place does.
+    [Fact]
+    public void Only_the_import_chain_asks_the_reader_and_reads_its_sections()
+    {
+        const string Abstractions = "Jobbliggaren.Application.Resumes.Abstractions.";
+        const string Chain = "Jobbliggaren.Application.Resumes.Import.CvImportAnalysis";
+
+        Users(called => called.DeclaringType.FullName == Abstractions + "ICvFileReader" && called.Name == "ReadAsync")
+            .ShouldBe([Chain]);
+        Users(called => called.DeclaringType.FullName == Abstractions + "CvFileReading" && called.Name == "get_Segmentation")
+            .ShouldBe([Chain, Parsing + "PdfReaderAnswer"], ignoreOrder: true);
+    }
+
     private static List<string> Users(Func<MethodReference, bool> wanted)
     {
         var users = new HashSet<string>(StringComparer.Ordinal);

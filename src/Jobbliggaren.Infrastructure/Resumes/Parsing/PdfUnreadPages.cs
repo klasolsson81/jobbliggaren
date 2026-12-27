@@ -51,8 +51,8 @@ internal static class PdfUnreadPages
     internal sealed record PageParts(int Number, int Characters, IReadOnlyList<PagePicture>? Pictures, int Drawings)
     {
         /// <summary>The objects the page draws by reference, its pictures among them. Null when one is not known,
-        /// when one draws whatever the page has under a name, and when the page also holds a picture that is written
-        /// in its content.</summary>
+        /// when the page also holds a picture that is written in its content. Null too when the page asks to be excused
+        /// and one draws whatever the page has under a name.</summary>
         public IReadOnlySet<IndirectReference>? Placed { get; init; }
     }
 
@@ -66,9 +66,10 @@ internal static class PdfUnreadPages
         var characters = pageText?.Count(character => !char.IsWhiteSpace(character)) ?? 0;
         // A frame that only cuts what is shown is no shape.
         var drawings = page.Paths.Count(path => path.IsFilled || path.IsStroked);
-        return new PageParts(page.Number, characters, OrNull(() => PicturesOn(page)), drawings)
+        var pictures = OrNull(() => PicturesOn(page));
+        return new PageParts(page.Number, characters, pictures, drawings)
         {
-            Placed = OrNull(() => PlacedOn(page, objects)),
+            Placed = OrNull(() => PlacedOn(page, objects, asksToBeExcused: pictures is null && characters < FewCharacters)),
         };
     }
 
@@ -177,7 +178,7 @@ internal static class PdfUnreadPages
         }
     }
 
-    private static HashSet<IndirectReference>? PlacedOn(Page page, IPdfTokenScanner objects)
+    private static HashSet<IndirectReference>? PlacedOn(Page page, IPdfTokenScanner objects, bool asksToBeExcused)
     {
         if (!TryGet(page.Dictionary, NameToken.Resources, out var resources)
             || !TryGet(resources, NameToken.Xobject, out var named)
@@ -188,15 +189,18 @@ internal static class PdfUnreadPages
         foreach (var operation in page.Operations.OfType<InvokeNamedXObject>())
         {
             if (!named.TryGet(operation.Name, out var value) || value is not IndirectReferenceToken reference
-                || objects.Get(reference.Data)?.Data is not StreamToken { StreamDictionary: var drawn }
-                || (drawn.TryGet(NameToken.Subtype, out var subtype) && subtype is NameToken { Data: "Form" }
-                    && !drawn.ContainsKey(NameToken.Resources)))
+                || (asksToBeExcused && ShowsWhatThePageHas(reference)))
                 return null;
 
             placed.Add(reference.Data);
         }
 
         return placed;
+
+        bool ShowsWhatThePageHas(IndirectReferenceToken reference) =>
+            objects.Get(reference.Data)?.Data is not StreamToken { StreamDictionary: var drawn }
+            || (drawn.TryGet(NameToken.Subtype, out var subtype) && subtype is NameToken { Data: "Form" }
+                && !drawn.ContainsKey(NameToken.Resources));
 
         bool TryGet(DictionaryToken from, NameToken name, [NotNullWhen(true)] out DictionaryToken? found)
         {

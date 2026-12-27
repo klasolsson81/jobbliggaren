@@ -40,6 +40,17 @@ public static class CvDocxFixtures
         return stream.ToArray();
     }
 
+    /// <summary>The same file with a title among its properties, which no page shows.</summary>
+    public static byte[] WithTitle(byte[] docx, string title)
+    {
+        using var stream = new MemoryStream();
+        stream.Write(docx);
+        using (var document = WordprocessingDocument.Open(stream, isEditable: true))
+            document.PackageProperties.Title = title;
+
+        return stream.ToArray();
+    }
+
     /// <summary>A DOCX whose main text is empty and whose page header holds one line.</summary>
     public static byte[] BuildDocxWithOnlyAHeader(string headerText)
     {

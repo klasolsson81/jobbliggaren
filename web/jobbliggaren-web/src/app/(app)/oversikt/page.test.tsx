@@ -111,6 +111,7 @@ describe("OversiktRoute (/oversikt) — the match-setup rail", () => {
     resolveSkillLabels.mockResolvedValue({ kind: "ok", data: [] });
     const source: CvProposalSource = {
       parsedResumeId: "p-1", sourceFileName: "cv.pdf", isSaved: true, hasOccupationProposals: true, hasSkillProposals: true,
+      canStoreOriginal: true, unread: { pages: [], hasOtherPart: false },
     };
     getCvProposalSource.mockResolvedValue({ kind: "ok", data: source });
     await renderRoute("1");

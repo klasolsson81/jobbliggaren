@@ -4,6 +4,7 @@ using Jobbliggaren.Application.UnitTests.Common;
 using Jobbliggaren.Domain.JobSeekers;
 using Jobbliggaren.Domain.Privacy;
 using Jobbliggaren.Domain.Resumes;
+using Jobbliggaren.Domain.Resumes.Files;
 using Jobbliggaren.Domain.Resumes.Parsing;
 using Jobbliggaren.Infrastructure.Taxonomy;
 using NSubstitute;
@@ -53,6 +54,29 @@ public class GetCvProposalSourceQueryHandlerTests
             new GetCvProposalSourceQuery(), TestContext.Current.CancellationToken);
 
         result.ShouldBeNull();
+    }
+
+    // A scan that was stored before such a file stopped being stored (#2556).
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Handle_ShouldSayThatTheFileCanBeStored_WhenAnUnreadFileIsStored(bool stored)
+    {
+        var db = TestAppDbContextFactory.Create();
+        await SeedPendingAsync(db, []);
+        if (stored)
+        {
+            var import = db.ParsedResumes.Single();
+            db.ResumeFiles.Add(ResumeFile.CaptureOriginal(
+                import.JobSeekerId, import.Id, [1], "application/pdf", "cv.pdf", byteSize: 1, pnrFlagged: false,
+                pnrConsentAt: null, pnrConsentDialogVersion: null, FakeDateTimeProvider.Default).Value);
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        var result = await CreateSut(db).Handle(
+            new GetCvProposalSourceQuery(), TestContext.Current.CancellationToken);
+
+        result.ShouldNotBeNull().CanStoreOriginal.ShouldBe(stored);
     }
 
     [Fact]

@@ -63,9 +63,9 @@ Minute 40 puts a run at 22:40, before the scan at 22:55 Swedish time. The two cr
 ### 4. An index on the ads' employer and status, in the same release
 
 `job_ads` gets `ix_job_ads_organization_number_status`. Most ads of a company that advertises are archived, about 184 000 against
-45 000 active ones, and without the index each of them is read from the table to be thrown away. The user's list of watches is
-then over the 300 ms of ADR 0045 for an ordinary user with 20 watches. A lower limit does not help: the cost comes from the
-archive and not from the limit.
+45 000 active ones, and without the index each of them is read from the table to be thrown away. The list of an ordinary user
+with 20 watches then uses most of the 300 ms of ADR 0045, and is estimated at close to all of it on the server. A lower limit
+does not help: the cost comes from the archive, which grows, and not from the limit.
 
 - **`status` is a key and not a `WHERE`.** #821 bans a predicate on the ad's lifecycle, which can drift from the query and make
   the index unusable. A key cannot.
@@ -79,15 +79,16 @@ archive and not from the limit.
 `SweepBatchSize` goes from 50 to 25, because the widest choice the form can build now takes about a second to work out.
 
 The largest storage per user (20 watches of 2 500 companies) follows from the limit and does not change. The rate limit
-`CompanyWatchCriteriaList` was priced again: the dearest list costs more than when it was set, because a watch at the limit now
-carries real ads. `security-auditor` kept 5 requests at once and 3 a minute. A lower rate would stop ordinary page loads, and no
-account is near that list. The grounds are in the comment on the setting.
+`CompanyWatchCriteriaList` was priced again. The dearest list is still the one with the most graded ads, it costs more than the
+rate was set for, and the index does not help it. `security-auditor` kept 5 requests at once and 3 a minute: a lower rate would
+stop ordinary page loads, and no account is near that list. The grounds are in the comment on the setting.
 
 ## Rejected
 
 - **A higher limit.** 5 000 would still refuse 6 single codes and 18 divisions in one municipality, and #1706 measured 3 000 and
   4 000 over the time budget.
-- **Releasing without the index**, and adding it later. The list would be over its time budget in between.
+- **Releasing without the index**, and adding it later. The list would have little or no margin on the server in between, and the
+  widest one would take about 3,5 seconds.
 - **Companies with any ad, archived ones too.** No first-time advertiser would be missed, but the archive only grows, and one
   division in the whole country is already at 2 362.
 - **No stored companies at all**, with the ads matched against the register in each request. It needs a new read path, a dropped

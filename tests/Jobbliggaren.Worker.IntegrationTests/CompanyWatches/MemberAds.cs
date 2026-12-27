@@ -40,10 +40,12 @@ internal static class MemberAds
             [orgNrPrefix], ct);
     }
 
+    /// <summary>Removes every ad that carries an org.nr. The test classes share a database and use the same made-up
+    /// org.nr, so an ad another class left behind would decide who is a member here.</summary>
     internal static async Task DeleteAsync(IServiceProvider services, CancellationToken ct)
     {
         using var scope = services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        await db.Database.ExecuteSqlRawAsync("DELETE FROM job_ads WHERE external_id LIKE 'member-ad-%';", ct);
+        await db.Database.ExecuteSqlRawAsync("DELETE FROM job_ads WHERE organization_number IS NOT NULL;", ct);
     }
 }

@@ -684,15 +684,16 @@ public sealed class RateLimitingOptions
     /// </para>
     ///
     /// <para>
-    /// <b>It FIRED again on 2026-12-27</b> (#2643, ADR 0216): a member is now a matching company with an Active ad,
-    /// so a set at <c>MaxPerCriterion</c> carries real ads, and the 381,5 ms above has moved. The dearest list,
-    /// <c>MaxPerUser</c> criteria at <c>MaxSetSize</c> ads for a profile that states everything, reads 0,7 to 1,0 s
-    /// p95, so 3/min is 2 to 3 s of database time a minute, over the ~1 s anchor. The 2026-09-08 ground that the
-    /// worst case was already saturated no longer holds. <c>security-auditor</c> kept 5/3: a lower rate would stop
-    /// ordinary page loads, and no account is near that state. This rests on
-    /// <c>ix_job_ads_organization_number_status</c>. Without it <c>MaxPerUser</c> criteria at <c>MaxPerCriterion</c>
-    /// is the dearest list, about 3,5 s on the server. An account that holds more than 10 000 members reopens the
-    /// limit. Measured in <c>docs/reviews/2026-12-27-2643-bound-rederivation.md</c>.
+    /// <b>It FIRED again on 2026-12-27</b> (#2643, ADR 0216): a member is now a matching company with an Active ad.
+    /// The dearest list is still the graded one, <c>MaxPerUser</c> criteria at <c>MaxSetSize</c> ads for a profile
+    /// that states everything. It reads 0,7 to 1,0 s p95 on a developer's computer, so 3/min is 2 to 3 s of database
+    /// time a minute, over the ~1 s anchor. It is not measured on the server, where it may be dearer.
+    /// <c>security-auditor</c> kept 5/3: a lower rate would stop ordinary page loads, and no account is near that
+    /// state. This rests on <c>ix_job_ads_organization_number_status</c>. Without it the dearest list is
+    /// <c>MaxPerUser</c> criteria at <c>MaxPerCriterion</c>, about 3,5 s on the server for the ad statements alone.
+    /// The 2026-09-08 ground that the worst case was already saturated no longer holds. An account with ten or more
+    /// criteria reopens the limit: that is half of the dearest list. Measured in
+    /// <c>docs/reviews/2026-12-27-2643-bound-rederivation.md</c>.
     /// </para>
     ///
     /// <para>

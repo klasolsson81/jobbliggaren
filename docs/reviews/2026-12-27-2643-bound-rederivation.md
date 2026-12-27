@@ -10,8 +10,8 @@ number, name, watch or user was read out.
 - **It rests on the index `ix_job_ads_organization_number_status`.** With it, the everyday list has a p95 of 124 to 135 ms against
   the 300 ms of ADR 0045, and held in all 15 calm repeats. Five of the six disturbed ones went over. Without it the list uses
   most of the budget on a calm computer, and is estimated at close to 300 ms on the server.
-- **The budget no longer binds the limit.** 3 000 also holds. The limit is still not raised: at 2 500 none of the seven saved
-  watches is refused, and more stored rows than needed is not "limited to what is necessary" (GDPR Art. 5(1)(c)).
+- **The budget no longer binds the limit.** 3 000 also holds. The limit is still not raised, because no saved watch needs more:
+  at 2 500 none of the seven is refused.
 - **The dearest list costs more than the rate limit was set for.** See "The widest lists".
 
 ## The server, 2026-12-27
@@ -140,15 +140,16 @@ With the index, p95 per repeat in ms:
 
 The control was at 1,1 to 1,9 in the calm repeats here, so these are high rather than low.
 
-- `CompanyWatchCriteriaList` was set on 381,5 ms. The dearest list with the index is still the graded one, now 0,7 to 1,0 s. Three
-  a minute is 2 to 3 s of database time a minute, over the anchor of about 1 s. The table has grown from 106 071 to 256 739 ads
-  since that figure, and the index does not help the grading, which reads the ads by id.
+- `CompanyWatchCriteriaList` was set on 381,5 ms, measured on another computer. The dearest list with the index is still the graded
+  one, 0,7 to 1,0 s here. Three a minute is 2 to 3 s of database time a minute, over the anchor of about 1 s. The index does not
+  help the grading, which reads the ads by id. This list is not measured on the server, where it may be dearer.
 - Without the index the dearest list is 20 criteria at the limit: 0,8 to 1,1 s here and about 3,5 s on the server.
-- Neither state is near any account: the whole product holds 7 watches and 1 707 stored companies.
+- Neither state is near any account: the whole product holds 7 watches.
 
 ## The recompute
 
-The candidate query on the server, with `EXISTS` against `job_ads`:
+The candidate query on the server, with `EXISTS` against `job_ads`. The choices are examples made up for the measurement, not
+saved watches:
 
 | Choice | Time |
 |---|---:|

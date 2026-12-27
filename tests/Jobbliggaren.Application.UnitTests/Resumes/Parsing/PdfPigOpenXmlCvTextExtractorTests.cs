@@ -155,9 +155,10 @@ public class PdfPigOpenXmlCvTextExtractorTests
     }
 
     [Fact]
-    public void Extract_Docx_CarriesNoLineProvenance()
+    public void Extract_DocxWithoutLists_CarriesNoLineProvenance()
     {
-        // #2353 D4: a DOCX's line ends are the author's paragraphs and breaks; only a PDF is measured.
+        // #2353 D4: a DOCX's line ends are the author's paragraphs and breaks; only a PDF is measured. Its list
+        // items are carried (#2465, DocxListItemTests).
         var bytes = BuildDocx("Anna Andersson", "Backend-utvecklare på Acme AB");
 
         var result = PdfPigOpenXmlCvTextExtractor.Extract(bytes, CvFileKind.Docx, CancellationToken.None);
@@ -989,6 +990,7 @@ public class PdfPigOpenXmlCvTextExtractorTests
         var result = PdfPigOpenXmlCvTextExtractor.Extract(docx, CvFileKind.Docx, CancellationToken.None);
 
         result.RawText.ShouldBe("811218-9876");
+        result.Unread.HasOtherPart.ShouldBeTrue();
         FlagCount(result).ShouldBe(1);
     }
 
@@ -1007,6 +1009,7 @@ public class PdfPigOpenXmlCvTextExtractorTests
 
         result.RawText.ShouldBe("Anna Andersson");
         result.AuxiliaryText.ShouldBe(auxiliary);
+        result.Unread.HasOtherPart.ShouldBe(position > 1024);
         FlagCount(result).ShouldBe(1);
     }
 

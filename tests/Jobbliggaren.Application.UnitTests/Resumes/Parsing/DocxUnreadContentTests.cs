@@ -32,8 +32,30 @@ public class DocxUnreadContentTests
     private static string Inline(double width, double height, string content = Blip) =>
         $"<w:p><w:r><w:drawing><wp:inline><wp:extent cx=\"{Centimetres(width)}\" cy=\"{Centimetres(height)}\"/>{content}</wp:inline></w:drawing></w:r></w:p>";
 
-    private static string Floating(double width, double height, string behindText) =>
-        $"<w:p><w:r><w:drawing><wp:anchor behindDoc=\"{behindText}\"><wp:extent cx=\"{Centimetres(width)}\" cy=\"{Centimetres(height)}\"/>{Blip}</wp:anchor></w:drawing></w:r></w:p>";
+    private static string Floating(double width, double height, string behindText, int order = 1, string content = Blip) =>
+        $"<w:p><w:r><w:drawing><wp:anchor behindDoc=\"{behindText}\" relativeHeight=\"{order}\"><wp:extent cx=\"{Centimetres(width)}\" cy=\"{Centimetres(height)}\"/>{content}</wp:anchor></w:drawing></w:r></w:p>";
+
+    // As much text as a CV's column has, in a text box.
+    private static readonly string TextBox = "<wps:txbx><w:txbxContent><w:p><w:r><w:t>"
+        + string.Join(' ', Enumerable.Repeat("Byggde tjänster för betalflöden.", 10)) + "</w:t></w:r></w:p></w:txbxContent></wps:txbx>";
+
+    private const string PictureFill = "<wps:spPr><a:blipFill><a:blip r:embed=\"rId9\"/></a:blipFill></wps:spPr>";
+
+    private static string Canvas(double width, double height) =>
+        Inline(16, 24, "<a:graphic><a:graphicData><wpc:wpc><pic:pic><pic:blipFill><a:blip r:embed=\"rId9\"/></pic:blipFill><pic:spPr><a:xfrm>"
+            + $"<a:ext cx=\"{Centimetres(width)}\" cy=\"{Centimetres(height)}\"/></a:xfrm></pic:spPr></pic:pic></wpc:wpc></a:graphicData></a:graphic>");
+
+    private static string Object(string program, double width, double height) =>
+        $"<w:p><w:r><w:object><v:shape style=\"width:{(int)(width * 28.35)}pt;height:{(int)(height * 28.35)}pt\"><v:imagedata r:id=\"rId8\"/></v:shape>"
+        + $"<o:OLEObject Type=\"Embed\" ProgID=\"{program}\" r:id=\"rId9\"/></w:object></w:r></w:p>";
+
+    // Two ways of writing one drawing: shapes, and a picture of them for a reader that knows no shapes.
+    private static string InTwoWays(string drawing, string picture) =>
+        "<w:p><w:r><mc:AlternateContent><mc:Choice Requires=\"wpg\">" + Run(drawing) + "</mc:Choice><mc:Fallback>" + Run(picture)
+        + "</mc:Fallback></mc:AlternateContent></w:r></w:p>";
+
+    private static string Run(string paragraph) =>
+        paragraph[(paragraph.IndexOf("<w:r>", StringComparison.Ordinal) + 5)..paragraph.LastIndexOf("</w:r>", StringComparison.Ordinal)];
 
     // A template's group: a text box and a picture, sized in the group's own units.
     private static string Group(double pictureWidth, double pictureHeight, double unitsPerCentimetre = 1) =>
@@ -52,7 +74,16 @@ public class DocxUnreadContentTests
     public static TheoryData<string, string> UnreadBodies() => new()
     {
         { "a scan at the width of the text", Inline(16, 22.6) },
+        { "a landscape certificate at the width of the text", Inline(16, 11.3) },
+        { "a scan inside wide margins, floating", Floating(14.7, 20.7, "0") },
         { "a scan over the whole page, in front of the text", Floating(21, 29.7, "0") },
+        { "a scan over a text box", Floating(16, 24, "0", 1, TextBox) + Floating(21, 29.7, "0", 2) },
+        { "a scan under a text box with a heading", Floating(21, 29.7, "0", 1) + Floating(5, 1, "0", 2, "<wps:txbx><w:txbxContent>" + Text + "</w:txbxContent></wps:txbx>") },
+        { "a scan under many small shapes", Floating(21, 29.7, "0", 1) + string.Concat(Enumerable.Repeat(Floating(1, 1, "0", 2, "<wp:positionH><wp:posOffset>123456789</wp:posOffset></wp:positionH>"), 40)) },
+        { "a scan after a drawing in two ways", InTwoWays(Inline(16, 24, TextBox), Inline(16, 24)) + Inline(16, 22.6) },
+        { "a scan that is a picture only in the first way", InTwoWays(Inline(16, 22.6), Inline(3, 4)) },
+        { "a scan in a drawing canvas", Canvas(16, 22.6) },
+        { "a scan pasted from a scanner program", Object("MSPhotoEd.3", 16, 22.6) },
         { "a scan in a section of its own", Section(A4) + Inline(16, 22.6) + Section(A4) },
         { "a scan as Word wrote it before DrawingML",
             "<w:p><w:r><w:pict><v:shape style=\"width:453.6pt;height:640pt\"><v:imagedata r:id=\"rId9\"/></v:shape></w:pict></w:r></w:p>" },
@@ -75,6 +106,15 @@ public class DocxUnreadContentTests
         { "text only", "" },
         { "a portrait photo", Inline(3.5, 4.5) },
         { "a banner over the whole width", Inline(16, 5) },
+        { "a sidebar beside the text", Floating(7, 29.7, "0") },
+        { "a picture over the top of the page", Floating(21, 9.5, "0") },
+        { "a background under text boxes", Floating(21, 29.7, "0", 1) + Floating(16, 24, "0", 2, TextBox) },
+        { "a picture that fills a text box", Floating(16, 24, "0", 1, PictureFill + TextBox) },
+        { "a drawing whose other way of writing is a picture of it", InTwoWays(Inline(16, 24, TextBox), Inline(16, 24)) },
+        { "a drawing in two ways inside another", InTwoWays(Inline(16, 24, TextBox + InTwoWays(Inline(3, 4), Inline(3, 4))), Inline(16, 24)) },
+        { "a photo in a drawing canvas", Canvas(3.5, 4.5) },
+        { "a photo pasted from a paint program", Object("PBrush", 3.5, 4.5) },
+        { "a page size of zero", Section("<w:pgSz w:w=\"0\" w:h=\"0\"/>") },
         { "a background behind the text", Floating(21, 29.7, "1") },
         { "a background behind the text, as Word wrote it before DrawingML",
             "<w:p><w:r><w:pict><v:shape style=\"position:absolute;width:595pt;height:842pt;z-index:-251658240\"><v:imagedata r:id=\"rId9\"/></v:shape></w:pict></w:r></w:p>" },

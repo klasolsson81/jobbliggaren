@@ -7,14 +7,25 @@ namespace Jobbliggaren.Infrastructure.Resumes.Parsing;
 /// What a Word story shows that no reading reaches (#2556): another document placed in it
 /// (<c>w:altChunk</c>), an embedded or linked object, and a picture large enough to be a scanned page.
 /// It is fed every node of the story.
-/// <para>A picture counts when its shown size is at least <see cref="PictureShare"/> of the page inside the
-/// margins, by the size and margins its section states. In a group of shapes it counts by its own size, not the group's. Files Word wrote (2026-12-26): a scanned A4 page set in
-/// the text gives 0.84 to 0.92, a banner over the whole width 0.21, a portrait photo 0.04. A picture behind the
-/// text is a background, and one in a header or a footer repeats on every page: neither counts.</para>
+/// <para>A picture in the line of text counts when it covers at least <see cref="PictureShare"/> of the page, and one
+/// that floats when it covers <see cref="FloatingPictureShare"/>: a design's sidebar or banner floats and covers a
+/// third. In a group of shapes a picture counts by its own size, not the group's. Files Word wrote (2026-12-26): a
+/// scanned A4 page set in the text covers 0.49 to 0.7 of the page, a landscape one 0.25 to 0.3, a banner over the
+/// whole width 0.13, a portrait photo 0.03.</para>
+/// <para>A picture under text is a background and does not count: one Word sets behind the text, one with text boxes
+/// over it, and the fill of a shape that holds text. One in another story than the main one repeats on every page or
+/// is a detail, and does not count either. Of a drawing written in two ways only the first is measured.</para>
 /// </summary>
 internal sealed class DocxUnreadContent(bool countsPictures)
 {
-    internal const double PictureShare = 0.5;
+    internal const double PictureShare = 0.22;
+    internal const double FloatingPictureShare = 0.4;
+
+    // As much text as makes a page with a picture count as read in a PDF.
+    private const int TextOfABackground = PdfUnreadPages.FewCharacters;
+
+    // A picture pasted from a paint or scanner program, and a formula. They hold no other document.
+    private static readonly string[] NoDocument = ["PBrush", "Paint.Picture", "MSPhotoEd.3", "Equation.3"];
 
     private const string WordNamespace = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
     private const string WordDrawingNamespace = "http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing";
@@ -22,55 +33,76 @@ internal sealed class DocxUnreadContent(bool countsPictures)
     private const string PictureNamespace = "http://schemas.openxmlformats.org/drawingml/2006/picture";
     private const string WordShapeNamespace = "http://schemas.microsoft.com/office/word/2010/wordprocessingShape";
     private const string WordGroupNamespace = "http://schemas.microsoft.com/office/word/2010/wordprocessingGroup";
+    private const string WordCanvasNamespace = "http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas";
+    private const string LockedCanvasNamespace = "http://schemas.openxmlformats.org/drawingml/2006/lockedCanvas";
+    private const string CompatibilityNamespace = "http://schemas.openxmlformats.org/markup-compatibility/2006";
     private const string VmlNamespace = "urn:schemas-microsoft-com:vml";
     private const string OfficeNamespace = "urn:schemas-microsoft-com:office:office";
 
     private const double EmusPerTwip = 635;
 
-    private static readonly Section A4 = new(Width: 11906, Height: 16838, Left: 1417, Right: 1417, Top: 1417, Bottom: 1417);
+    private static readonly Section A4 = new(Width: 11906, Height: 16838);
 
     // The open drawings, the innermost last: a text box is a drawing that can hold another.
     private readonly Stack<Drawing> _drawings = new();
+
+    // The open mc:AlternateContent blocks: a drawing written in one way for each kind of reader.
+    private readonly Stack<Alternatives> _alternatives = new();
+
+    // The depth of the way that is passed over, because an earlier one was measured.
+    private int? _passedOver;
+
+    // In a w:t. A drawing's position is written as text too.
+    private bool _isInText;
     private Section _section = A4;
     private int? _sectionDepth;
 
-    // The largest picture since the last section ended, in square twips.
-    private double _largest;
+    // Since the last section ended.
+    private readonly List<Drawing> _shown = [];
 
     /// <summary>The story shows something that was not read.</summary>
     public bool Any { get; private set; }
 
-    private sealed record Section(double Width, double Height, double Left, double Right, double Top, double Bottom)
+    private sealed record Section(double Width, double Height)
     {
-        // A negative top or bottom margin only says that a header may not move the text.
-        public double TextArea
-        {
-            get
-            {
-                var inside = Math.Max(0, Width - Left - Right) * Math.Max(0, Height - Math.Abs(Top) - Math.Abs(Bottom));
-                return inside > 0 ? inside : Width * Height;
-            }
-        }
+        public double Area => Width > 0 && Height > 0 ? Width * Height : A4.Width * A4.Height;
     }
 
-    private sealed class Drawing(int depth, bool isBehindText)
+    private sealed class Alternatives(int depth)
     {
         public int Depth => depth;
 
+        public bool HoldsDrawing { get; set; }
+    }
+
+    private sealed class Drawing(int depth, bool floats, bool isBehindText, double order)
+    {
+        public int Depth => depth;
+
+        public bool Floats => floats;
+
         public bool IsBehindText => isBehindText;
+
+        // A floating drawing lies over those with a lower number.
+        public double Order => order;
 
         // The shown size of the drawing, in square twips.
         public double Area { get; set; }
 
-        // The size of the largest picture in it.
-        public double Picture { get; set; }
+        // The characters in its text boxes.
+        public int Text { get; set; }
+
+        public List<Picture> Pictures { get; } = [];
 
         // The open groups, each with what one square unit inside it is worth outside the drawing's groups.
         public Stack<Group> Groups { get; } = new();
 
-        // The open picture or shape.
+        // The open picture or shape in a group.
         public Shape? Shape { get; set; }
     }
+
+    // TextBefore is what the drawing's text boxes held when the picture came. What comes after lies over it.
+    private readonly record struct Picture(double Area, int TextBefore);
 
     private sealed class Group(int depth, double scale)
     {
@@ -87,15 +119,30 @@ internal sealed class DocxUnreadContent(bool countsPictures)
 
         public double? Area { get; set; }
 
-        public bool HoldsPicture { get; set; }
+        public int? TextBeforePicture { get; set; }
     }
 
     public void Read(XmlReader reader)
     {
-        if (reader.NodeType == XmlNodeType.Element)
+        if (_passedOver is { } passedOver)
+        {
+            if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == passedOver)
+                _passedOver = null;
+        }
+        else if (reader.NodeType == XmlNodeType.Element)
+        {
+            _isInText = reader is { LocalName: "t", NamespaceURI: WordNamespace };
             Open(reader);
+        }
         else if (reader.NodeType == XmlNodeType.EndElement)
+        {
+            _isInText = false;
             Close(reader);
+        }
+        else if (_isInText && reader.NodeType == XmlNodeType.Text && _drawings.TryPeek(out var drawing))
+        {
+            drawing.Text += reader.Value.Count(character => !char.IsWhiteSpace(character));
+        }
     }
 
     /// <summary>The story has ended. A main story without a section of its own is measured as A4.</summary>
@@ -105,8 +152,22 @@ internal sealed class DocxUnreadContent(bool countsPictures)
     {
         switch (reader.NamespaceURI, reader.LocalName)
         {
-            case (WordNamespace, "altChunk") or (OfficeNamespace, "OLEObject"):
+            case (WordNamespace, "altChunk"):
                 Any = true;
+                break;
+
+            // The picture that shows it is measured as any other.
+            case (OfficeNamespace, "OLEObject"):
+                Any |= !NoDocument.Contains(reader.GetAttribute("ProgID"));
+                break;
+
+            case (CompatibilityNamespace, "AlternateContent") when !reader.IsEmptyElement:
+                _alternatives.Push(new Alternatives(reader.Depth));
+                break;
+
+            case (CompatibilityNamespace, "Choice" or "Fallback") when !reader.IsEmptyElement
+                && _alternatives.TryPeek(out var block) && block.HoldsDrawing && reader.Depth == block.Depth + 1:
+                _passedOver = reader.Depth;
                 break;
 
             // The section a tracked change replaced stands inside the one that holds.
@@ -126,18 +187,12 @@ internal sealed class DocxUnreadContent(bool countsPictures)
                 };
                 break;
 
-            case (WordNamespace, "pgMar") when reader.Depth == _sectionDepth + 1:
-                _section = _section with
-                {
-                    Left = Twips(reader, "left", _section.Left),
-                    Right = Twips(reader, "right", _section.Right),
-                    Top = Twips(reader, "top", _section.Top),
-                    Bottom = Twips(reader, "bottom", _section.Bottom),
-                };
-                break;
-
             case (WordDrawingNamespace, "inline" or "anchor") when !reader.IsEmptyElement:
-                _drawings.Push(new Drawing(reader.Depth, reader.GetAttribute("behindDoc") is "1" or "true"));
+                Push(new Drawing(
+                    reader.Depth,
+                    floats: reader.LocalName == "anchor",
+                    isBehindText: reader.GetAttribute("behindDoc") is "1" or "true",
+                    order: Number(reader.GetAttribute("relativeHeight")) ?? 0));
                 break;
 
             case (WordDrawingNamespace, "extent") when _drawings.TryPeek(out var drawing) && reader.Depth == drawing.Depth + 1:
@@ -146,15 +201,15 @@ internal sealed class DocxUnreadContent(bool countsPictures)
 
             // Before DrawingML a picture was a VML shape, and Word still writes one in a document in compatibility mode.
             case (VmlNamespace, not "imagedata") when !reader.IsEmptyElement && reader.GetAttribute("style") is { } style:
-                var (area, isBehindText) = VmlShape(style);
-                _drawings.Push(new Drawing(reader.Depth, isBehindText) { Area = area });
+                Push(VmlShape(reader.Depth, style));
                 break;
 
-            case (WordGroupNamespace, "wgp" or "grpSp") when !reader.IsEmptyElement && _drawings.TryPeek(out var grouped):
+            case (WordGroupNamespace, "wgp" or "grpSp") or (WordCanvasNamespace, "wpc") or (LockedCanvasNamespace, "lockedCanvas")
+                when !reader.IsEmptyElement && _drawings.TryPeek(out var grouped):
                 grouped.Groups.Push(new Group(reader.Depth, grouped.Groups.TryPeek(out var outer) ? outer.Scale : 1));
                 break;
 
-            case (PictureNamespace, "pic") or (WordShapeNamespace, "wsp")
+            case (PictureNamespace, "pic") or (DrawingMainNamespace, "pic") or (WordShapeNamespace, "wsp")
                 when !reader.IsEmptyElement && _drawings.TryPeek(out var shaped) && shaped.Groups.Count > 0:
                 shaped.Shape = new Shape(reader.Depth);
                 break;
@@ -177,11 +232,18 @@ internal sealed class DocxUnreadContent(bool countsPictures)
 
             case (DrawingMainNamespace, "blip") or (VmlNamespace, "imagedata") when _drawings.TryPeek(out var holder):
                 if (holder.Shape is { } holding)
-                    holding.HoldsPicture = true;
+                    holding.TextBeforePicture ??= holder.Text;
                 else
-                    holder.Picture = holder.Area;
+                    holder.Pictures.Add(new Picture(holder.Area, holder.Text));
                 break;
         }
+    }
+
+    private void Push(Drawing drawing)
+    {
+        _drawings.Push(drawing);
+        if (_alternatives.TryPeek(out var block))
+            block.HoldsDrawing = true;
     }
 
     private void Close(XmlReader reader)
@@ -193,19 +255,29 @@ internal sealed class DocxUnreadContent(bool countsPictures)
             return;
         }
 
+        if (_alternatives.TryPeek(out var block) && reader.Depth == block.Depth)
+        {
+            _alternatives.Pop();
+            if (block.HoldsDrawing && _alternatives.TryPeek(out var outer))
+                outer.HoldsDrawing = true;
+            return;
+        }
+
         if (!_drawings.TryPeek(out var drawing))
             return;
 
         if (reader.Depth == drawing.Depth)
         {
             _drawings.Pop();
-            if (!drawing.IsBehindText)
-                _largest = Math.Max(_largest, drawing.Picture);
+            if (_drawings.TryPeek(out var around))
+                around.Text += drawing.Text;
+            if (countsPictures && (drawing.Text > 0 || drawing.Pictures.Count > 0))
+                _shown.Add(drawing);
         }
         else if (reader.Depth == drawing.Shape?.Depth)
         {
-            if (drawing.Shape.HoldsPicture)
-                drawing.Picture = Math.Max(drawing.Picture, drawing.Shape.Area ?? drawing.Area);
+            if (drawing.Shape.TextBeforePicture is { } textBefore)
+                drawing.Pictures.Add(new Picture(drawing.Shape.Area ?? drawing.Area, textBefore));
             drawing.Shape = null;
         }
         else if (drawing.Groups.TryPeek(out var group) && reader.Depth == group.Depth)
@@ -218,10 +290,34 @@ internal sealed class DocxUnreadContent(bool countsPictures)
     // picture there is measured against the next section, which nearly always has the same page.
     private void EndSection()
     {
-        Any |= countsPictures && _largest >= PictureShare * _section.TextArea;
-        _largest = 0;
+        var page = _section.Area;
+        var lineLimit = PictureShare * page;
+        var floatingLimit = FloatingPictureShare * page;
+
+        // The floating picture that lies highest has the least text over it, so it answers for the others.
+        Drawing? highest = null;
+        foreach (var drawing in _shown.Where(drawing => !drawing.IsBehindText))
+        {
+            if (!drawing.Floats)
+                Any |= TextOverLargePictures(drawing, lineLimit) < TextOfABackground;
+            else if (TextOverLargePictures(drawing, floatingLimit) is not null && !(drawing.Order < highest?.Order))
+                highest = drawing;
+        }
+
+        if (highest is not null)
+        {
+            Any |= TextOverLargePictures(highest, floatingLimit)
+                + _shown.Where(drawing => drawing.Floats && drawing.Order > highest.Order).Sum(drawing => (long)drawing.Text)
+                < TextOfABackground;
+        }
+
+        _shown.Clear();
         _section = A4;
     }
+
+    // The characters over the picture with the fewest, and null without a picture that large.
+    private static int? TextOverLargePictures(Drawing drawing, double limit) =>
+        drawing.Pictures.Where(picture => picture.Area >= limit).Select(picture => (int?)(drawing.Text - picture.TextBefore)).Min();
 
     private static double Twips(XmlReader reader, string attribute, double otherwise) =>
         Number(reader.GetAttribute(attribute, WordNamespace)) ?? otherwise;
@@ -234,10 +330,10 @@ internal sealed class DocxUnreadContent(bool countsPictures)
             ? number
             : null;
 
-    private static (double Area, bool IsBehindText) VmlShape(string style)
+    private static Drawing VmlShape(int depth, string style)
     {
-        double width = 0, height = 0;
-        var isBehindText = false;
+        double width = 0, height = 0, order = 0;
+        var floats = false;
         foreach (var declaration in style.Split(';'))
         {
             var colon = declaration.IndexOf(':', StringComparison.Ordinal);
@@ -254,12 +350,15 @@ internal sealed class DocxUnreadContent(bool countsPictures)
                     height = Length(value);
                     break;
                 case "z-index":
-                    isBehindText = value.StartsWith('-');
+                    order = Number(value) ?? 0;
+                    break;
+                case "position":
+                    floats = value.Equals("absolute", StringComparison.OrdinalIgnoreCase);
                     break;
             }
         }
 
-        return (width * height, isBehindText);
+        return new Drawing(depth, floats, isBehindText: order < 0, order) { Area = width * height };
     }
 
     // In twips. A length in another unit gives 0, and so does one relative to something else.

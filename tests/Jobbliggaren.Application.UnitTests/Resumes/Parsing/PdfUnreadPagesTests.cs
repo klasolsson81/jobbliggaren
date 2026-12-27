@@ -1,3 +1,4 @@
+using System.Collections;
 using Jobbliggaren.Application.Resumes.Abstractions;
 using Jobbliggaren.Infrastructure.Resumes.Parsing;
 using QuestPDF.Fluent;
@@ -165,13 +166,81 @@ public class PdfUnreadPagesTests
         result.Unread.Any.ShouldBeFalse("a scan is told as a scan, as before");
     }
 
+    // A certificate set at the width of the text covers about a third of the page.
     [Theory]
-    [InlineData(0.49, 0, 0, false)]
-    [InlineData(0.5, 199, 0, true)]
-    [InlineData(0.5, 200, 0, false)]
+    [InlineData("")]
+    [InlineData("Betyg")]
+    public void ALandscapeCertificateAloneOnAPage_IsUnread(string heading) =>
+        UnreadPages(Cv, page => page.PaddingHorizontal(57).PaddingTop(57).Column(column =>
+        {
+            column.Item().Text(heading);
+            column.Item().Height(340).Image(Scan).FitUnproportionally();
+        })).ShouldBe([2]);
+
+    // Only the picture that also stands under a page with text is a part of the design.
+    [Fact]
+    public void AScanOnTheCvsOwnBackground_IsUnread() =>
+        UnreadPages(Over(Scan, CvText), page => page.Layers(layers =>
+        {
+            layers.Layer().Image(Scan).FitUnproportionally();
+            layers.PrimaryLayer().Extend().Padding(60).Image(OtherScan).FitUnproportionally();
+        })).ShouldBe([2]);
+
+    [Fact]
+    public void ScansUnderTheCvsOwnBanner_AreUnread_AndTheBannerAloneIsNot()
+    {
+        UnreadPages(UnderBanner(Cv), UnderBanner(page => page.Text("Betyg"))).ShouldBeEmpty();
+        UnreadPages(UnderBanner(Cv), UnderBanner(page => page.Column(column =>
+        {
+            for (var strip = 0; strip < 8; strip++)
+                column.Item().Height(60).Image(OtherScan).FitUnproportionally();
+        }))).ShouldBe([2]);
+
+        static Action<IContainer> UnderBanner(Action<IContainer> content) => page => page.Column(column =>
+        {
+            column.Item().Height(200).Image(Scan).FitUnproportionally();
+            column.Item().Element(content);
+        });
+    }
+
+    [Fact]
+    public void ThePatternOfAPageWithText_IsNoUnreadPage_AndOtherShapesAre()
+    {
+        Action<IContainer> patterned = page => page.Layers(layers =>
+        {
+            layers.Layer().Element(Shapes(240));
+            layers.PrimaryLayer().Element(Cv);
+        });
+
+        UnreadPages(patterned, Shapes(240)).ShouldBeEmpty();
+        UnreadPages(patterned, Shapes(900)).ShouldBe([2]);
+    }
+
+    [Theory]
+    [InlineData(0.21, 0, 0, false)]
+    [InlineData(0.23, 39, 0, true)]
+    [InlineData(0.49, 40, 0, false)]
+    [InlineData(0.51, 40, 0, true)]
+    [InlineData(0.51, 199, 0, true)]
+    [InlineData(1, 200, 0, false)]
     [InlineData(0, 0, 199, false)]
     [InlineData(0, 0, 200, true)]
     [InlineData(0, 1, 200, false)]
-    public void TheLimits(double cover, int characters, int drawings, bool unread) =>
-        PdfUnreadPages.Of([new PdfUnreadPages.PageParts(1, characters, cover, null, drawings)]).Count.ShouldBe(unread ? 1 : 0);
+    public void TheLimits(double cover, int characters, int drawings, bool unread)
+    {
+        var cells = new BitArray(5040);
+        for (var cell = 0; cell < cover * cells.Length; cell++)
+            cells[cell] = true;
+
+        PdfUnreadPages.Of([new PdfUnreadPages.PageParts(1, characters, [new PdfUnreadPages.PagePicture(null, cells)], drawings)])
+            .Count.ShouldBe(unread ? 1 : 0);
+    }
+
+    // With no measure of its pictures, a page counts as unread only when it has no more text than a heading.
+    [Theory]
+    [InlineData(39, true)]
+    [InlineData(40, false)]
+    public void APageWhosePicturesCannotBeMeasured_IsUnreadWithoutText(int characters, bool unread) =>
+        PdfUnreadPages.Of([new PdfUnreadPages.PageParts(1, characters, Pictures: null, Drawings: 0)])
+            .Count.ShouldBe(unread ? 1 : 0);
 }

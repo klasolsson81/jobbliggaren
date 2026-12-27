@@ -66,6 +66,9 @@ internal readonly struct EmployerFirstHeader(CvParsingLexiconData lexicon, CvPla
         && NamesOneOrganisation(organisation)
         && (IsPlace(rest) || lexicon.IsOrganisationUnit(rest));
 
+    /// <summary>The field ends in an organisation's form that is also a region's code ("Area Manager SE").</summary>
+    internal bool EndsInARegionCode(string field) => lexicon.EndsInARegionCode(field);
+
     // One item, with no header separator and no preposition that joins a role to its workplace.
     private bool NamesOneOrganisation(string field) =>
         InlineSeparators.Split(field).Count(item => InlineSeparators.TrimGlue(item).Length > 0) == 1

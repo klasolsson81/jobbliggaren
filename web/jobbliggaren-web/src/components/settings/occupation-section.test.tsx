@@ -58,6 +58,7 @@ vi.mock("@/components/resumes/cv-upload-form", () => ({
               parsedResumeId: "parsed-uploaded",
               blockReason: "ParseNotConfident",
               personnummerCount: 0,
+              unread: { pages: [], hasOtherPart: false },
             },
             "cv.pdf"
           )
@@ -73,6 +74,7 @@ vi.mock("@/components/resumes/cv-upload-form", () => ({
               kind: "promoted",
               resumeId: "resume-1",
               parsedResumeId: "parsed-promoted",
+              unread: { pages: [2], hasOtherPart: false },
             },
             "cv.pdf"
           )
@@ -429,6 +431,10 @@ describe("OccupationSection — CV-förslag pre-addas som chips", () => {
       expect(parsedSuggestMock).toHaveBeenCalledWith("parsed-promoted")
     );
     expect(cvSuggestMock.mock.calls.length).toBe(cvCallsBeforeUpload);
+    // #2556: its page 2 was not read, so the file is not stored, and the settings never open the review that says so.
+    expect(
+      screen.getByText("Filen är inte sparad, eftersom vi inte kunde läsa sida 2 i den."),
+    ).toBeInTheDocument();
   });
 
   it("dialog-läget (autoSuggestFromCv=false) har en knapp som triggar CV-förslaget", async () => {

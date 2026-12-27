@@ -300,7 +300,7 @@ describe("CvUploadForm — utfalls-baserad ruttning (CV-pivot 5c)", () => {
 
     await waitFor(() => expect(onUploaded).toHaveBeenCalledTimes(1));
     expect(onUploaded).toHaveBeenCalledWith(
-      { kind: "promoted", resumeId: RESUME_ID, parsedResumeId: PARSED_ID },
+      { kind: "promoted", resumeId: RESUME_ID, parsedResumeId: PARSED_ID, unread: { pages: [], hasOtherPart: false } },
       "cv.pdf"
     );
     expect(pushMock).not.toHaveBeenCalled();
@@ -326,6 +326,7 @@ describe("CvUploadForm — utfalls-baserad ruttning (CV-pivot 5c)", () => {
         parsedResumeId: PARSED_ID,
         blockReason: "ParseNotConfident",
         personnummerCount: 0,
+        unread: { pages: [], hasOtherPart: false },
       },
       "cv.pdf"
     );
@@ -379,19 +380,35 @@ describe("CvUploadForm — personnummer-samtycket (ADR 0114, 5b B6)", () => {
     expect(pushMock).not.toHaveBeenCalled();
   });
 
+  // The CV's own text was read, so its proposals are there for the host to read.
   it.each([
-    [{ pages: [2], hasOtherPart: false }, "kunde inte läsa sida 2. Ta bort personnumret, se till att texten i filen går att markera"],
-    [{ pages: [2, 3, 5], hasOtherPart: false }, "kunde inte läsa sidorna 2, 3 och 5. Ta bort"],
-    [{ pages: [], hasOtherPart: true }, "kunde inte läsa hela filen. Ta bort personnumret, se till att all text står direkt i dokumentet"],
-  ])("names what it could not read of the file to a host (%o)", async (unread, expected) => {
-    global.fetch = vi
+    { pages: [2], hasOtherPart: false },
+    { pages: [], hasOtherPart: true },
+  ])("hands a CV with a personnummer to the host when only a part was not read (%o)", async (unread) => {
+    const onUploaded = vi.fn();
+    const fetchMock = vi
       .fn()
       .mockResolvedValue(pendingResponse("PersonnummerPresent", 1, false, unread));
+    global.fetch = fetchMock;
 
-    render(<CvUploadForm onUploaded={vi.fn()} autoUpload showHelp={false} />);
+    render(<CvUploadForm onUploaded={onUploaded} autoUpload showHelp={false} />);
     await selectFile(fileInput());
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(expected);
+    await waitFor(() =>
+      expect(onUploaded).toHaveBeenCalledWith(
+        {
+          kind: "pending",
+          parsedResumeId: PARSED_ID,
+          blockReason: "PersonnummerPresent",
+          personnummerCount: 1,
+          unread,
+        },
+        "cv.pdf",
+      ),
+    );
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it("asks nothing about a file that is never stored, and goes to the review", async () => {

@@ -72,7 +72,8 @@ vi.mock("next/navigation", () => ({
   usePathname: () => "/",
 }));
 
-const { pendingUpload } = vi.hoisted(() => ({
+const { pendingUpload, READ_WHOLE } = vi.hoisted(() => ({
+  READ_WHOLE: { pages: [], hasOtherPart: false },
   pendingUpload: {
     current: null as ((outcome: UploadOutcome, fileName?: string) => void) | null,
   },
@@ -99,7 +100,7 @@ vi.mock("@/components/resumes/cv-upload-form", () => ({
         type="button"
         onClick={() =>
           onUploaded(
-            { kind: "promoted", resumeId: "r-1", parsedResumeId: "p-1" },
+            { kind: "promoted", resumeId: "r-1", parsedResumeId: "p-1", unread: READ_WHOLE },
             "anna-cv.pdf",
           )
         }
@@ -115,12 +116,46 @@ vi.mock("@/components/resumes/cv-upload-form", () => ({
               parsedResumeId: "p-2",
               blockReason: "PersonnummerPresent",
               personnummerCount: 1,
+              unread: READ_WHOLE,
             },
             "anna-cv.pdf",
           )
         }
       >
         stub-pending
+      </button>
+      <button
+        type="button"
+        onClick={() =>
+          onUploaded(
+            {
+              kind: "promoted",
+              resumeId: "r-3",
+              parsedResumeId: "p-3",
+              unread: { pages: [2], hasOtherPart: false },
+            },
+            "anna-cv.pdf",
+          )
+        }
+      >
+        stub-unread-page
+      </button>
+      <button
+        type="button"
+        onClick={() =>
+          onUploaded(
+            {
+              kind: "pending",
+              parsedResumeId: "p-4",
+              blockReason: "PersonnummerPresent",
+              personnummerCount: 1,
+              unread: { pages: [2], hasOtherPart: false },
+            },
+            "anna-cv.pdf",
+          )
+        }
+      >
+        stub-unread-page-pending
       </button>
     </div>
     );
@@ -220,6 +255,53 @@ describe("MatchSetupRailModal — bekräftelse-plattan efter uppladdning (#1060)
 
     expect(screen.getByText("CV uppladdat: anna-cv.pdf")).toBeInTheDocument();
     expect(screen.queryByText("CV sparat: anna-cv.pdf")).not.toBeInTheDocument();
+  });
+});
+
+describe("MatchSetupRailModal — a file that was not stored (#2556)", () => {
+  const NOT_SAVED = "Filen är inte sparad, eftersom vi inte kunde läsa sida 2 i den.";
+
+  it("says so beside the saved CV, and only for such a file", async () => {
+    const user = userEvent.setup();
+    renderModal();
+
+    await user.click(screen.getByRole("button", { name: "stub-unread-page" }));
+
+    const title = screen.getByText("CV sparat: anna-cv.pdf");
+    expect(within(title.parentElement!).getByRole("status")).toHaveTextContent(NOT_SAVED);
+
+    await user.click(screen.getByRole("button", { name: "Ladda upp ett annat CV" }));
+    await user.click(screen.getByRole("button", { name: "stub-promoted" }));
+    expect(screen.queryByText(NOT_SAVED)).toBeNull();
+  });
+
+  it("reads the proposals of a CV with a personnummer, and says what each thing leads to", async () => {
+    readKindsMock.mockResolvedValue({ occupations: true, skills: true });
+    const user = userEvent.setup();
+    renderModal();
+
+    await user.click(screen.getByRole("button", { name: "stub-unread-page-pending" }));
+
+    expect(
+      screen.getByText(
+        "Vi hittade ett personnummer i filen. Ta bort det och ladda upp filen igen. Vi kunde inte läsa sida 2, så filen sparas inte.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      await screen.findByText("Du får förslag på yrken och kompetenser i stegen."),
+    ).toBeInTheDocument();
+    expect(readKindsMock).toHaveBeenCalledWith("p-4");
+  });
+
+  it("says it on the Yrken step when the CV was uploaded there", async () => {
+    const user = userEvent.setup();
+    renderModal();
+
+    await goTo(user, "Yrken");
+    await user.click(await screen.findByRole("button", { name: "Ladda upp CV" }));
+    await user.click(screen.getByRole("button", { name: "stub-unread-page" }));
+
+    expect(screen.getByText(NOT_SAVED)).toBeInTheDocument();
   });
 });
 
@@ -448,7 +530,7 @@ describe("MatchSetupRailModal — another CV uploaded over the first (#2369)", (
     await user.click(screen.getByRole("button", { name: "Ladda upp ett annat CV" }));
     const finishUpload = pendingUpload.current!;
     await goTo(user, step);
-    return () => act(async () => finishUpload({ kind: "promoted", resumeId: "r-1", parsedResumeId: "p-1" }, "anna-cv.pdf"));
+    return () => act(async () => finishUpload({ kind: "promoted", resumeId: "r-1", parsedResumeId: "p-1", unread: READ_WHOLE }, "anna-cv.pdf"));
   }
 
   it("proposes from the new CV in the step that is open when the upload finishes", async () => {

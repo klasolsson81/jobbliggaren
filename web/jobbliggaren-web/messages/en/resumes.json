@@ -58,8 +58,10 @@
     "errorTooLarge": "The file is too large. The maximum size is 10 MB.",
     "errorNoFile": "Choose a file to import.",
     "errorUnreadWithPersonnummer": "We found a personal identity number in the file and could not read the CV text in it. Remove the number, make sure the text in the file can be selected and upload it again.",
-    "errorUnreadPagesWithPersonnummer": "We found a personal identity number in the file and could not read {count, plural, one {page {pages}} other {pages {pages}}}. Remove the number, make sure the text in the file can be selected and upload it again.",
-    "errorUnreadPartWithPersonnummer": "We found a personal identity number in the file and could not read the whole file. Remove the number, make sure all text is typed directly in the document and not in a picture or an embedded file, and upload the file again.",
+    "personnummerAndUnreadPages": "We found a personal identity number in the file. Remove it and upload the file again. We could not read {count, plural, one {page {pages}} other {pages {pages}}}, so the file is not saved.",
+    "personnummerAndUnreadPart": "We found a personal identity number in the file. Remove it and upload the file again. We could not read the whole file, so it is not saved.",
+    "fileNotSavedPages": "The file is not saved, because we could not read {count, plural, one {page {pages}} other {pages {pages}}} in it.",
+    "fileNotSavedPart": "The file is not saved, because we could not read the whole file.",
     "errorGeneric": "Something went wrong during the import. Try again in a moment.",
     "errorUnauthorized": "You are not logged in.",
     "errorRateLimited": "Too many uploads. Wait {seconds, plural, one {# second} other {# seconds}} and try again."

@@ -86,13 +86,13 @@ internal sealed partial class PdfTextBesidePages
     }
 
     /// <summary>Adds what <paramref name="page"/> holds beside its own text.</summary>
-    /// <returns>The share of the page under the largest picture in a note or a stamp on it.</returns>
-    public double Read(Page page)
+    /// <returns>The pictures in the notes and stamps on it.</returns>
+    public IReadOnlyList<PdfUnreadPages.PagePicture> Read(Page page)
     {
-        var covered = 0d;
+        var pictures = new List<PdfUnreadPages.PagePicture>();
         Try(() => ReadMarkedContent(page));
-        Try(() => covered = ReadAnnotations(page));
-        return covered;
+        Try(() => ReadAnnotations(page, pictures));
+        return pictures;
     }
 
     // A broken field or note never makes the file unreadable: the pages' own text was read.
@@ -333,13 +333,12 @@ internal sealed partial class PdfTextBesidePages
         }
     }
 
-    private double ReadAnnotations(Page page)
+    private void ReadAnnotations(Page page, List<PdfUnreadPages.PagePicture> pictures)
     {
         if (!page.Dictionary.TryGet(NameToken.Annots, out var value)
             || !TryGet<ArrayToken>(value, out var annotations))
-            return 0;
+            return;
 
-        var covered = 0d;
         foreach (var item in annotations.Data)
         {
             if (!TryGet<DictionaryToken>(item, out var annotation))
@@ -349,18 +348,17 @@ internal sealed partial class PdfTextBesidePages
             if (text && !IsDrawnAsAnIcon(annotation) && !ShowsItsOwnText(annotation))
                 HasOtherPart = true;
             if (picture)
-                covered = Math.Max(covered, ShareOf(page, annotation));
+                pictures.Add(PlaceOf(page, annotation));
         }
-
-        return covered;
     }
 
-    private double ShareOf(Page page, DictionaryToken annotation) =>
+    // One that does not say where it is counts as the whole page.
+    private PdfUnreadPages.PagePicture PlaceOf(Page page, DictionaryToken annotation) =>
         annotation.TryGet(NameToken.Rect, out var value)
         && TryGet<ArrayToken>(value, out var rectangle)
         && rectangle.Data is [NumericToken left, NumericToken bottom, NumericToken right, NumericToken top]
-            ? Math.Abs((right.Double - left.Double) * (top.Double - bottom.Double)) / (page.Width * page.Height)
-            : 1;
+            ? PdfUnreadPages.PictureAt(page, left.Double, right.Double, bottom.Double, top.Double)
+            : PdfUnreadPages.PictureAt(page, 0, page.Width, 0, page.Height);
 
     // The value of a field may stand on the field its widget belongs to.
     private bool ShowsItsOwnText(DictionaryToken annotation)

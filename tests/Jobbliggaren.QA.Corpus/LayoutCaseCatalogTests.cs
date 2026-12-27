@@ -27,7 +27,8 @@ public sealed class LayoutCaseCatalogTests
             "these arms declare a project heading their own model does not carry: " + string.Join(", ", offenders));
     }
 
-    // #2556: every arm is text a reader reaches, photo and drawn columns included, so none may lose its stored original.
+    // #2556: every arm is text a reader reaches, so none may lose its stored original. No arm holds a picture: those are
+    // in PdfUnreadPagesTests and DocxUnreadContentTests.
     [Fact]
     public void LayoutCaseCatalog_EveryArm_IsReadWhole()
     {

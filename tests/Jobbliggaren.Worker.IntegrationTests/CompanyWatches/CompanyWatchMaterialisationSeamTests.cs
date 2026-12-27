@@ -33,9 +33,16 @@ namespace Jobbliggaren.Worker.IntegrationTests.CompanyWatches;
 /// </summary>
 [Collection("Worker")]
 [Trait("Category", "SmokeTest")]
-public class CompanyWatchMaterialisationSeamTests(WorkerTestFixture fixture)
+public class CompanyWatchMaterialisationSeamTests(WorkerTestFixture fixture) : IAsyncDisposable
 {
     private readonly WorkerTestFixture _fixture = fixture;
+
+    // The ads the seeds below add. The collection shares one database.
+    public async ValueTask DisposeAsync()
+    {
+        await MemberAds.DeleteAsync(_fixture.Services, CancellationToken.None);
+        GC.SuppressFinalize(this);
+    }
 
     private static readonly DateTimeOffset T0 = new(2026, 9, 6, 5, 30, 0, TimeSpan.Zero);
 
@@ -171,6 +178,7 @@ public class CompanyWatchMaterialisationSeamTests(WorkerTestFixture fixture)
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         await db.Database.ExecuteSqlRawAsync("DELETE FROM company_watch_criteria;", ct);
         await db.Database.ExecuteSqlRawAsync("DELETE FROM company_register;", ct);
+        await MemberAds.DeleteAsync(_fixture.Services, ct);
     }
 
     /// <summary>One ACTIVE legal-entity company per criterion, all matching the same predicate, so
@@ -189,6 +197,7 @@ public class CompanyWatchMaterialisationSeamTests(WorkerTestFixture fixture)
             FROM generate_series(1, {0}) i;
             """,
             [count, SniIt], ct);
+        await MemberAds.SeedOnePerCompanyAsync(_fixture.Services, ct, "558");
     }
 
     /// <summary>The 4-digit kommun code criterion i watches; register row i carries the same one.</summary>

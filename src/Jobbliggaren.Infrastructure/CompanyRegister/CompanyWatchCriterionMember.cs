@@ -4,7 +4,7 @@ namespace Jobbliggaren.Infrastructure.CompanyRegister;
 
 /// <summary>
 /// #1681 (ADR 0139) — one row of <c>company_watch_criterion_members</c>: "this saved criterion
-/// matches this register company". The materialised half of the smart watch, written by
+/// matches this register company, and the company has an Active ad" (ADR 0216). The materialised half of the smart watch, written by
 /// <see cref="CompanyWatchCriterionMaterialiser"/> and read only through
 /// <c>ICompanyWatchBrowseQuery</c>.
 ///
@@ -53,11 +53,19 @@ internal sealed class CompanyWatchCriterionMember
     /// so this introduces no new vocabulary.
     ///
     /// <para>
+    /// <b>It counts companies with an Active ad, not every company that matches</b> (ADR 0216, #2643). The
+    /// register holds 786 000 active companies and about 7 000 of them advertise at a time. Counting them all
+    /// refused one industry in one municipality; counting the advertisers refuses, of the choices measured,
+    /// only every industry in the whole country.
+    /// </para>
+    ///
+    /// <para>
     /// <b>The bound is DERIVED, and the derivation is the point</b> (#1681's own acceptance list: the
     /// bound must be derived, not chosen). <b>The numbers live in the dated reports, never here</b> -
     /// <c>docs/reviews/2026-09-06-1681-membership-measurement.md</c>, the later reading
-    /// <c>docs/reviews/2026-09-08-1706-breadth-gate-remeasurement.md</c>, and the re-derivation that
-    /// set the current value, <c>docs/reviews/2026-09-08-1706-bound-rederivation.md</c>. They are
+    /// <c>docs/reviews/2026-09-08-1706-breadth-gate-remeasurement.md</c>, the re-derivation that
+    /// set the current value, <c>docs/reviews/2026-09-08-1706-bound-rederivation.md</c>, and the one that
+    /// held it against a larger register, <c>docs/reviews/2026-12-27-2643-bound-rederivation.md</c>. They are
     /// deliberately NOT restated here: two homes for one measured value drift apart at the next
     /// re-measurement (§5 <c>Comments:</c>), and an earlier version of this docblock was exactly that
     /// second home (code-reviewer, 2026-09-06).

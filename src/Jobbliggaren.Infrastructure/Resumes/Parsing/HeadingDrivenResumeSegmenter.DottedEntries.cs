@@ -54,14 +54,15 @@ internal sealed partial class HeadingDrivenResumeSegmenter
     }
 
     // The blocks to read again. A block below an employer's own block is left: its lines may be roles at that
-    // employer ("Distriktschef · Region Dalarna"). So is one below an undated line that could not be read, where
-    // its employer is a name that may be something else. The line may be a heading ("Utbildning och kurser").
+    // employer ("Distriktschef · Region Dalarna"). So is one whose employer is a name that may be something else,
+    // below a line that may be a heading ("Utbildning och kurser").
     private static List<Block> DottedBlocks(
         CvLine[] lines, Occurrence written, ParsedSectionKind kind, EntryVocabulary vocabulary)
     {
         var blocks = new List<Block>();
         var entries = ByFirstRow(written);
-        var belowAnUnreadLine = false;
+        var isBelowAnUnclearLine = false;
+        var isBelowOnlyJobs = true;
         for (var start = 0; start < lines.Length; start++)
         {
             if (IsBlank(lines[start]))
@@ -75,19 +76,24 @@ internal sealed partial class HeadingDrivenResumeSegmenter
             if (own.Count > 0 && !own.Any(entry => Builds(entry, kind))
                 && ReadHeaders(lines, start, end, kind, vocabulary) is { Count: > 0 } headers)
             {
-                if (!belowAnUnreadLine
-                    || !headers.Any(header => vocabulary.Dotted.MayNameNoEmployer(header.Role, header.Employer, kind)))
+                if (!headers.Any(header => vocabulary.Dotted.MayNameNoEmployer(
+                    header.Role, header.Employer, kind, isBelowAnUnclearLine, isBelowOnlyJobs)))
                 {
                     blocks.Add(new Block(start, end, headers));
                 }
             }
-            else if (IsAnEmployersOwnBlock(lines, start, end, own, kind, vocabulary))
+            else if (IsAnEmployersOwnBlock(lines, start, end, own, kind, vocabulary)
+                || (kind == ParsedSectionKind.Experience && HoldsAnEmployerAndNoRole(lines, start, end, own, vocabulary)))
             {
                 break;
             }
             else
             {
-                belowAnUnreadLine |= IsAnUnreadLine(lines, start, end, own, kind, vocabulary);
+                var isAJob = IsAJob(lines, start, end, own, kind, vocabulary);
+                isBelowOnlyJobs &= isAJob;
+                isBelowAnUnclearLine |= IsAnUnreadLine(lines, start, end, own, kind, vocabulary)
+                    || (kind == ParsedSectionKind.Experience && !isAJob
+                        && lines[start..end].Any(line => DottedHeader.HoldsADate(line.Text)));
             }
 
             start = end;
@@ -121,6 +127,39 @@ internal sealed partial class HeadingDrivenResumeSegmenter
         return Enumerable.Range(start, end - start)
             .Where(row => !read.Contains(row))
             .Any(row => vocabulary.Dotted.NamesOnlyAnEmployer(lines[row].Text, isDated && row == first && built.Count == 0, kind));
+    }
+
+    // An employer's own block in the forms the field readers take for something else: the period in brackets, in
+    // front of the name or inside the line, a place no vocabulary knows ("Exempel AB, Kista") and a line about
+    // the company under its name. The block holds an employer, and neither of the first two lines that say
+    // something names a known role. The lines are asked, whether or not an entry was built from them.
+    private static bool HoldsAnEmployerAndNoRole(
+        CvLine[] lines, int start, int end, List<OccurrenceEntry> own, EntryVocabulary vocabulary)
+    {
+        var texts = lines[start..end].Select(line => line.Text).ToList();
+        var header = texts.Where(vocabulary.Dotted.NamesAnything).Take(2).ToList();
+        if (header.Any(vocabulary.Dotted.HoldsAKnownRole))
+            return false;
+
+        var isDated = texts.Any(DottedHeader.HoldsADate);
+        var isParagraph = !isDated && !own.Any(entry => Builds(entry, ParsedSectionKind.Experience));
+        if (texts.Any(text => vocabulary.Dotted.HoldsAnEmployer(text, isParagraph)))
+            return true;
+
+        // A title that holds a date is no name: such an entry was split inside its period.
+        return isDated && header.Count > 0 && vocabulary.Dotted.NamesOneThing(header[0])
+            && own.All(entry => !Builds(entry, ParsedSectionKind.Experience) || DottedHeader.HoldsADate(entry.Fields.Title!));
+    }
+
+    // Every entry of the block has a known role for title or, where none could be built, its first line holds one.
+    private static bool IsAJob(
+        CvLine[] lines, int start, int end, List<OccurrenceEntry> own, ParsedSectionKind kind, EntryVocabulary vocabulary)
+    {
+        var built = own.Where(entry => Builds(entry, kind)).ToList();
+        return built.Count > 0
+            ? built.All(entry => vocabulary.Dotted.NamesARole(entry.Fields.Title!, kind))
+            : lines[start..end].Select(line => line.Text).Where(vocabulary.Dotted.NamesAnything).Take(1)
+                .Any(vocabulary.Dotted.HoldsAKnownRole);
     }
 
     // A block with no date in it that could not be read, or that was read with no role: a heading the lexicon

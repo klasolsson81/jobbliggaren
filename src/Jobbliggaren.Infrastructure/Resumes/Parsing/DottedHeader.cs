@@ -108,12 +108,104 @@ internal readonly partial struct DottedHeader(CvParsingLexiconData lexicon, CvPl
         EmployerFirst.NamesOneOrganisation(title)
         || (kind == ParsedSectionKind.Experience && IsPlaceOrUnit(organization) && !NamesARole(title, kind));
 
+    /// <summary>
+    /// The line of a job's block that names no known role holds an employer's name. In a line with a dot only
+    /// what stands first counts: "Exempel AB · Kista" is an employer and its place, and "Lärare · Exempels kommun"
+    /// a role the vocabulary lacks. So it is in a paragraph with no date, where a sentence may name a customer.
+    /// </summary>
+    internal bool HoldsAnEmployer(string line, bool isParagraph)
+    {
+        if (line.Length > MaxLineLength)
+            return false;
+
+        var isPlace = IsPlaceOrUnit;
+        var names = (isParagraph ? Names(line) : Items(line)).Where(name => !isPlace(name));
+        var holds = HoldsAnEmployersName;
+        return isParagraph || HoldsADot(line) ? names.Take(1).Any(holds) : names.Any(holds);
+    }
+
+    /// <summary>
+    /// The line names one thing, or that and its place, wherever a date stands in it: "Exempel Cars (2015–2023)".
+    /// </summary>
+    internal bool NamesOneThing(string line)
+    {
+        if (line.Length > MaxLineLength || EntryBoundaries.IsProseLine(line))
+            return false;
+
+        var isPlace = IsPlaceOrUnit;
+        return Names(line).Count(name => !isPlace(name)) == 1;
+    }
+
+    /// <summary>One of the names in the line is a role the vocabulary knows.</summary>
+    internal bool HoldsAKnownRole(string line)
+    {
+        if (line.Length > MaxLineLength)
+            return false;
+
+        var self = this;
+        return Names(line).Any(name => self.NamesARole(name, ParsedSectionKind.Experience));
+    }
+
+    /// <summary>The line says something besides a date.</summary>
+    internal bool NamesAnything(string line) => line.Length > MaxLineLength || Names(line).Count > 0;
+
+    private bool HoldsAnEmployersName(string text) => lexicon.HoldsAnOrganisation(text) || lexicon.IsSchool(text);
+
+    private static IEnumerable<string> Items(string line) =>
+        InlineSeparators.Split(CvLineShapes.WithoutLeadMarker(line.Trim()))
+            .SelectMany(item => item.Split('(', ')'))
+            .Select(InlineSeparators.TrimGlue)
+            .Where(item => item.Length > 0);
+
+    // The items of a line, cut again at a date, a dash, a label's colon and a word that joins a role to its
+    // workplace: "2015 – 2023 Montör vid Exempel AB" holds "Montör" and "Exempel AB".
+    private List<string> Names(string line)
+    {
+        List<string> names = [];
+        foreach (var item in Items(line))
+        {
+            List<string> name = [];
+            foreach (var word in item.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
+            {
+                var bare = InlineSeparators.TrimGlue(word).TrimEnd(':', '.');
+                if (bare.Length > 0 && !IsPartOfADate(bare) && !JoinsToAWorkplace(bare))
+                {
+                    name.Add(bare);
+                    if (!word.EndsWith(':'))
+                        continue;
+                }
+
+                Close(name);
+            }
+
+            Close(name);
+        }
+
+        return names;
+
+        void Close(List<string> name)
+        {
+            if (name.Count > 0)
+                names.Add(string.Join(' ', name));
+            name.Clear();
+        }
+    }
+
+    private static bool IsPartOfADate(string word) =>
+        HoldsADate(word) || CvMonthNames.TryGetOrdinal(word, out _)
+        || PresentWords.Contains(word, StringComparer.OrdinalIgnoreCase);
+
+    private static readonly string[] PresentWords = CvMonthNames.PresentKeywords.Split('|');
+
+    private bool JoinsToAWorkplace(string word) =>
+        lexicon.IsWorkplacePreposition(word) || CvLineShapes.NamesWorkplace($" {word.ToLowerInvariant()} ");
+
     /// <summary>The line writes a known role and a known employer with another separator than the dot.</summary>
     internal bool NamesARoleAndItsEmployer(string line) =>
         line.Length <= MaxLineLength
-        && CanBeNormalized(line)
         && CvLineShapes.TryReadHeaderFields(
             DatePatterns.StripTrailingDate(CvLineShapes.WithoutLeadMarker(line.Trim())), out var first, out var second, out _)
+        && CanBeNormalized(line)
         && ((OccupationTitles.Contains(first) && IsEmployer(second)) || (IsEmployer(first) && OccupationTitles.Contains(second)));
 
     /// <summary>The text is a role the vocabularies know, or under an education heading a degree.</summary>
@@ -123,13 +215,15 @@ internal readonly partial struct DottedHeader(CvParsingLexiconData lexicon, CvPl
             || (kind == ParsedSectionKind.Education && lexicon.IsDegreeName(text, EmployerFirst.IsPlace, besideAYear: false)));
 
     /// <summary>
-    /// The known employer of a header that has been read may be no employer: a region is also a sales district,
-    /// and an occupation beside a school is as easily a degree under a job heading as a job under an education's.
+    /// The known employer of a header that has been read may be no employer. Below a line that is unclear, a
+    /// region is also a sales district, and an occupation under Utbildning is as easily a job as a degree. In a
+    /// job section an occupation beside a school is as easily a degree, unless only jobs stand above it.
     /// </summary>
-    internal bool MayNameNoEmployer(string role, string employer, ParsedSectionKind kind) =>
+    internal bool MayNameNoEmployer(
+        string role, string employer, ParsedSectionKind kind, bool isBelowAnUnclearLine, bool isBelowOnlyJobs) =>
         kind == ParsedSectionKind.Education
-            ? !lexicon.IsDegreeName(role, EmployerFirst.IsPlace, besideAYear: false)
-            : IsSchoolName(employer) || lexicon.IsRegionName(employer);
+            ? isBelowAnUnclearLine && !lexicon.IsDegreeName(role, EmployerFirst.IsPlace, besideAYear: false)
+            : (!isBelowOnlyJobs && IsSchoolName(employer)) || (isBelowAnUnclearLine && lexicon.IsRegionName(employer));
 
     private bool IsPlaceOrUnit(string text) => EmployerFirst.IsPlace(text) || lexicon.IsOrganisationUnit(text);
 
@@ -145,7 +239,7 @@ internal readonly partial struct DottedHeader(CvParsingLexiconData lexicon, CvPl
     {
         var words = side.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
         return char.IsLower(side[0])
-            || lexicon.IsWorkplacePreposition(words[0])
+            || JoinsToAWorkplace(words[0])
             || OccupationTitles.WithoutLeadingModifiers(side).Length < side.Length
             || Enumerable.Range(1, Math.Min(LongestTitleInFront, words.Length - 1))
                 .Any(count => OccupationTitles.Contains(string.Join(' ', words[..count])));
@@ -168,6 +262,15 @@ internal readonly partial struct DottedHeader(CvParsingLexiconData lexicon, CvPl
     // the occupation names here, and the occupation deriver once the text is a title.
     private static bool CanBeNormalized(string line)
     {
+        // The usual ones are seen first, so that a text full of them does not cost an exception for each line.
+        for (var i = 0; i < line.Length; i++)
+        {
+            if (char.IsHighSurrogate(line[i]) && i + 1 < line.Length && char.IsLowSurrogate(line[i + 1]))
+                i++;
+            else if (char.IsSurrogate(line[i]) || line[i] == '\uFFFE')
+                return false;
+        }
+
         try
         {
             _ = line.Normalize(NormalizationForm.FormC);

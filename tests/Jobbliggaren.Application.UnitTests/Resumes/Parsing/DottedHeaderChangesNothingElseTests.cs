@@ -169,11 +169,11 @@ public class DottedHeaderChangesNothingElseTests
             .Select(outcome => $"{outcome.Key}: {outcome.Count()}")
             .ShouldBe(
             [
-                "held back by both: 30843",
-                "held back without the dot, saved in full: 597",
-                "held back without the dot, saved in part: 3669",
-                "saved by both, entries gained: 1958",
-                "saved by both, unchanged: 66877",
+                "held back by both: 30859",
+                "held back without the dot, saved in full: 569",
+                "held back without the dot, saved in part: 3681",
+                "saved by both, entries gained: 1950",
+                "saved by both, unchanged: 66885",
             ]);
     }
 
@@ -184,10 +184,10 @@ public class DottedHeaderChangesNothingElseTests
         ShouldReadInTimeWithoutTheDot("Utbildning\nKandidatexamen " + string.Concat(Enumerable.Repeat("a ", 400_000))
             + "· Exempels universitet\n2015 – 2018", TestContext.Current.CancellationToken);
 
-    // The section is read before the size of the CV is asked, so the work has to grow with its length and no more.
+    // As many blocks as fit in the longest text the extractor gives (1,000,000 characters).
     [Fact(Timeout = 20_000)]
     public Task ASectionOfManyBlocks_IsReadInOnePass() =>
-        ShouldReadInTimeWithoutTheDot("Arbetslivserfarenhet\n" + string.Concat(Enumerable.Repeat("Montör · Exempel AB 2020\n\n", 60_000)),
+        ShouldReadInTimeWithoutTheDot("Arbetslivserfarenhet\n" + string.Concat(Enumerable.Repeat("Montör · Exempel AB 2020\n\n", 38_000)),
             TestContext.Current.CancellationToken);
 
     private async Task ShouldReadInTimeWithoutTheDot(string text, CancellationToken cancellationToken)

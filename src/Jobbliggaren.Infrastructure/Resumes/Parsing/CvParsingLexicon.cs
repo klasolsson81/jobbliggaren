@@ -116,6 +116,22 @@ internal sealed record CvParsingLexiconData(
     internal bool IsRegionName(string field) =>
         OrganisationNames.Contains(string.Join(' ', CvParsingLexiconLoader.OrganisationWords(field)));
 
+    /// <summary>
+    /// Does an organisation's name stand anywhere in this text (#2574)? <see cref="IsOrganisation"/> asks for one
+    /// that ends or opens the field, and "Exempel AB i Kista" holds one all the same.
+    /// </summary>
+    internal bool HoldsAnOrganisation(string text)
+    {
+        string[] words = [.. CvParsingLexiconLoader.OrganisationWords(text).Select(word => word.TrimEnd(':', '.', '!', '?'))];
+        return Enumerable.Range(0, words.Length).Any(at =>
+            (at + 1 < words.Length && OrganisationPrefixes.Contains(words[at]))
+            || AnyFrom(at, LongestOrganisationName, OrganisationNames.Contains)
+            || (at > 0 && AnyFrom(at, LongestOrganisationSuffix, form => OrganisationSuffixes.Contains(form) && !RegionCodeForms.Contains(form))));
+
+        bool AnyFrom(int at, int longest, Func<string, bool> isListed) =>
+            Enumerable.Range(1, Math.Min(longest, words.Length - at)).Any(count => isListed(string.Join(' ', words[at..(at + count)])));
+    }
+
     /// <summary>Does this field end in an organisation form that is also a region's code ("Area Manager
     /// SE", #2420)? Such an ending does not prove that the field is an organisation's name.</summary>
     internal bool EndsInARegionCode(string field) =>

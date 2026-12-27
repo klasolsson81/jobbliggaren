@@ -272,30 +272,6 @@ internal static class WordListLayouts
         let entry = Write("R, E|P", 0, education, known, 1, "", false)
         select new Layout(education, above.Body + (entriesApart ? "||" : "|") + entry.Body, [above.Entry, entry.Entry]);
 
-    /// <summary>A list below an entry whose period is written in a form that dates no line.</summary>
-    internal static IEnumerable<Layout> PeriodsInOtherForms() =>
-        from education in Each(false, true)
-        from known in Each(true, false)
-        from form in Each("R, E (#)", "R - E (#)", "R|E|(#)", "R, E|(#)", "# R, E", "#: R, E", "R, E|#, T", "R, E|#, heltid", "R, E 2023", "R, E (2023)", "R, E|Sommaren 2019", "R, E|2020 till 2023")
-        from period in form.Contains('#', StringComparison.Ordinal) ? Each("2020 - 2023", "2020-2023") : Each("")
-        from text in education ? Courses : Duties
-        where text.StartsWith('*')
-        from second in Each("R, E|P", "R|E|P", "R|E")
-        from items in second == "R|E" ? Each(3) : Each(0)
-        let above = Write(form.Replace("Sommaren", "?", StringComparison.Ordinal).Replace("#", "?", StringComparison.Ordinal), 0, education, known, 0, text, true, limit: 0)
-        let below = Write(second, items, education, known, 1, "", false)
-        let written = form.Contains("Sommaren", StringComparison.Ordinal) ? "Sommaren" : period
-        select new Layout(
-            education, above.Body.Replace("?", written, StringComparison.Ordinal) + "||" + below.Body,
-            [
-                above.Entry with
-                {
-                    Period = form.Contains('#', StringComparison.Ordinal) ? period : form.Contains("2023", StringComparison.Ordinal) && !form.Contains("till", StringComparison.Ordinal) ? "2023" : null,
-                    Lines = [.. above.Entry.Lines.Select(line => line.Replace("?", written, StringComparison.Ordinal))],
-                },
-                below.Entry,
-            ]);
-
     /// <summary>A list below an entry with a line that is no item among or below its items: the entry's text, or an
     /// undated entry over its own.</summary>
     internal static IEnumerable<Layout> ListsWithOtherLines() =>
@@ -325,24 +301,16 @@ internal static class WordListLayouts
         from isItem in Each(true, false)
         select ($"*{header[0]}|{(isItem ? "*" : "")}{header[1]}|{line}", new Entry(header[0], header[1], null, [line], [.. header, line], 1));
 
-    /// <summary>A job or an education that names no employer or school, with its period in a form that dates no line, over
-    /// its tasks or over two undated entries; and one with its period below it over a list with another line.</summary>
+    /// <summary>A job or an education that names no employer or school, over a list with a line that is no item.</summary>
     internal static IEnumerable<Layout> HeadersWithoutAnEmployer() =>
         from education in Each(false, true)
-        from form in Each("R (#)", "# R", "#: R", "R|(#)", "R # vid sidan av studier", "R sommaren 2019", "R (HT15 - VT18)", "R (2023)", "R|#, heltid", "R, Göteborg (#)", "R, heltid (#)", "R|Göteborg (#)", "R|2020 - 2023", "R, Göteborg|2020 - 2023")
-        from period in form.Contains('#', StringComparison.Ordinal) ? Each("2020 - 2023", "2020-2023", "2020–2023") : Each("")
-        let header = form.Replace("R", education ? "Civilekonom" : "Frilansfotograf", StringComparison.Ordinal).Replace("#", period, StringComparison.Ordinal)
-        from text in (form.EndsWith("|2020 - 2023", StringComparison.Ordinal) ? [] : (education ? Courses : Duties).Where(text => text.StartsWith('*')).Concat(UndatedPairs(education)))
-            .Concat(TextsWithALine.Where(text => text.StartsWith('*')))
-        select new Layout(education, $"{header}||{text}", [new Entry(education ? "Civilekonom" : "Frilansfotograf", "-", null, TextOf(text), TextOf(text), 0)]);
-
-    private static string[] TextOf(string text) =>
-        UndatedPairs(false).Concat(UndatedPairs(true)).Contains(text) ? []
-            : [.. text.Split('|', StringSplitOptions.RemoveEmptyEntries).Select(line => line.TrimStart('*'))];
-
-    private static string[] UndatedPairs(bool education) =>
-        education ? ["*Gymnasieexamen|*Provgymnasiet", "*Gymnasieexamen|*Provgymnasiet||*Tekniskt basår|*Provskolan"]
-            : ["*Säljare|*Provhuset", "*Säljare|*Provhuset||*Kassör|*Betahuset"];
+        let role = education ? "Civilekonom" : "Frilansfotograf"
+        from form in Each("R|P", "R P", "P|R", "R, Göteborg|P", "R, Göteborg P", "P|R, Göteborg", "R, heltid|P", "R|heltid|P", "R|Göteborg|P")
+        from period in Each("2020 - 2023", "2020-2023", "2020–2023")
+        let header = form.Replace("R", role, StringComparison.Ordinal).Replace("P", period, StringComparison.Ordinal)
+        from text in TextsWithALine
+        let lines = text.Split('|').Select(line => line.TrimStart('*')).ToArray()
+        select new Layout(education, $"{header}||{text}", [new Entry(role, "-", period, lines, lines, 0)]);
 
     /// <summary>Two entries whose names stand on one line with a middle dot, over a list each.</summary>
     internal static IEnumerable<Layout> DottedHeaders() =>

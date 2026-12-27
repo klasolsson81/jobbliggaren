@@ -27,7 +27,7 @@ public partial class WordListMeasurementTests
         string[] everyPair =
         [
             "Jobs: 650500",
-            "better: 175266",
+            "better: 175270",
             "a right field lost under limit 1: 2930",
             "of them in a CV that is saved: 2570",
             "saved before, held back now: 2272",
@@ -67,21 +67,33 @@ public partial class WordListMeasurementTests
     }
 
     [Fact]
-    public void Segment_ListsBelowPeriodsInOtherForms_ReadAsCounted() =>
-        Measure(PeriodsInOtherForms()).ShouldBe(
+    public void Segment_TheLayoutsTheReadsFound_ReadAsCounted() =>
+        Measure(Found()).ShouldBe(
         [
-            "Jobs: 1560",
-            "better: 805",
-            "a right field lost under limit 1: 160",
-            "of them in a CV that is saved: 160",
+            "Jobs: 7660",
+            "better: 657",
+            "a right field lost under limit 1: 180",
+            "of them in a CV that is saved: 180",
+            "a right field lost under limit 3: 42",
+            "of them in a CV that is saved: 42",
+            "a right field lost under limit 4: 108",
+            "of them in a CV that is saved: 108",
+            "a false entry more under limit 3: 20",
+            "a false entry more under limit 4: 72",
+            "a false entry more under limit 5: 16",
             "saved before, held back now: 0",
             "saved before with an entry that was right, held back now: 0",
             "held back before, saved now: 0",
             "a word in no field: 0",
-            "Educations: 1200",
-            "better: 300",
-            "a right field lost under limit 1: 100",
-            "of them in a CV that is saved: 100",
+            "Educations: 7196",
+            "better: 700",
+            "a right field lost under limit 3: 36",
+            "of them in a CV that is saved: 36",
+            "a right field lost under limit 4: 78",
+            "of them in a CV that is saved: 78",
+            "a false entry more under limit 3: 20",
+            "a false entry more under limit 4: 52",
+            "a false entry more under limit 5: 32",
             "saved before, held back now: 0",
             "saved before with an entry that was right, held back now: 0",
             "held back before, saved now: 0",
@@ -108,17 +120,18 @@ public partial class WordListMeasurementTests
             "a word in no field: 0",
         ]);
 
+    // The 27 and the 9 are a label or a sentence over a list, which is text under any dated entry.
     [Fact]
     public void Segment_ListsBelowHeadersWithoutAnEmployer_ReadAsCounted() =>
         Measure(HeadersWithoutAnEmployer()).ShouldBe(
         [
-            "Jobs: 1026",
-            "better: 0",
-            "saved before, held back now: 0",
+            "Jobs: 648",
+            "better: 27",
+            "saved before, held back now: 9",
             "saved before with an entry that was right, held back now: 0",
             "held back before, saved now: 0",
             "a word in no field: 0",
-            "Educations: 936",
+            "Educations: 648",
             "better: 0",
             "saved before, held back now: 0",
             "saved before with an entry that was right, held back now: 0",

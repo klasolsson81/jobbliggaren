@@ -65,10 +65,9 @@ internal static partial class WordListText
                 result.Add(run);
             }
 
-            var isDated = IsDatedEntry(run);
+            entryTakesText = TakesText(run);
             entryNamesBoth = !IsReadTwice(run) && NamesARoleAndItsEmployer(run.GetRange(opening, run.Count - opening), vocabulary);
-            entryTakesText = isDated || (entryNamesBoth && HoldsAPeriodInItsHeader(run));
-            headerAbove = isDated || run.Exists(line => !line.IsListItem);
+            headerAbove = entryTakesText || run.Exists(line => !line.IsListItem);
         }
 
         return result;
@@ -303,47 +302,20 @@ internal static partial class WordListText
         && ReadsAsHeader(run[i + 1]);
 
     // Under an undated entry a list can be the next undated entry, so only a dated one is known to take it.
-    private static bool IsDatedEntry(List<CvLine> run) =>
-        run.Exists(line => EntryBoundaries.IsDated(line.Text)) && !run.TrueForAll(line => DatePatterns.IsDateOnlyLine(line.Text));
+    private static bool TakesText(List<CvLine> run) =>
+        run.Exists(line => EntryBoundaries.IsDated(line.Text))
+        && !run.TrueForAll(line => DatePatterns.IsDateOnlyLine(line.Text));
 
     // A section with a middle dot is read a second time with a dash for it (#2574), and the second reading is kept only
     // when nothing else has moved. A rule that asks for the two names answers differently then, so it is not asked at all.
     private static bool IsReadTwice(List<CvLine> run) => run[0].Row >= 0;
 
-    // The entry above has both names, read without its period. "Frilansfotograf (2018 - 2023)" has one, and so has
-    // "Extrajobb 2018-2020 i olika butiker" over the jobs it speaks of. "Göteborg" or "heltid" after a comma is no
-    // employer. Without an employer the job cannot be saved, and the list can be all that is.
-    private static bool NamesARoleAndItsEmployer(List<CvLine> entry, EntryVocabulary vocabulary)
-    {
-        var (role, employer) = HeadingDrivenResumeSegmenter.EntryNames(
-            [.. entry.Select(line => line with { Text = WithoutPeriods(line.Text).Trim() })], vocabulary);
-        employer = employer?.Trim(' ', ',', '(', ')', '-', '–');
-        return role is not null && !SaysOnlyWhen(role)
-            && employer is { Length: > 0 } && !SaysOnlyWhen(employer) && !char.IsLower(employer[0]) && !vocabulary.IsPlace(employer);
-    }
-
-    // A period that dates no line: "Testledare, Exempel AB (2020 - 2023)", "2020 - 2023 Testledare, Exempel AB", a year
-    // on a first line of two fields, "Exempel AB (2020 - 2023)" under a role alone, or "Sommaren 2019" and
-    // "2020 - 2023, Göteborg" under the header. "Ledde 2019 - 2020 ett team" and "Kurs HT15 - VT16" there are details.
-    private static bool HoldsAPeriodInItsHeader(List<CvLine> run) =>
-        run.Take(EntryFields).Where((line, i) => !EntryBoundaries.IsProseLine(line.Text)
-            && (i == 0 ? NamesAPeriod(line.Text) : line.Text.Split(',')[0] is var first && NamesAPeriod(first) && SaysOnlyWhen(first))).Any()
-        || (SplitsIntoFields(run[0])
-            ? !EntryBoundaries.IsProseLine(run[0].Text) && DatePatterns.Year().IsMatch(run[0].Text)
-            : run.Count > 1 && run[1].Text.EndsWith(')') && EntryBoundaries.IsDated(run[1].Text[..^1].Replace('(', ' ')));
-
-    // Nothing is left but figures and marks when the periods and the words between them are taken away.
-    private static bool SaysOnlyWhen(string text) =>
-        !WordInAPeriod().Replace(WithoutPeriods(text), string.Empty).Any(char.IsLetter);
-
-    private static string WithoutPeriods(string text) =>
-        DatePatterns.Year().Replace(TermOrShortPeriod().Replace(DatePatterns.DateRange().Replace(text, string.Empty), string.Empty), string.Empty);
-
-    // "Sept-Dec 2019", "Från 2019 till 2020".
-    [GeneratedRegex(
-        @"\b(?:" + CvMonthNames.Pattern + @"|sommaren|hösten|vintern|våren|[HV]T|från|till|och|" + CvMonthNames.PresentKeywords + @")\b",
-        RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
-    private static partial Regex WordInAPeriod();
+    // The entry above has both names. "Frilansfotograf" over "2018 - 2023" has one, and "Göteborg" or "heltid" after a comma
+    // is no employer. Without an employer the job cannot be saved, and the list can be all that is.
+    private static bool NamesARoleAndItsEmployer(List<CvLine> entry, EntryVocabulary vocabulary) =>
+        HeadingDrivenResumeSegmenter.EntryNames(entry, vocabulary) is ({ Length: > 0 }, { Length: > 0 } employer)
+        && !char.IsLower(employer[0])
+        && !vocabulary.IsPlace(employer);
 
     // "Testare, Prov AB", or "Testare" over "Prov AB" in either order, or the degree "Fil. kand.", or a period in any item:
     // "2015 - 2018, Malmö", "(2015 - 2018)", "Sommaren 2019" and "HT09 - VT12". A year alone shows one only in an item that
@@ -358,14 +330,11 @@ internal static partial class WordListText
             && (IsRoleOverItsEmployer(items[0], items[1], vocabulary)
                 || vocabulary.EmployerFirst.TryReadStacked([items[0].Text, items[1].Text], out _, out _)));
 
-    // A number alone can be a period in a form nobody has seen, and is one only where that leaves the item as it is.
-    private static bool HoldsAPeriod(string text) =>
-        NamesAPeriod(text) || (text.Count(char.IsAsciiDigit) >= 4 && !text.Any(char.IsLetter));
-
-    internal static bool NamesAPeriod(string text) =>
+    internal static bool HoldsAPeriod(string text) =>
         DatePatterns.DateRange().IsMatch(text)
         || TermOrShortPeriod().IsMatch(text)
-        || DatePatterns.Year().Count(text) > 1;
+        || DatePatterns.Year().Count(text) > 1
+        || (text.Count(char.IsAsciiDigit) >= 4 && !text.Any(char.IsLetter));
 
     // "Säljare, Provhuset 2019:", a year before the line's last mark, and "2018 - 2019 (vikariat)", where the bracket is
     // part of what is dropped.

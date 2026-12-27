@@ -243,7 +243,7 @@ internal static partial class EducationRuns
 
     // "(2015)", "2015/2018", "HT12 - VT15" and "15-18" too, which end no line as a date does.
     private static bool HoldsAYear(string text) =>
-        DatePatterns.Year().IsMatch(text) || WordListText.NamesAPeriod(text) || TwoShortYears().IsMatch(text);
+        DatePatterns.Year().IsMatch(text) || WordListText.HoldsAPeriod(text) || TwoShortYears().IsMatch(text);
 
     [GeneratedRegex(@"(?<!\d)\d{2} ?[-–/] ?\d{2}(?!\d)", RegexOptions.CultureInvariant)]
     private static partial Regex TwoShortYears();

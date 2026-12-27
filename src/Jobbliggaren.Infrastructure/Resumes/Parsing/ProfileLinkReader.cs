@@ -162,7 +162,8 @@ internal static partial class ProfileLinkReader
     }
 
     // The own line with "x" for every item beyond the contact details around the address: "testa@example.se | Referens |
-    // 08-465 004 05" ends at "Referens", as the lines end at one that holds something else.
+    // 08-465 004 05" ends at "Referens", as the lines end at one that holds something else. The digits that open an item stay:
+    // "0000 | testa@example.se" may hold the rest of the number above.
     private static string OwnItems(Line line, string? ownEmail)
     {
         var own = line.Items.FindIndex(item => ownEmail is not null && item.Text.Contains(ownEmail, StringComparison.Ordinal));
@@ -177,7 +178,10 @@ internal static partial class ProfileLinkReader
         while (last < line.Items.Count - 1 && IsMadeOfDetails(line.Items[last + 1]))
             last++;
 
-        return string.Concat(line.Items.Select((item, i) => item.GlueBefore + (i < first || i > last ? "x" : item.Text)));
+        return string.Concat(line.Items.Select((item, i) => item.GlueBefore + (i < first || i > last ? OpeningDigits(item.Text) + "x" : item.Text)));
+
+        static string OpeningDigits(string text) =>
+            ContactPatterns.IsPhoneShaped(text) ? string.Empty : string.Concat(text.TakeWhile(char.IsAsciiDigit));
 
         static bool IsMadeOfDetails(Item item) =>
             item.IsEmpty || item.IsContactText || item.IsName || (item.Words is [var word] && IsDetailCaption(word));

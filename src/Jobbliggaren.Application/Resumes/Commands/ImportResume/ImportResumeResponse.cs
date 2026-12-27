@@ -42,7 +42,7 @@ public sealed record SectionConfidenceDto(
     string Level,
     IReadOnlyList<string> Evidence);
 
-/// <summary>PII-safe personnummer-scan summary: count, kinds and whether one stands outside the CV's own text (#2556),
+/// <summary>PII-safe personnummer-scan summary: count, kinds and whether one was found outside the CV's main text (#2556),
 /// never a raw value (ADR 0074 Invariant 1).</summary>
 public sealed record PersonnummerScanDto(
     bool Found,

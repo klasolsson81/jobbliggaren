@@ -33,7 +33,7 @@ public sealed class CvImportAnalysisResult(
     /// analysis; the import scans it separately.</summary>
     public IReadOnlyList<PersonnummerMatch> BodyPersonnummerMatches { get; } = bodyPersonnummerMatches;
 
-    /// <summary>One of them does not stand in the CV's own text (#2556).</summary>
+    /// <summary>One of them was found outside the text of the CV's own pages (#2556).</summary>
     public bool PersonnummerOutsideText { get; init; }
 
     public ParsedResumeContent Content { get; } = content;

@@ -100,7 +100,7 @@ internal static class PdfPigOpenXmlCvTextExtractor
             var measuredWhole = true;
             // #2556: what each page shows, to tell the pages that show something without giving text.
             var parts = new List<PdfUnreadPages.PageParts>();
-            var beside = new PdfTextBesidePages(document, file.Length, cancellationToken);
+            var beside = new PdfTextBesidePages(document, file, cancellationToken);
             var annotated = new List<PdfTextBesidePages.AnnotatedPage>();
 
             foreach (var page in document.GetPages())
@@ -699,17 +699,20 @@ internal static class PdfPigOpenXmlCvTextExtractor
         var story = mainStory.ToString();
         var text = Normalize(story);
         var stories = Normalize(otherStories.ToString());
-        var revisions = string.Join('\n', mainRevision.Rooms().Concat(otherRevision.Rooms()).Where(room => room.Length > 0));
+        var reread = mainRevision.Reread();
         return new CvExtractionResult(
             text,
             text.Length == 0 ? CvExtractionStatus.Empty : CvExtractionStatus.Extracted,
             stories,
-            revisions)
+            JoinLines([reread, mainRevision.TakenAway(), otherRevision.Reread(), otherRevision.TakenAway()]))
         {
+            RereadLength = reread.Length,
             Provenance = listItems.Provenance(story, text, listStyles),
             NumbersBesideText = beside.Numbers,
         };
     }
+
+    private static string JoinLines(IEnumerable<string> texts) => string.Join('\n', texts.Where(text => text.Length > 0));
 
     private static void StartOwnLine(StringBuilder builder)
     {
@@ -1452,11 +1455,11 @@ internal static class PdfPigOpenXmlCvTextExtractor
 
             _shownR.Write(storyEvent, shown.R, text, loose, MaxOutputChars);
             _shownA.Write(storyEvent, shown.A, text, loose, revision.Shown.Space);
-            _shownO.Write(storyEvent, shown.O, text, loose, revision.Shown.Space);
+            _shownO.Write(storyEvent, shown.O, text, loose, revision.Rejected.Space);
             _runOnR.Write(storyEvent, runOn.R, text, loose, revision.Shown.Space);
             _runOnH.Write(storyEvent, runOn.H, text, loose, revision.Written.Space);
-            _runOnA.Write(storyEvent, runOn.A, text, loose, revision.Changed.Space);
-            _runOnO.Write(storyEvent, runOn.O, text, loose, revision.Changed.Space);
+            _runOnA.Write(storyEvent, runOn.A, text, loose, revision.Accepted.Space);
+            _runOnO.Write(storyEvent, runOn.O, text, loose, revision.Rejected.Space);
         }
 
         private bool InsideRemoved =>
@@ -1553,11 +1556,12 @@ internal static class PdfPigOpenXmlCvTextExtractor
                 held.Add(line.Trim());
 
             AddMissing(_runOnH, revision.Written);
-            AddMissing(_runOnA, revision.Changed);
-            AddMissing(_runOnO, revision.Changed);
+            AddMissing(_runOnA, revision.Accepted);
             AddMissing(_runOnR, revision.Shown);
             AddMissing(_shownA, revision.Shown);
-            AddMissing(_shownO, revision.Shown);
+            // Last, so what stands here is what only a tracked change took away (#2556).
+            AddMissing(_runOnO, revision.Rejected);
+            AddMissing(_shownO, revision.Rejected);
 
             // The scan never reads across a line end, and the whitespace around a line changes no match.
             void AddMissing(Reading reading, Room room)
@@ -1569,12 +1573,14 @@ internal static class PdfPigOpenXmlCvTextExtractor
         }
     }
 
-    // One of RevisionText's rooms, MaxOutputChars long.
+    // One of RevisionText's rooms, MaxOutputChars long, alone or together with another.
     private sealed class Room
     {
         private readonly StringBuilder _text = new();
 
-        public int Space => MaxOutputChars - _text.Length;
+        public Room? SharesWith { get; set; }
+
+        public int Space => MaxOutputChars - _text.Length - (SharesWith?.Length ?? 0);
 
         public int Length
         {
@@ -1596,25 +1602,42 @@ internal static class PdfPigOpenXmlCvTextExtractor
     }
 
     // #1803: RevisionText's rooms for one kind of story. H has a room of its own, so A and O can never crowd out what
-    // H reaches, and the scan keeps everything it read before tracked changes were read. #2465: the page's
-    // readings share the third room with the R that runs on, so they take nothing from what Written and Changed reach.
+    // H reaches, and the scan keeps everything it read before tracked changes were read. A and O share one length, and
+    // stand apart so that what a tracked change took away can be told from the rest (#2556). #2465: the page's readings
+    // share a room with the R that runs on, so they take nothing from what the others reach.
     private sealed class RevisionRooms
     {
+        public RevisionRooms()
+        {
+            Accepted.SharesWith = Rejected;
+            Rejected.SharesWith = Accepted;
+        }
+
         public Room Written { get; } = new();
 
-        public Room Changed { get; } = new();
+        public Room Accepted { get; } = new();
 
         public Room Shown { get; } = new();
 
-        public (int Written, int Changed, int Shown) Mark() => (Written.Length, Changed.Length, Shown.Length);
+        public Room Rejected { get; } = new();
 
-        public void RollBack((int Written, int Changed, int Shown) mark)
+        public (int Written, int Accepted, int Shown, int Rejected) Mark() =>
+            (Written.Length, Accepted.Length, Shown.Length, Rejected.Length);
+
+        public void RollBack((int Written, int Accepted, int Shown, int Rejected) mark)
         {
             Written.Length = mark.Written;
-            Changed.Length = mark.Changed;
+            Accepted.Length = mark.Accepted;
             Shown.Length = mark.Shown;
+            Rejected.Length = mark.Rejected;
         }
 
-        public IEnumerable<string> Rooms() => [Written.ToString(), Changed.ToString(), Shown.ToString()];
+        /// <summary>The story's own text read again.</summary>
+        public string Reread() => Joined(Written, Accepted, Shown);
+
+        /// <summary>What a tracked change took away.</summary>
+        public string TakenAway() => Rejected.ToString();
+
+        private static string Joined(params Room[] rooms) => JoinLines(rooms.Select(room => room.ToString()));
     }
 }

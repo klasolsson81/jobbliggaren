@@ -1274,8 +1274,10 @@ public class CvReviewEngineTests
 
     [Theory]
     [InlineData(new[] { 2 }, false, "Sida 2 i filen kunde inte läsas. Ett ATS kan troligen inte heller läsa den.")]
-    [InlineData(new[] { 2, 3 }, true, "Sidorna 2 och 3 i filen kunde inte läsas. Ett ATS kan troligen inte heller läsa dem.")]
-    [InlineData(new int[0], true, "En del av filen kunde inte läsas. Hör den till CV:ts text kan ett ATS troligen inte heller läsa den.")]
+    [InlineData(new[] { 2, 3 }, false, "Sidorna 2 och 3 i filen kunde inte läsas. Ett ATS kan troligen inte heller läsa dem.")]
+    [InlineData(new[] { 2 }, true, "Sida 2 och en annan del av filen kunde inte läsas. Ett ATS kan troligen inte heller läsa sidan.")]
+    [InlineData(new[] { 2, 3 }, true, "Sidorna 2 och 3 samt en annan del av filen kunde inte läsas. Ett ATS kan troligen inte heller läsa sidorna.")]
+    [InlineData(new int[0], true, "En del av filen kunde inte läsas. Om den hör till CV-texten kan ett ATS troligen inte heller läsa den.")]
     public async Task ReviewAsync_ShouldWarnD1AndNameThePart_WhenAPartWasNotRead(int[] pages, bool otherPart, string observation)
     {
         var partlyRead = ConfidentConfidence() with { Unread = new UnreadParts(pages, otherPart) };

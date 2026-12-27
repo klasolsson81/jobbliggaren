@@ -21,7 +21,9 @@ import {
  * `ResumeFile.PnrConsentDialogVersion`; servern stämplar — versionen korsar aldrig wiren,
  * ADR 0114 §D4, så FE bär ingen egen konstant). När copyn (resumes.consent.* i sv.json)
  * ändras materiellt (villkoren, inte en stavfix) MÅSTE backend-konstanten bumpas i samma
- * PR — stämpeln ska namnge exakt den text användaren godkände.
+ * PR: stämpeln namnger villkoren användaren godkände. Version 1 omfattar också meningen om var ett
+ * nummer hittades (resumes.personnummer.outsideText, #2556). Den visas bara när servern säger att ett
+ * står utanför CV:ts huvudtext, och är inget villkor.
  *
  * B6-kraven copyn uppfyller: (i) den NAMNGER fyndet utan att rendera värdet (bara att ett
  * personnummer hittades) · (ii) den säger exakt vad som samtyckes till — varaktig,
@@ -35,7 +37,7 @@ interface PersonnummerConsentDialogProps {
   open: boolean;
   /** The count from the PII-free finding — copy names it, never the value. */
   count: number;
-  /** One of them does not stand in the CV's own text (#2556). It tells where to look and is no part of the terms. */
+  /** One of them was found outside the CV's main text (#2556). The sentence it adds tells where to look. */
   outsideText: boolean;
   /** Saving = the acknowledge re-POST is in flight. */
   saving: boolean;

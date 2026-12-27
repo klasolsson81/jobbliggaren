@@ -361,7 +361,7 @@ describe("CvUploadForm — utfalls-baserad ruttning (CV-pivot 5c)", () => {
   });
 });
 
-const OUTSIDE_TEXT = /Personnumret står inte i CV:ts egen text\. Det kan stå i sidhuvudet, i en kommentar/;
+const OUTSIDE_TEXT = /Personnumret står utanför CV:ts huvudtext\. Det kan till exempel stå i sidhuvudet eller sidfoten/;
 
 describe("CvUploadForm — personnummer-samtycket (ADR 0114, 5b B6)", () => {
   const originalFetch = global.fetch;
@@ -395,7 +395,7 @@ describe("CvUploadForm — personnummer-samtycket (ADR 0114, 5b B6)", () => {
     expect(screen.queryByText(OUTSIDE_TEXT)).not.toBeInTheDocument();
   });
 
-  it("says in the question that the number does not stand in the CV's own text", async () => {
+  it("says in the question that the number stands outside the CV's main text", async () => {
     const user = userEvent.setup();
     global.fetch = vi
       .fn()

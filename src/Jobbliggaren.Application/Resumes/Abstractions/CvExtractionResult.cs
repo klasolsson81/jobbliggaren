@@ -78,6 +78,11 @@ public sealed record CvExtractionResult(
     /// scan (#2556). The text it did read is here in full.</summary>
     public UnreadParts Unread { get; init; } = UnreadParts.None;
 
+    /// <summary>How much of a DOCX's <see cref="RevisionText"/>, from its start, is the main text read again (#2556).
+    /// After it stands what a tracked change took away, and the further readings of the headers, notes and comments. A
+    /// PDF's is its pages read again, all of it, and has no number here.</summary>
+    public int RereadLength { get; init; }
+
     /// <summary>The runs of digits, long enough to be a personnummer, that the file holds beside its text, each once
     /// and on a line of its own (#2556): in a PDF its fields, notes, bookmarks, properties, attached text files and the
     /// text for a screen reader; in a DOCX its properties, the data in its other parts and what its markup does not
@@ -96,6 +101,10 @@ public sealed record CvExtractionResult(
     /// <summary>Where in <see cref="ScanText"/> the further readings of the same lines start, and after them the
     /// numbers beside the text; its length when there are neither.</summary>
     public int FurtherReadingsStart => RawText.Length + (AuxiliaryText.Length == 0 ? 0 : 1 + AuxiliaryText.Length);
+
+    /// <summary>Where in <see cref="ScanText"/> a DOCX's main text read again ends; where the further readings start
+    /// when there is none.</summary>
+    public int RereadEnd => FurtherReadingsStart + (RereadLength == 0 ? 0 : 1 + RereadLength);
 
     /// <summary>Where in <see cref="ScanText"/> the numbers beside the text start; its length when there are
     /// none.</summary>

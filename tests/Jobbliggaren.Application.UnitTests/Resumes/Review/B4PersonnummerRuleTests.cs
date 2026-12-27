@@ -188,6 +188,7 @@ public class B4PersonnummerRuleTests
         { [2, 3], false, "Sidorna 2 och 3 i filen kunde inte läsas och är inte kontrollerade." },
         { [2, 3, 5], false, "Sidorna 2, 3 och 5 i filen kunde inte läsas och är inte kontrollerade." },
         { [2], true, "Sida 2 och en annan del av filen kunde inte läsas och är inte kontrollerade." },
+        { [2, 3], true, "Sidorna 2 och 3 samt en annan del av filen kunde inte läsas och är inte kontrollerade." },
         { [], true, "En del av filen kunde inte läsas och är inte kontrollerad." },
     };
 

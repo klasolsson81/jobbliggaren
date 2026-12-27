@@ -113,7 +113,7 @@ public class CvImportAnalysisTests
         (await AnalyzeAsync()).BodyPersonnummerMatches.Count.ShouldBe(Counted[form].Count);
     }
 
-    // #2556: where the user finds the number. One that the CV's own text also holds is found there.
+    // #2556: where the numbers were found. One beside the text that the text holds too is no hit of its own.
     [Theory]
     [InlineData(CvFileKind.Pdf, "Anna", "", "", Pnr, 1, true)]
     [InlineData(CvFileKind.Pdf, "Anna " + Pnr, "", "", Pnr, 1, false)]
@@ -124,6 +124,13 @@ public class CvImportAnalysisTests
     [InlineData(CvFileKind.Docx, "Anna", Pnr, "", "", 1, true)]
     [InlineData(CvFileKind.Docx, "Anna", "", Pnr, "", 1, true)]
     [InlineData(CvFileKind.Docx, "Anna " + Pnr, "", Pnr, Pnr, 1, false)]
+    [InlineData(CvFileKind.Docx, "Anna " + Pnr, Pnr, "", "", 2, true)]
+    [InlineData(CvFileKind.Docx, "Anna", Pnr, "", "701063-2391", 2, true)]
+    [InlineData(CvFileKind.Docx, "", Pnr, "", "", 1, true)]
+    [InlineData(CvFileKind.Docx, "Anna 811218-\n9876", "", "", Pnr, 1, true)]
+    [InlineData(CvFileKind.Docx, "Anna " + Pnr + "  070 123 45 67", "", "", Pnr, 1, false)]
+    [InlineData(CvFileKind.Pdf, "Anna", "", Pnr, Pnr, 1, false)]
+    [InlineData(CvFileKind.Pdf, "", "", "", Pnr, 1, true)]
     [InlineData(CvFileKind.Docx, "Anna", "", "", "", 0, false)]
     public async Task APersonnummerBesideTheText_IsCountedOnce_AndSaidToStandThere(
         CvFileKind kind, string text, string auxiliary, string revision, string beside, int count, bool outside)
@@ -133,6 +140,48 @@ public class CvImportAnalysisTests
             ParsedResumeContent.Empty, ResumeLanguage.Sv, ParseConfidence.FromSections([])));
 
         var result = await AnalyzeAsync(kind);
+
+        result.BodyPersonnummerMatches.Count.ShouldBe(count);
+        result.PersonnummerOutsideText.ShouldBe(outside);
+    }
+
+    private static readonly Dictionary<string, (string Body, (string, string)[] Parts, int Count, bool Outside)> Placed =
+        new(StringComparer.Ordinal)
+        {
+            ["on the page"] = (Para(Kept(Pnr)), [], 1, false),
+            ["in a tracked insertion"] = (Para(Ins(Kept(Pnr))), [], 1, false),
+            ["in a text box"] = (Para(TextBoxRun(Para(Kept(Pnr)))), [], 1, false),
+            ["in the header"] = (Para(Kept("Anna")), [DocxStoryFixture.Part("header", Para(Kept(Pnr)))], 1, true),
+            ["in a comment"] = (Para(Kept("Anna")), [DocxStoryFixture.Part("comment", Para(Kept(Pnr)))], 1, true),
+            ["on the page and in the header"] = (Para(Kept(Pnr)), [DocxStoryFixture.Part("header", Para(Kept(Pnr)))], 2, true),
+            ["deleted from the page"] = (Para(Kept("Anna "), Del(DelText(Pnr))), [], 1, true),
+            ["deleted from the page, with a line that also changed"] =
+                (Para(Kept("Anna "), Del(DelText(Pnr)), Ins(Kept("Karin"))), [], 1, true),
+            ["deleted from the header"] =
+                (Para(Kept("Anna")), [DocxStoryFixture.Part("header", Para(Del(DelText(Pnr))))], 1, true),
+            ["moved on the page"] = (Para(MovedFrom(Kept(Pnr))) + Para(MovedTo(Kept(Pnr))), [], 1, false),
+            ["whole once a deletion is accepted"] = (Para(Kept("811218-"), Del(DelText("x")), Kept("9876")), [], 1, false),
+            ["whole on the page as written, beside a deletion"] =
+                (Para(Kept("811218"), Hyphen, Kept("9876 "), Del(DelText("ett"))), [], 1, false),
+            ["only in the main text read again"] = (Para(
+                "<mc:AlternateContent><mc:Choice Requires=\"wps\">" + Kept("Anna") + "</mc:Choice><mc:Fallback>" + Kept(Pnr) +
+                "</mc:Fallback></mc:AlternateContent>"), [], 1, false),
+            ["in old WordArt"] =
+                (Para("<w:r><w:pict><v:shape><v:textpath string=\"" + Pnr + "\"/></v:shape></w:pict></w:r>"), [], 1, true),
+        };
+
+    public static TheoryData<string> Places() => [.. Placed.Keys];
+
+    [Theory]
+    [MemberData(nameof(Places))]
+    public async Task APersonnummerInAWordFile_IsSaidToStandOutsideTheText_OnlyWhenItDoes(string place)
+    {
+        var (body, parts, count, outside) = Placed[place];
+        Extracts(PdfPigOpenXmlCvTextExtractor.Extract(DocxStoryFixture.Build(body, parts), CvFileKind.Docx, CancellationToken.None));
+        _segmenter.Segment(Arg.Any<string>(), Arg.Any<CvTextProvenance>()).Returns(new ResumeSegmentationResult(
+            ParsedResumeContent.Empty, ResumeLanguage.Sv, ParseConfidence.FromSections([])));
+
+        var result = await AnalyzeAsync(CvFileKind.Docx);
 
         result.BodyPersonnummerMatches.Count.ShouldBe(count);
         result.PersonnummerOutsideText.ShouldBe(outside);

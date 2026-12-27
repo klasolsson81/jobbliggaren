@@ -121,7 +121,7 @@ describe("POST /api/cv/import (binär-passthrough BFF)", () => {
     vi.stubEnv("NODE_ENV", "production");
     const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({
       parsedResumeId: VALID_ID,
-      personnummer: { found: true, count: 1, kinds: ["Full"] },
+      personnummer: { found: true, count: 1, kinds: ["Full"], foundOutsideText: true },
       outcome: "LeftPending",
       resumeId: null,
       blockReason: "PersonnummerPresent",
@@ -213,8 +213,8 @@ describe("POST /api/cv/import (binär-passthrough BFF)", () => {
       outcome: "Promoted",
       resumeId: RESUME_ID,
       blockReason: null,
-      personnummer: { found: false, count: 0, kinds: [] },
-      // The backend in this test leaves the key out, as one from before the field does.
+      // The backend in this test leaves out the next three, as one from before the fields does.
+      personnummer: { found: false, count: 0, kinds: [], foundOutsideText: false },
       canStoreOriginal: true,
       unread: { pages: [], hasOtherPart: false },
     });
@@ -261,7 +261,8 @@ describe("POST /api/cv/import (binär-passthrough BFF)", () => {
       new Response(
         JSON.stringify({
           parsedResumeId: VALID_ID,
-          personnummer: { found: true, count: 1, kinds: ["Full"] },
+          // `later` stands for a field this web does not know yet.
+          personnummer: { found: true, count: 1, kinds: ["Full"], foundOutsideText: true, later: "x" },
           outcome: "LeftPending",
           resumeId: null,
           blockReason: "PersonnummerPresent",
@@ -280,7 +281,7 @@ describe("POST /api/cv/import (binär-passthrough BFF)", () => {
       outcome: "LeftPending",
       resumeId: null,
       blockReason: "PersonnummerPresent",
-      personnummer: { found: true, count: 1, kinds: ["Full"] },
+      personnummer: { found: true, count: 1, kinds: ["Full"], foundOutsideText: true },
       canStoreOriginal: false,
       unread: { pages: [2, 3], hasOtherPart: false },
     });

@@ -40,6 +40,7 @@ internal sealed class DocxUnreadContent(bool countsPictures)
     private const string OfficeNamespace = "urn:schemas-microsoft-com:office:office";
 
     private const string RelationshipsNamespace = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+    private const string StrictRelationshipsNamespace = "http://purl.oclc.org/ooxml/officeDocument/relationships";
 
     private const double EmusPerTwip = 635;
 
@@ -167,7 +168,8 @@ internal sealed class DocxUnreadContent(bool countsPictures)
             case (OfficeNamespace, "OLEObject"):
                 if (!NoDocument.Contains(reader.GetAttribute("ProgID")))
                     Any = true;
-                else if (reader.GetAttribute("id", RelationshipsNamespace) is { } part)
+                else if ((reader.GetAttribute("id", RelationshipsNamespace)
+                    ?? reader.GetAttribute("id", StrictRelationshipsNamespace)) is { } part)
                     _holdNoDocument.Add(part);
                 break;
 

@@ -78,7 +78,7 @@ export const personnummerScanDtoSchema = z.object({
   found: z.boolean(),
   count: z.number().int().nonnegative(),
   kinds: z.array(z.string()),
-  /** One of them does not stand in the CV's own text (#2556). An answer from before the field lacks the key. */
+  /** One of them was found outside the CV's main text (#2556). An answer from before the field lacks the key. */
   foundOutsideText: z.boolean().nullish().transform((v) => v ?? false),
 });
 export type PersonnummerScanDto = z.infer<typeof personnummerScanDtoSchema>;

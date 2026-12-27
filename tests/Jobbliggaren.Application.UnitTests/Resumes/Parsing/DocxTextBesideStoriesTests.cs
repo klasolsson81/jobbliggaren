@@ -79,6 +79,32 @@ public class DocxTextBesideStoriesTests
         return file;
     }
 
+    // The same file as Word saves it in its Strict format.
+    private static byte[] Strict(byte[] file)
+    {
+        using var stream = new MemoryStream();
+        stream.Write(file);
+        using (var archive = new ZipArchive(stream, ZipArchiveMode.Update, leaveOpen: true))
+        {
+            using var part = archive.GetEntry("word/document.xml")!.Open();
+            var xml = Encoding.UTF8.GetString(ReadAll(part));
+            xml.ShouldContain("http://schemas.openxmlformats.org/officeDocument/2006/relationships");
+            part.SetLength(0);
+            part.Write(Encoding.UTF8.GetBytes(xml.Replace(
+                "http://schemas.openxmlformats.org/officeDocument/2006/relationships",
+                "http://purl.oclc.org/ooxml/officeDocument/relationships", StringComparison.Ordinal)));
+        }
+
+        return stream.ToArray();
+
+        static byte[] ReadAll(Stream part)
+        {
+            using var copy = new MemoryStream();
+            part.CopyTo(copy);
+            return copy.ToArray();
+        }
+    }
+
     // How a file from an older Office program starts, and what an object placed in Word is wrapped in.
     private static readonly byte[] Compound = [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1];
 
@@ -108,6 +134,11 @@ public class DocxTextBesideStoriesTests
 
     private static readonly Dictionary<string, Func<byte[]>> Readable = new(StringComparer.Ordinal)
     {
+        ["name somebody gave a drawing, before the number of the drawing"] = () => Body(
+            $"<w:drawing><wp:inline><wp:docPr id='2' name='CV {Number} 2'/></wp:inline></w:drawing>"),
+        ["file of a picture"] = () => Body(
+            "<w:fldChar w:fldCharType='begin'/><w:instrText> INCLUDEPICTURE \"file:///C:/CV/" + Number
+            + ".jpg\" </w:instrText><w:fldChar w:fldCharType='end'/>"),
         ["text of a drawing in SVG"] = () => With(
             "word/media/image1.svg", $"<svg xmlns='http://www.w3.org/2000/svg'><text>{Number}</text></svg>"),
         ["title"] = () => Properties(document => document.PackageProperties.Title = "CV " + Number),
@@ -173,6 +204,9 @@ public class DocxTextBesideStoriesTests
         ["custom properties with a DTD"] = () => With("docProps/custom.xml", "<!DOCTYPE a><a>" + Number + "</a>"),
         ["package in a package in the file"] = () => With(
             Cv(), ("word/embeddings/a.xlsx", Workbook("x", ("xl/embeddings/b.docx", Workbook(Number))))),
+        ["number that crosses the longest run of a text"] = () => With(
+            "notes.txt", "0" + new string(' ', PersonnummerCandidates.MaxKeptChars - 5) + Number),
+        ["PDF that says it is a picture from Paint"] = () => WithObject("PBrush", "%PDF-1.7 "u8.ToArray()),
         ["damaged workbook"] = () => With("word/embeddings/a.xlsx", "PK and no more"),
         ["workbook in Excel's binary format"] = () => With(
             Cv(), ("word/embeddings/a.xlsb", Workbook("x", ("xl/worksheets/sheet1.bin", [1, 2, 3])))),
@@ -221,6 +255,7 @@ public class DocxTextBesideStoriesTests
             + "<w:fldChar w:fldCharType='begin'/><w:instrText> PAGEREF __RefHeading___Toc1_" + Number + " </w:instrText><w:fldChar w:fldCharType='end'/>"),
         ["picture pasted from Paint"] = () => WithObject("PBrush", Compound),
         ["formula from an older Word"] = () => WithObject("Equation.3", Compound),
+        ["picture pasted from Paint, in the Strict format"] = () => Strict(WithObject("PBrush", Compound)),
         ["picture pasted into a header"] = () => WithObject("Paint.Picture", Compound, "header"),
         // The first bytes of an embedded font are mixed with a random key.
         ["font that starts as XML does"] = () => With(Cv(), ("word/fonts/font1.odttf", "<\u0001\u0002\u0003"u8.ToArray())),

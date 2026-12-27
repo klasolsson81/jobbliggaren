@@ -20,7 +20,7 @@ public class ScanOnlyExtractionChannelTests
     private static readonly Regex MemberAccess = new(@"\.(AuxiliaryText|RevisionText|NumbersBesideText)\b", RegexOptions.Compiled);
 
     // Together they give the text of each part, so the scan alone reads them.
-    private static readonly Regex ScanAccess = new(@"\.(ScanText|FurtherReadingsStart|NumbersBesideTextStart)\b", RegexOptions.Compiled);
+    private static readonly Regex ScanAccess = new(@"\.(ScanText|FurtherReadingsStart|RereadEnd|NumbersBesideTextStart)\b", RegexOptions.Compiled);
 
     private const string Scan = "Jobbliggaren.Application/Resumes/Import/CvPersonnummerScan.cs";
 
@@ -46,7 +46,8 @@ public class ScanOnlyExtractionChannelTests
             .SelectMany(file => ScanAccess.Matches(StripComments(file.Text)).Select(match => file.Relative + ": " + match.Value));
 
         readers.ShouldBe(
-            [Scan + ": .ScanText", Scan + ": .FurtherReadingsStart", Scan + ": .NumbersBesideTextStart"], ignoreOrder: true);
+            [Scan + ": .ScanText", Scan + ": .FurtherReadingsStart", Scan + ": .RereadEnd", Scan + ": .NumbersBesideTextStart"],
+            ignoreOrder: true);
     }
 
     [Fact]

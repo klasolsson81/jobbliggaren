@@ -58,9 +58,11 @@ public sealed record PersonnummerScanOutcome
     /// </summary>
     public bool FoundInFileName { get; }
 
-    /// <summary>True if at least one of the BODY detections stands outside the CV's own text (#2556): in a header, a
-    /// comment, a form field, an attached file or the file's properties. The user is told, because the number may not
-    /// be visible on the page. An outcome persisted before #2556 has false here, which only leaves the hint out.</summary>
+    /// <summary>True if at least one of the BODY detections was found outside the CV's main text (#2556): in a header, a
+    /// comment, a form field, a tracked deletion, an attached file or the file's properties. The user is told, because
+    /// the number may not be visible on the page. The main text may hold one too. It decides nothing else: neither
+    /// <see cref="Found"/> nor what is stored. An outcome persisted before #2556 has false here, which only leaves the
+    /// hint out.</summary>
     public bool FoundOutsideText { get; }
 
     /// <summary>The clean outcome — nothing detected, in body or filename.</summary>

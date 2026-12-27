@@ -58,16 +58,16 @@
     "errorTooLarge": "The file is too large. The maximum size is 10 MB.",
     "errorNoFile": "Choose a file to import.",
     "errorUnreadWithPersonnummer": "We found {found, plural, one {a personal identity number} other {# personal identity numbers}} in the file and could not read the CV text in it. Remove {found, plural, one {the number} other {them}}, make sure the text in the file can be selected and upload it again.",
-    "personnummerAndUnreadPages": "We found {found, plural, one {a personal identity number} other {# personal identity numbers}} in the file. Remove {found, plural, one {it} other {them}} and upload the file again. We could not read {count, plural, one {page {pages}} other {pages {pages}}}{hasOtherPart, select, true { and another part of it} other {}}, so the file is not saved.",
+    "personnummerAndUnreadPages": "We found {found, plural, one {a personal identity number} other {# personal identity numbers}} in the file. Remove {found, plural, one {it} other {them}} and upload the file again. We could not read {count, plural, one {page {pages}} other {pages {pages}}}{hasOtherPart, select, true { and another part of the file, so it} other {, so the file}} is not saved.",
     "personnummerAndUnreadPart": "We found {found, plural, one {a personal identity number} other {# personal identity numbers}} in the file. Remove {found, plural, one {it} other {them}} and upload the file again. We could not read the whole file, so it is not saved.",
-    "fileNotSavedPages": "The file is not saved, because we could not read {count, plural, one {page {pages}} other {pages {pages}}}{hasOtherPart, select, true { and another part of it} other { in it}}.",
+    "fileNotSavedPages": "The file is not saved, because we could not read {count, plural, one {page {pages}} other {pages {pages}}}{hasOtherPart, select, true { and another part of the file} other { in it}}.",
     "fileNotSavedPart": "The file is not saved, because we could not read the whole file.",
     "errorGeneric": "Something went wrong during the import. Try again in a moment.",
     "errorUnauthorized": "You are not logged in.",
     "errorRateLimited": "Too many uploads. Wait {seconds, plural, one {# second} other {# seconds}} and try again."
   },
   "unreadParts": {
-    "fileNotSavedPages": "The file you uploaded is not saved, because we could not read {count, plural, one {page {pages}} other {pages {pages}}}{hasOtherPart, select, true { and another part of it} other { of it}}. The review covers only what we could read.",
+    "fileNotSavedPages": "The file you uploaded is not saved, because we could not read {count, plural, one {page {pages}} other {pages {pages}}}{hasOtherPart, select, true { and another part of the file} other { of it}}. The review covers only what we could read.",
     "fileNotSavedPart": "The file you uploaded is not saved, because we could not read the whole file. The review covers only what we could read."
   },
   "consent": {
@@ -218,7 +218,7 @@
     "regionLabel": "Personal identity number found in your CV",
     "title": "Remove personal identity number",
     "body": "We found {count, plural, one {# occurrence} other {# occurrences}} of what looks like a personal identity number.",
-    "outsideText": "{count, plural, one {The personal identity number is} other {At least one of the personal identity numbers is}} not in the CV's own text. It may be in the header, a comment, a tracked change, a form field, an attached file or the file's properties."
+    "outsideText": "{count, plural, one {The personal identity number is} other {At least one of the personal identity numbers is}} outside the CV's main text. It may, for example, be in the header or footer, a form field, a comment, a tracked change or the file's properties."
   },
   "contentForm": {
     "personalInfoLabel": "Personal details",

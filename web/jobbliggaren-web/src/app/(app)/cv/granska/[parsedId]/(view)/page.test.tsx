@@ -174,7 +174,8 @@ describe("/cv/granska/[parsedId] — a file that is not saved", () => {
   it.each([
     [{ pages: [2], hasOtherPart: false }, "inte kunde läsa sida 2 i den. Granskningen gäller bara det vi kunde läsa."],
     [{ pages: [2, 3], hasOtherPart: false }, "inte kunde läsa sidorna 2 och 3 i den."],
-    [{ pages: [2], hasOtherPart: true }, "inte kunde läsa sida 2 och en annan del av den. Granskningen gäller"],
+    [{ pages: [2], hasOtherPart: true }, "inte kunde läsa sida 2 och en annan del av filen. Granskningen gäller"],
+    [{ pages: [2, 3], hasOtherPart: true }, "inte kunde läsa sidorna 2 och 3 samt en annan del av filen. Granskningen gäller"],
     [{ pages: [], hasOtherPart: true }, "inte kunde läsa hela filen."],
   ])("names what could not be read (%o)", async (unread, expected) => {
     cvPreviewProps.mockClear();
@@ -191,10 +192,10 @@ describe("/cv/granska/[parsedId] — a file that is not saved", () => {
   });
 
   it.each([
-    [true, 1, "Personnumret står inte i CV:ts egen text."],
-    [true, 2, "Minst ett av personnumren står inte i CV:ts egen text."],
+    [true, 1, "Personnumret står utanför CV:ts huvudtext."],
+    [true, 2, "Minst ett av personnumren står utanför CV:ts huvudtext."],
     [false, 1, null],
-  ])("says where to look for a personnummer the CV's text does not show (%s, %i)", async (foundOutsideText, count, expected) => {
+  ])("says where to look for a personnummer outside the CV's main text (%s, %i)", async (foundOutsideText, count, expected) => {
     getParsedResume.mockResolvedValue({
       kind: "ok",
       data: {
@@ -206,7 +207,7 @@ describe("/cv/granska/[parsedId] — a file that is not saved", () => {
     render(await invoke());
 
     const warning = screen.getByRole("region", { name: "Personnummer hittat i ditt CV" });
-    if (expected === null) expect(warning).not.toHaveTextContent("egen text");
+    if (expected === null) expect(warning).not.toHaveTextContent("huvudtext");
     else expect(warning).toHaveTextContent(expected);
   });
 

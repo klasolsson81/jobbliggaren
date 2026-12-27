@@ -125,9 +125,9 @@ internal sealed partial class DocxTextBesideStories
                         using (var inner = new ZipArchive(Capped(part, MaxPackageBytes), ZipArchiveMode.Read))
                             Read(inner.Entries, depth + 1);
                         break;
-                    case Kind.Binary when _holdNoDocument.Contains(part):
+                    case Kind.OldOffice when _holdNoDocument.Contains(part):
                         break;
-                    case Kind.Package or Kind.Binary:
+                    case Kind.Package or Kind.OldOffice or Kind.Binary:
                         HasUnreadPart = true;
                         break;
                 }
@@ -145,6 +145,7 @@ internal sealed partial class DocxTextBesideStories
         Other,
         Xml,
         Package,
+        OldOffice,
         Binary,
     }
 
@@ -169,8 +170,10 @@ internal sealed partial class DocxTextBesideStories
                 or [(byte)'I', (byte)'I', 0x2A, 0] or [(byte)'M', (byte)'M', 0, 0x2A] or [1, 0, 0, 0] => Kind.Media,
             [(byte)'<', ..] or [0xEF, 0xBB, ..] or [0xFE, 0xFF, ..] or [0xFF, 0xFE, ..] => Kind.Xml,
             [(byte)'P', (byte)'K', ..] => Kind.Package,
-            // An older Office file, and what a workbook in Excel's binary format consists of. A PDF and a gzip are packed.
-            [0xD0, 0xCF, ..] or [(byte)'%', (byte)'P', (byte)'D', (byte)'F'] or [0x1F, 0x8B, ..] => Kind.Binary,
+            // An older Office file, and what an embedded picture or formula lies in.
+            [0xD0, 0xCF, ..] => Kind.OldOffice,
+            // A PDF and a gzip are packed. Below, what a workbook in Excel's binary format consists of.
+            [(byte)'%', (byte)'P', (byte)'D', (byte)'F'] or [0x1F, 0x8B, ..] => Kind.Binary,
             _ when part.FullName.EndsWith(".xml", StringComparison.OrdinalIgnoreCase) => Kind.Xml,
             _ when part.FullName.EndsWith(".bin", StringComparison.OrdinalIgnoreCase) =>
                 part.Name.StartsWith("printerSettings", StringComparison.OrdinalIgnoreCase) ? Kind.Media : Kind.Binary,
@@ -196,11 +199,21 @@ internal sealed partial class DocxTextBesideStories
         while (stream.ReadByte() is >= 0 and var value)
         {
             _cancellationToken.ThrowIfCancellationRequested();
-            if (value is (>= '0' and <= '9') or ' ' or '\t' or '-' or '+' && run.Length < PersonnummerCandidates.MaxKeptChars)
+            if (value is (>= '0' and <= '9') or ' ' or '\t' or '-' or '+')
+            {
                 run.Append((char)value);
+                if (run.Length <= PersonnummerCandidates.MaxKeptChars)
+                    continue;
+
+                // The number may go on past it.
+                HasUnreadPart = true;
+                Keep(run);
+            }
             // Every other byte of a text in UTF-16.
             else if (value != 0 && run.Length > 0)
+            {
                 Keep(run);
+            }
         }
 
         Keep(run);
@@ -310,9 +323,12 @@ internal sealed partial class DocxTextBesideStories
             if (element == "bookmarkStart" && reader.Value.StartsWith('_'))
                 continue;
 
-            // So did it here: "Picture 1234567890" on the drawing with that id.
+            // So did it here: "Picture 1234567890" on the drawing with that id. Before it may stand what somebody wrote.
             if (id is { Length: > 0 } && reader.LocalName == "name" && reader.Value.EndsWith(" " + id, StringComparison.Ordinal))
+            {
+                _numbers.Keep(reader.Value[..^id.Length]);
                 continue;
+            }
 
             if (element == "fldSimple" && reader.LocalName == "instr")
                 KeepCode(new StringBuilder(reader.Value));
@@ -325,9 +341,9 @@ internal sealed partial class DocxTextBesideStories
     }
 
     // In the code of a field: the address of a link or a picture, a bookmark the program named, and when a program for
-    // references wrote its record.
+    // references wrote its record. A picture's own file has a name somebody gave it.
     [GeneratedRegex(
-        """HYPERLINK\s+"[^"]*"|"(?:[a-z]+://|mailto:|tel:)[^"]*"|\b_\w+|\btimestamp="\d+""" + "\"",
+        """HYPERLINK\s+"[^"]*"|"(?:(?!file:)[a-z]+://|mailto:|tel:)[^"]*"|\b_\w+|\btimestamp="\d+""" + "\"",
         RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
     private static partial Regex AddressOrMadeName();
 }

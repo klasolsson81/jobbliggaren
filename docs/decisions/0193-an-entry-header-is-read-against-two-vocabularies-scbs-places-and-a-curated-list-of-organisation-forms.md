@@ -380,6 +380,10 @@ It holds for education in the same way, and a university or a högskola is read 
 
 D3 says "An education has no description, so under Utbildning they are routed with the lead." An education now has one. A prose run below it (rule 4) is its description, and the lines above its anchor (rule 3) are still routed. The rules, and the two readings that apply only under an education heading, are in ADR 0194's amendment of 2026-12-25.
 
+## Amendment 2026-12-25 (#2465) — a Word list item is evidence in D3; see ADR 0192
+
+A DOCX line now says whether Word holds it as a list item. How D3's rule 4 and the reading of a two-line header use it is decided in ADR 0192, amendment of 2026-12-25 (#2465), D19.
+
 ## Amendment 2026-12-26 (#2574) — a middle dot between two known names is read as the dash, where the entry cannot be built without it
 
 Additive. It replaces one limit of the amendment of 2026-12-25 (#2420): **" · " is no header separator.** Every example is invented.

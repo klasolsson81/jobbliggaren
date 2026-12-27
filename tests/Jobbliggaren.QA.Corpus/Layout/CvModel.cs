@@ -282,6 +282,13 @@ public sealed record CvModel(
         Links = ["LinkedIn: testa-testsson", "Portfolio: https://example.com/testa"],
     };
 
+    /// <summary>The Swedish model with no full stop after a job's text, as a list item is often written
+    /// (#2465). A <c>with</c>-derived variant, so it reaches only the arm that names it.</summary>
+    public static CvModel SwedishWithoutFullStops { get; } = Swedish with
+    {
+        Employments = [.. Swedish.Employments.Select(e => e with { Bullet = e.Bullet.TrimEnd('.') })],
+    };
+
     /// <summary>The Swedish model with two tools glued by a middle dot as each employment's text (#2574).
     /// A <c>with</c>-derived variant, so it reaches only the arm that names it.</summary>
     public static CvModel SwedishWithDottedToolLines { get; } = Swedish with

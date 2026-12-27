@@ -12,7 +12,9 @@ namespace Jobbliggaren.Infrastructure.Resumes.Parsing;
 /// #844's preamble residue needs to SUBTRACT exactly what those two RECOGNISE. A third copy would be
 /// a forked form rule — the 8b.4b Blocker B1 defect class (a recognition rule with two homes that
 /// disagree), reproduced one layer down. Sharing makes divergence impossible: the residue's precision
-/// is, by construction, identical to the extractors' precision — including their blind spots.</para>
+/// is, by construction, identical to the extractors' precision — including their blind spots.
+/// The phone number is the exception (#2556): <see cref="PhoneNumberReader"/> refuses some of what <see cref="Phone"/>
+/// finds, and <see cref="PreambleResidue"/> says what it does with that.</para>
 ///
 /// <para><b>A pattern travels with its guard.</b> <see cref="IsPhoneShaped"/> and the length cap in
 /// <see cref="TryLabelledValue"/> are part of the RECOGNISER, not decoration around it. Sharing only
@@ -24,8 +26,6 @@ namespace Jobbliggaren.Infrastructure.Resumes.Parsing;
 /// </summary>
 internal static partial class ContactPatterns
 {
-    // Kept byte-identical to the patterns the two owners previously held, so the promotion is
-    // behaviour-preserving by inspection (the DatePatterns precedent).
     [GeneratedRegex(@"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}", RegexOptions.CultureInvariant)]
     internal static partial Regex Email();
 
@@ -34,8 +34,16 @@ internal static partial class ContactPatterns
     // COUNT is validated in IsPhoneShaped rather than in the pattern, so the rule stays readable.
     // The dash class covers the Unicode dash family, written as escapes so no literal glyph enters
     // the source.
-    [GeneratedRegex(@"(?:\+|\b0)[\d\s()\-\u2010-\u2015]{5,}\d", RegexOptions.CultureInvariant)]
+    //
+    // #2556: read inside one line. With every kind of white space allowed it took a postal code or a year from the
+    // line below into the number.
+    [GeneratedRegex(
+        @"(?:\+|\b0)[\d\s()\-\u2010-\u2015-[\n\v\f\r\u0085\u2028\u2029]]{5,}\d", RegexOptions.CultureInvariant)]
     internal static partial Regex Phone();
+
+    // The same over line breaks: PhoneNumberReader asks it whether the first run of digits goes on in the next line.
+    [GeneratedRegex(@"(?:\+|\b0)[\d\s()\-\u2010-\u2015]{5,}\d", RegexOptions.CultureInvariant)]
+    internal static partial Regex PhoneOverLines();
 
     // Swedish postnummer: five digits, conventionally written "412 58", city on the same line.
     // NOTE the "$" anchor + Multiline: this matches a line (or, under fragment-wise evaluation, a

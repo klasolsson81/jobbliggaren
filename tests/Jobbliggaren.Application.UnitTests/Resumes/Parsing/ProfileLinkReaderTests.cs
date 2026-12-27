@@ -42,6 +42,7 @@ public class ProfileLinkReaderTests
     [InlineData("testa@example.com · www.example.se · 070-174 06 05", "www.example.se",
         "testa@example.com · 070-174 06 05")]
     [InlineData("testa@example.com | example.se", "example.se", "testa@example.com")]
+    [InlineData("testa@example.com | www.example.se/01", "www.example.se/01", "testa@example.com")]
     [InlineData("testa@example.com | https://testatestsson.vercel.app", "https://testatestsson.vercel.app", "testa@example.com")]
     // What LinkedIn's own PDF writes. The note keeps the item in the text.
     [InlineData("testa@example.com | www.linkedin.com/in/testatestsson (LinkedIn)", "www.linkedin.com/in/testatestsson",
@@ -206,6 +207,11 @@ public class ProfileLinkReaderTests
         ]);
     }
 
+    // A date of birth is no phone number (#2556), and its line is still one of the contact lines.
+    [Fact]
+    public void ALinkBelowADateOfBirth_IsRead() =>
+        Read([Mail, "Född: 02-03-1985", "linkedin.com/in/testa-t"]).Links.ShouldBe(["linkedin.com/in/testa-t"]);
+
     // A name below the own line, and another address, belong to somebody else.
     [Theory]
     [InlineData("Chef Chefsson")]
@@ -329,7 +335,8 @@ public class ProfileLinkReaderTests
     [InlineData("www.testa.", false)]
     [InlineData("Jag bygger webbplatser åt föreningar, till exempel", false)]
     [InlineData("Jag har byggt webbplatser åt föreningar, Göteborg", false)]
-    [InlineData("Testa.Testsson@", false)]
+    [InlineData("Mejla Testa.Testsson@", false)]
+    [InlineData("070-174 06 05 | Några exempel:", false)]
     [InlineData("Undersköterska", false)]
     [InlineData("070-174 06 05 | GitHub", false)]
     [InlineData("070-174 06 05 | GitHub:", true)]
@@ -391,7 +398,7 @@ public class ProfileLinkReaderTests
     [InlineData("Jag bygger webbplatser åt föreningar, till exempel")]
     public void ALinkThatSaysWhereItBegins_IsRead_BelowAnyLine(string above)
     {
-        foreach (var link in new[] { "Webb: example.se", "GitHub: testa-t", "GitHub github.com/testa", "www.linkedin.com/in/testa" })
+        foreach (var link in new[] { "Webb: example.se", "GitHub: testa-t", "GitHub github.com/testa", "www.linkedin.com/in/testa", "Webb linkedin.com/in/testa-t" })
             Read([above, $"{link} | {Mail}"]).Links.ShouldBe([link], link);
     }
 

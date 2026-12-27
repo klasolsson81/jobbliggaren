@@ -96,6 +96,164 @@ internal static partial class ProfileLinkReader
         return new Reading(links, byLine);
     }
 
+    /// <param name="Lines">The block they stand in.</param>
+    /// <param name="First">The first of them.</param>
+    /// <param name="Last">The last of them.</param>
+    internal readonly record struct OwnPart(IReadOnlyList<string> Lines, int First, int Last);
+
+    /// <summary>
+    /// The contact lines that are surely the user's own, for <see cref="PhoneNumberReader"/> (#2556). They are the same
+    /// contact part as for a link, with two demands more. They end at another person's name, at a period or a year, and at
+    /// a number that is named as something else. And they are tied to the user's name: it stands on the first of them or
+    /// right above it, or the e-mail address is made of it and is the first of them.
+    /// </summary>
+    /// <param name="blocks">The lines above the first heading, and those under each contact heading.</param>
+    /// <param name="ownEmail">The CV's own e-mail address.</param>
+    /// <param name="name">The name on one of the CV's first two lines, if it has one there.</param>
+    /// <param name="lexicon">The parsing lexicon.</param>
+    /// <param name="places">The place lexicon.</param>
+    internal static IEnumerable<OwnPart> OwnLines(
+        IEnumerable<IReadOnlyList<string>> blocks, string? ownEmail, string? name, CvParsingLexiconData lexicon, CvPlaceLexicon places)
+    {
+        ArgumentNullException.ThrowIfNull(blocks);
+
+        if (name is null)
+            yield break;
+
+        var isTop = true;
+        foreach (var block in blocks)
+        {
+            var lines = block.Select(line => ReadLine(line, lexicon, places)).ToArray();
+            var own = OwnLine(lines, ownEmail, hasOwnLine: false);
+
+            // Above the first heading a phone number right below the name needs no e-mail address.
+            if (own < 0 && isTop)
+                own = OwnLine(lines, ownEmail: null, hasOwnLine: false);
+
+            if (own >= 0 && !HoldsAnotherName(lines[own], name))
+            {
+                var (first, last) = PhoneNumberReader.EndsTheContactPart(lines[own].Text)
+                    ? (own, own)
+                    : ContactPart(lines, own, ownEmail, line => HoldsAnotherName(line, name)
+                        || HoldsAYear(line) || PhoneNumberReader.EndsTheContactPart(line.Text));
+                var isBelowAnother = Next(lines, first, -1) is >= 0 and var above && NamesAnother(lines[above], name, lexicon);
+
+                // Up to the user's name and no further. Lines that do not reach it may be a referee's or an employer's, and
+                // the name they stop at is no title of the user's. It can be one above an address made of the user's name.
+                var holdsTheAddress = ownEmail is not null && lines[own].Emails.Contains(ownEmail);
+                var named = Array.FindLastIndex(lines, own, own - first + 1, line => HoldsTheName(line, name));
+                var isNamed = named >= 0 || IsRightBelow(lines, first, name, holdsTheAddress && isTop
+                    && (!isBelowAnother || (first == own && IsMadeOf(ownEmail!, name))));
+                first = named >= 0 ? named : isNamed ? first : own;
+
+                // Lines apart from the address, with other text right below them, may belong to that text.
+                if (last + 1 < lines.Length && !IsBlank(lines[last]))
+                {
+                    var blank = Array.FindLastIndex(lines, last, last - own + 1, IsBlank);
+                    last = blank < 0 ? last : blank;
+                }
+
+                if (isNamed || (holdsTheAddress && !isBelowAnother && IsMadeOf(ownEmail!, name)))
+                    yield return new OwnPart([.. block.Take(own), OwnItems(lines[own], ownEmail), .. block.Skip(own + 1)], first, last);
+            }
+
+            isTop = false;
+        }
+    }
+
+    // The own line with "x" for every item beyond the contact details around the address: "testa@example.se | Referens |
+    // 08-465 004 05" ends at "Referens", as the lines end at one that holds something else.
+    private static string OwnItems(Line line, string? ownEmail)
+    {
+        var own = line.Items.FindIndex(item => ownEmail is not null && item.Text.Contains(ownEmail, StringComparison.Ordinal));
+        if (own < 0)
+            own = line.Items.FindIndex(item => Array.Exists(item.Words, PreambleResidue.CarriesContactSpan));
+
+        var first = own;
+        while (first > 0 && IsMadeOfDetails(line.Items[first - 1]))
+            first--;
+
+        var last = own;
+        while (last < line.Items.Count - 1 && IsMadeOfDetails(line.Items[last + 1]))
+            last++;
+
+        return string.Concat(line.Items.Select((item, i) => item.GlueBefore + (i < first || i > last ? "x" : item.Text)));
+
+        static bool IsMadeOfDetails(Item item) =>
+            item.IsEmpty || item.IsContactText || item.IsName || (item.Words is [var word] && IsDetailCaption(word));
+    }
+
+    // The name stands on the line above. A title may stand between it and an e-mail address.
+    private static bool IsRightBelow(Line[] lines, int first, string name, bool mayHaveATitle)
+    {
+        var above = Next(lines, first, -1);
+        return above >= 0 && (HoldsTheName(lines[above], name)
+            || (mayHaveATitle && !lines[above].Text.Any(c => c == ':' || char.IsDigit(c))
+                && Next(lines, above, -1) is >= 0 and var next && HoldsTheName(lines[next], name)));
+    }
+
+    // "Säljare Exempel AB 2019-2023" in front of a postal address, or right above it, is no street.
+    private static bool HoldsAYear(Line line) =>
+        !IsADate(line) && line.Items.Exists(item => !item.IsEmpty && (item.IsContactText
+            ? item.Links.Count == 0 && Year().IsMatch(item.Text) && !Array.Exists(item.Words, PreambleResidue.CarriesContactSpan)
+            : Year().IsMatch(line.Text)));
+
+    private static bool IsBlank(Line line) => string.IsNullOrWhiteSpace(line.Text);
+
+    // The next line with text in it, or -1.
+    private static int Next(Line[] lines, int index, int step)
+    {
+        do
+        {
+            index += step;
+        }
+        while (index >= 0 && index < lines.Length && IsBlank(lines[index]));
+
+        return index < lines.Length ? index : -1;
+    }
+
+    private static bool HoldsTheName(Line line, string name) => line.Items.Exists(item => item.IsName && IsSameName(item.Words[0], name));
+
+    private static bool HoldsAnotherName(Line line, string name) =>
+        line.Items.Exists(item => item.IsName && !item.IsContactText && !IsSameName(item.Words[0], name));
+
+    // "Anna Andersson", "Anna Andersson – Konsultchef", "Konsultchef (Anna Andersson)", "Exempel Bygg och Anläggning AB".
+    private static bool NamesAnother(Line line, string name, CvParsingLexiconData lexicon) =>
+        HoldsAnotherName(line, name) || Array.Exists(DashOrBracket().Split(line.Text), part => lexicon.IsOrganisation(part)
+            || (ContactPatterns.TryPersonName(part, lexicon.NameParticles, out var other) && !IsSameName(other, name)));
+
+    private static bool IsSameName(string one, string other) =>
+        string.Equals(WhiteSpace().Replace(one, " "), WhiteSpace().Replace(other, " "), StringComparison.OrdinalIgnoreCase);
+
+    // "testa.testsson@", "ttestsson@", "testa85@": the letters are one of the names, and at most the initials of the
+    // others. Another person may share one of the names ("testa.andersson@", "a.testsson@").
+    private static bool IsMadeOf(string email, string name)
+    {
+        var letters = string.Concat(Letters().Matches(Plain(email[..email.IndexOf('@', StringComparison.Ordinal)])).Select(word => word.Value));
+        var (hasAName, initials) = (false, string.Empty);
+        foreach (var part in Letters().Matches(Plain(name)).Select(part => part.Value).OrderByDescending(part => part.Length))
+        {
+            var at = letters.IndexOf(part, StringComparison.Ordinal);
+            if (at < 0)
+            {
+                initials += part[0];
+                continue;
+            }
+
+            letters = letters.Remove(at, part.Length);
+            hasAName |= part.Length >= MinSharedLetters;
+        }
+
+        return hasAName && letters.Length <= initials.Length && letters.All(initials.Contains);
+    }
+
+    private const int MinSharedLetters = 3;
+
+    // "Åsa" is written "asa" in an address.
+    private static string Plain(string text) => string.Concat(
+        string.Concat(text.Select(c => char.IsLetter(c) ? c : ' ')).ToLowerInvariant().Normalize(NormalizationForm.FormD)
+            .Where(c => char.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark));
+
     /// <summary>
     /// The text without the items that are nothing but links in <paramref name="links"/>. An item that also
     /// holds other words stays whole, and so does a link that is not stored word for word.
@@ -130,18 +288,27 @@ internal static partial class ProfileLinkReader
         : Array.FindIndex(lines, line => line.CarriesContactText);
 
     // Every line joined to the own line, up and down, through lines that are made of contact details.
-    private static (int First, int Last) ContactPart(Line[] lines, int own, string? ownEmail)
+    private static (int First, int Last) ContactPart(Line[] lines, int own, string? ownEmail, Func<Line, bool>? ends = null)
     {
         var first = own;
-        while (first > 0 && Joins(lines, first - 1, own, ownEmail))
+        while (first > 0 && IsJoined(first - 1))
             first--;
 
         var last = own;
-        while (last < lines.Length - 1 && Joins(lines, last + 1, own, ownEmail))
+        while (last < lines.Length - 1 && IsJoined(last + 1))
             last++;
 
         return (first, last);
+
+        // Where the end is asked for, a date of birth joins in every form.
+        bool IsJoined(int index) => ends is null
+            ? Joins(lines, index, own, ownEmail)
+            : (Joins(lines, index, own, ownEmail) || IsADate(lines[index])) && !ends(lines[index]);
     }
+
+    private static bool IsADate(Line line) =>
+        !line.IsTooLong && PhoneNumberReader.WithoutAFullDate(line.Text) is { } rest
+        && (rest.Length == 0 || UnknownLabel().IsMatch(rest));
 
     private static bool Joins(Line[] lines, int index, int own, string? ownEmail)
     {
@@ -216,7 +383,7 @@ internal static partial class ProfileLinkReader
 
         var endsInACaption = above.IsCaption
             || (above.Items[^1] is { Links.Count: 0, Words: [[.., ':'] caption] } && IsCaption(caption));
-        return MayGoOn().IsMatch(above.Text) || (!endsInACaption && !IsWhole(above.Items[first..]));
+        return MayGoOn(above.Text, 0, above.Text.Length) || (!endsInACaption && !IsWhole(above.Items[first..]));
     }
 
     private static bool EndsInAWholeLink(Line line) =>
@@ -245,7 +412,7 @@ internal static partial class ProfileLinkReader
         if (InlineSeparators.GlueGlyphs.Contains(text[0]))
             return text.Length > 1 && !char.IsWhiteSpace(text[1]);
 
-        // After a slash any word may be the next part of the path, but not after a person's page.
+        // After a slash any word may be the next part of the path, but not after a LinkedIn page of a person.
         var link = lines[index].Items[^1].Links[^1];
         return !char.IsUpper(text[0]) || (link.Text.EndsWith('/') && !IsUnderAPathForPeople(link.Address));
     }
@@ -327,6 +494,17 @@ internal static partial class ProfileLinkReader
         return known.Captions.Contains(word) || known.ServiceLabels.Contains(word) || known.SiteLabels.Contains(word);
     }
 
+    /// <summary>Whether the text is a word for a contact detail, and not for a service or a site.</summary>
+    internal static bool IsDetailCaption(string text) => ProfileLinkVocabulary.Shipped.Captions.Contains(Word(text));
+
+    /// <summary>Whether the text is a word for a phone number.</summary>
+    internal static bool IsPhoneCaption(string text) => ProfileLinkVocabulary.Shipped.PhoneCaptions.Contains(Word(text));
+
+    /// <summary>Whether the text is only a word for a service or a site ("LinkedIn").</summary>
+    internal static bool IsServiceCaption(string text) => IsCaption(text) && !IsDetailCaption(text);
+
+    private static string Word(string text) => InlineSeparators.TrimGlue(text).TrimEnd(':', '.').ToLowerInvariant();
+
     // ── Items ───────────────────────────────────────────────────────────────────────────────────────
 
     private sealed record Line(
@@ -359,8 +537,8 @@ internal static partial class ProfileLinkReader
     /// <param name="Text">The link word for word, its label included.</param>
     /// <param name="Address">What it points at, for the comparison with the links already read.</param>
     /// <param name="Start">Where it starts in the item.</param>
-    /// <param name="SaysWhereItBegins">It has a label (a word for a site only with a colon), or it is a person's page
-    /// under a path of its own ("linkedin.com/in/testa"), so it is not the second half of something.</param>
+    /// <param name="SaysWhereItBegins">It has a label (a word for a site only with a colon), or it is a LinkedIn page of
+    /// a person ("linkedin.com/in/testa"), so it is not the second half of something.</param>
     private readonly record struct Link(string Text, string Address, int Start, bool SaysWhereItBegins);
 
     private static List<Item> Items(string line)
@@ -388,8 +566,8 @@ internal static partial class ProfileLinkReader
         for (var i = 0; i < words.Count; i++)
         {
             if (!TryLink(text, words, ref i, out var link)
-                || MayGoOn().IsMatch(text[from..link.Start])
-                || (EndsInDigits().IsMatch(link.Text) && BeginsInDigits().IsMatch(text[(link.Start + link.Text.Length)..])))
+                || MayGoOn(text, from, link.Start)
+                || (EndsInDigits().IsMatch(link.Text) && GoesOnInDigits(text, link.Start + link.Text.Length)))
             {
                 continue;
             }
@@ -401,6 +579,25 @@ internal static partial class ProfileLinkReader
 
         others.Add(text[from..]);
         return new Item(text, glue, links, [.. others.Where(HoldsText).Select(InlineSeparators.TrimGlue)]);
+    }
+
+    // Whether what stands between the two places ends in "web-" or "blogg.".
+    private static bool MayGoOn(string text, int from, int end)
+    {
+        while (end > from && char.IsWhiteSpace(text[end - 1]))
+            end--;
+
+        return end - from >= 2 && text[end - 1] is '-' or '_' or '=' or '.' && char.IsLetterOrDigit(text[end - 2]);
+    }
+
+    // "www.example.se/070 000 00 00": a space, and then a digit.
+    private static bool GoesOnInDigits(string text, int start)
+    {
+        var next = start;
+        while (next < text.Length && char.IsWhiteSpace(text[next]))
+            next++;
+
+        return next > start && next < text.Length && char.IsDigit(text[next]);
     }
 
     // The items that stay, with the separators that stood between them. Where an item went, the separator
@@ -485,7 +682,7 @@ internal static partial class ProfileLinkReader
         var start = words[first].Index;
         return TryMake(
             item[start..(words[end].Index + words[end].Length)], isAddress ? target : $"{label}:{target}", start,
-            saysWhereItBegins: isService || colon >= 0, out link);
+            saysWhereItBegins: isService || colon >= 0 || (isAddress && IsUnderAPathForPeople(target)), out link);
     }
 
     private static bool TryMake(string text, string address, int start, bool saysWhereItBegins, out Link link)
@@ -571,19 +768,18 @@ internal static partial class ProfileLinkReader
     [GeneratedRegex(@"\s+", RegexOptions.CultureInvariant)]
     private static partial Regex WhiteSpace();
 
+    [GeneratedRegex(@"\s\p{Pd}+\s|[\u2013\u2014()\[\]]", RegexOptions.CultureInvariant)]
+    private static partial Regex DashOrBracket();
+
+    [GeneratedRegex(@"\p{L}+", RegexOptions.CultureInvariant)]
+    private static partial Regex Letters();
+
     [GeneratedRegex(@"^\S+", RegexOptions.CultureInvariant)]
     private static partial Regex FirstWord();
 
     // "www.example.se/070 000 00 00": a phone number written with spaces after an address and a slash.
     [GeneratedRegex(@"/[+0]\d*$", RegexOptions.CultureInvariant)]
     private static partial Regex EndsInDigits();
-
-    [GeneratedRegex(@"^\s+\d", RegexOptions.CultureInvariant)]
-    private static partial Regex BeginsInDigits();
-
-    // A text that ends in "web-" or "blogg.".
-    [GeneratedRegex(@"[\p{L}\p{Nd}][\-_=.]\s*$", RegexOptions.CultureInvariant)]
-    private static partial Regex MayGoOn();
 
     // "Testa.Testsson@" and "Testatestsson.Wordpre" are written like a name or a place, and are neither.
     [GeneratedRegex(@"@|\.[\p{L}\p{Nd}]", RegexOptions.CultureInvariant)]
@@ -595,6 +791,9 @@ internal static partial class ProfileLinkReader
         @"^(?<written>https?://(?:www\.)?|www\.)?(?<host>(?:[\p{L}\p{Nd}][\p{L}\p{Nd}\-]*\.)+(?<top>\p{L}{2,}))(?::\d{1,5})?(?<path>/[^\s?#]*)?(?:[?#]\S*)?(?<=[\p{L}\p{Nd}/])$",
         RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
     private static partial Regex Address();
+
+    [GeneratedRegex(@"(?<!\d)(?:19|20)\d{2}(?!\d)", RegexOptions.CultureInvariant)]
+    private static partial Regex Year();
 
     // "Direkt:", "Mobil privat:".
     [GeneratedRegex(@"^\p{L}[\p{L} \-]{0,30}:$", RegexOptions.CultureInvariant)]

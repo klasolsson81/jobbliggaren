@@ -30,6 +30,13 @@ public class ProfileLinkImportTests
         content.Preamble.ShouldBeNull();
     }
 
+    // #2556: a period is no phone number, and beside a link it is still a detail of the contact part.
+    [Theory]
+    [InlineData("Testa Testsson\ntesta@example.se | " + Link + "\n01-2020 \u2013 02-2021")]
+    [InlineData("Testa Testsson\ntesta@example.se\n01 2020 - 02 2021\n" + Link)]
+    [InlineData("Testa Testsson\ntesta@example.se\nFödd: 02-03-1985\n" + Link)]
+    public void ALinkBesideAPeriodOrADate_IsRead(string top) => Parse(top).Contact.Links.ShouldBe([Link]);
+
     // ── A link that is read moves nothing else ──────────────────────────────────────────────────────
 
     // An item that holds other words too stays whole in the unsorted text, and so does all the text above it:
@@ -109,16 +116,22 @@ public class ProfileLinkImportTests
         content.Contact.Location.ShouldBe("Göteborg");
     }
 
-    // The phone number is read as if there were no links, also when it is wrong: here it is the digits of the link.
+    // The digits of a link are no phone number (#2556), and the number beside it is still found.
     [Theory]
-    [InlineData("08-465 004 05")]
-    [InlineData("Personnummer: 010101-0101")]
-    public void TheDigitsOfALink_AreStillThePhoneNumber(string below)
+    [InlineData("linkedin.com/in/testa-0701740605", "08-465 004 05")]
+    [InlineData("linkedin.com/in/testa-0701740605", null)]
+    [InlineData("LinkedIn: testa-0701740605", "08-465 004 05")]
+    [InlineData("LinkedIn: testa-0701740605", null)]
+    [InlineData("GitHub profil: testa-0701740605", null)]
+    [InlineData("LinkedIn: in/testa-0701740605", null)]
+    [InlineData("LinkedIn  profil: testa-0701740605", null)]
+    [InlineData("LinkedIn:     testa-0701740605", null)]
+    public void TheDigitsOfALink_AreNoPhoneNumber(string link, string? number)
     {
-        var content = Parse($"linkedin.com/in/testa-0701740605 | testa@example.com\n{below}");
+        var contact = Parse($"Testa Testsson\n{link} | testa@example.com\n{number}").Contact;
 
-        content.Contact.Links.ShouldBe(["linkedin.com/in/testa-0701740605"]);
-        content.Contact.Phone.ShouldBe("0701740605");
+        contact.Links.ShouldBe([link]);
+        contact.Phone.ShouldBe(number);
     }
 
     // A number written right after an address and a slash is the user's number, and the two are no link.

@@ -37,7 +37,7 @@ Kort sagt is one short sentence in Swedish. The script's header says how to choo
   `node scripts/board.mjs start $0`: the card moves to Pågår, with assignee and `wip`.
 - When you stop for an answer from Klas, run `node scripts/board.mjs wait $0`, and `start`
   again when work goes on.
-- Read the usage, and check that this session's model and effort are enough (§9.3).
+- Check that this session's model and effort are enough (§9.3).
   Children cannot go higher. If either falls short, say so in the plan and go on.
 
 Already solved: say so and stop. Unclear: take the reading the issue supports best and

@@ -132,6 +132,8 @@ public class PdfTextBesidePagesTests
         ["empty field"] = pdf => Field(pdf, "/FT/Tx"),
         ["field with a short value"] = pdf => Field(pdf, "/FT/Tx/V(411 00)" + Drawn(pdf, "411 00")),
         ["ticked box"] = pdf => Field(pdf, "/FT/Btn/V/Yes/AS/Yes" + Drawn(pdf, "4")),
+        ["box with a drawing for each state"] = pdf => Field(
+            pdf, "/FT/Btn/V/Yes/AS/Yes" + Drawn(pdf, "4").Replace("/N ", "/N<</Yes ", StringComparison.Ordinal) + ">>"),
         ["signature drawn by hand"] = pdf => pdf.Annotation(
             "/Subtype/Ink/AP<</N " + pdf.Stream("0 0 m 10 10 l S", "/Type/XObject/Subtype/Form/BBox[0 0 200 20]") + ">>"),
         ["field drawn as an empty text"] = pdf => Field(pdf, "/FT/Tx" + Drawn(pdf, "")),
@@ -207,16 +209,20 @@ public class PdfTextBesidePagesTests
 
     // As a scan with a line of text on it, which is the page's own picture.
     [Theory]
-    [InlineData("0 0 595 842", true)]
-    [InlineData("40 600 240 700", false)]
-    public void APictureInAStamp_IsAScanWhenItCoversThePage(string place, bool scan)
+    [InlineData("0 0 595 842", "by reference", true)]
+    [InlineData("0 0 595 842", "in its own content", true)]
+    [InlineData("0 0 595 842", "in one of its states", true)]
+    [InlineData("40 600 240 700", "by reference", false)]
+    public void APictureInAStamp_IsAScanWhenItCoversThePage(string place, string drawn, bool scan)
     {
+        const string form = "/Type/XObject/Subtype/Form/BBox[0 0 200 20]";
         var pdf = Cv();
         var picture = pdf.Stream("0", "/Type/XObject/Subtype/Image/Width 1/Height 1/BitsPerComponent 8/ColorSpace/DeviceGray");
+        var drawing = drawn == "in its own content"
+            ? pdf.Stream("q BI /W 1 /H 1 /BPC 8 /CS /G ID 0 EI Q", form)
+            : pdf.Stream("q /X Do Q", $"{form}/Resources<</XObject<</X {picture}>>>>");
         pdf.Annotation(
-            "/Subtype/Stamp/AP<</N " + pdf.Stream(
-                "q /X Do Q", $"/Type/XObject/Subtype/Form/BBox[0 0 200 20]/Resources<</XObject<</X {picture}>>>>") + ">>",
-            place);
+            $"/Subtype/Stamp/AP<</N {(drawn == "in one of its states" ? $"<</On {drawing}>>/AS/On" : drawing)}>>", place);
 
         var read = PdfPigOpenXmlCvTextExtractor.Extract(pdf.ToBytes(), CvFileKind.Pdf, CancellationToken.None);
 

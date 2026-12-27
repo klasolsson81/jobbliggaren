@@ -391,13 +391,32 @@ internal sealed partial class PdfTextBesidePages
             && TryGet<DictionaryToken>(parent, out var field)
             && Name(field, "FT") == "Btn");
 
-    private (bool Text, bool Picture) Drawn(DictionaryToken annotation) =>
-        annotation.TryGet(Key("AP"), out var value)
-        && TryGet<DictionaryToken>(value, out var appearances)
-        && appearances.TryGet(Key("N"), out var normal)
-        && TryGet<StreamToken>(normal, out var drawing)
-            ? Drawn(drawing, depth: 0)
-            : (false, false);
+    // One drawing, or one for each state it can be in. Which of them shows is not asked.
+    private (bool Text, bool Picture) Drawn(DictionaryToken annotation)
+    {
+        if (!annotation.TryGet(Key("AP"), out var value)
+            || !TryGet<DictionaryToken>(value, out var appearances)
+            || !appearances.TryGet(Key("N"), out var normal))
+            return (false, false);
+
+        if (TryGet<StreamToken>(normal, out var drawing))
+            return Drawn(drawing, depth: 0);
+
+        var (text, picture) = (false, false);
+        if (TryGet<DictionaryToken>(normal, out var states))
+        {
+            foreach (var item in states.Data.Values)
+            {
+                if (!TryGet<StreamToken>(item, out var state))
+                    continue;
+
+                var drawn = Drawn(state, depth: 0);
+                (text, picture) = (text || drawn.Text, picture || drawn.Picture);
+            }
+        }
+
+        return (text, picture);
+    }
 
     private (bool Text, bool Picture) Drawn(StreamToken drawing, int depth)
     {
@@ -405,8 +424,9 @@ internal sealed partial class PdfTextBesidePages
         if (depth > MaxFormDepth || ++_objects > MaxObjects)
             return (true, true);
 
-        var text = ShowText().IsMatch(EmptyText().Replace(Decoded(drawing), string.Empty));
-        var picture = false;
+        var content = Decoded(drawing);
+        var text = ShowText().IsMatch(EmptyText().Replace(content, string.Empty));
+        var picture = InlinePicture().IsMatch(content);
         if (!drawing.StreamDictionary.TryGet(Key("Resources"), out var value)
             || !TryGet<DictionaryToken>(value, out var resources)
             || !resources.TryGet(Key("XObject"), out var held)
@@ -463,6 +483,10 @@ internal sealed partial class PdfTextBesidePages
     // The operators that show text: Tj, TJ, ' and ".
     [GeneratedRegex(@"(?:[)>]|[^\[\s]\s*\])\s*(?:T[jJ]\b|'|"")", RegexOptions.CultureInvariant)]
     private static partial Regex ShowText();
+
+    // A picture that is written in the drawing itself: BI and the first of its keys.
+    [GeneratedRegex(@"(?:\A|\s)BI\s*/", RegexOptions.CultureInvariant)]
+    private static partial Regex InlinePicture();
 
     // An empty field may be drawn as an empty text.
     [GeneratedRegex(@"\(\s*\)|<\s*>", RegexOptions.CultureInvariant)]

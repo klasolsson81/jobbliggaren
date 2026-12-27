@@ -50,8 +50,9 @@ internal static class PdfUnreadPages
     /// <summary>What one page holds. <paramref name="Pictures"/> is null when they could not be measured.</summary>
     internal sealed record PageParts(int Number, int Characters, IReadOnlyList<PagePicture>? Pictures, int Drawings)
     {
-        /// <summary>The objects the page draws by reference, its pictures among them. Null when one is not known, and
-        /// when the page also holds a picture that is written in its content.</summary>
+        /// <summary>The objects the page draws by reference, its pictures among them. Null when one is not known,
+        /// when one draws whatever the page has under a name, and when the page also holds a picture that is written
+        /// in its content.</summary>
         public IReadOnlySet<IndirectReference>? Placed { get; init; }
     }
 
@@ -186,8 +187,12 @@ internal static class PdfUnreadPages
         var placed = new HashSet<IndirectReference>();
         foreach (var operation in page.Operations.OfType<InvokeNamedXObject>())
         {
-            if (!named.TryGet(operation.Name, out var value) || value is not IndirectReferenceToken reference)
+            if (!named.TryGet(operation.Name, out var value) || value is not IndirectReferenceToken reference
+                || objects.Get(reference.Data)?.Data is not StreamToken { StreamDictionary: var drawn }
+                || (drawn.TryGet(NameToken.Subtype, out var subtype) && subtype is NameToken { Data: "Form" }
+                    && !drawn.ContainsKey(NameToken.Resources)))
                 return null;
+
             placed.Add(reference.Data);
         }
 

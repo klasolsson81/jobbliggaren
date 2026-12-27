@@ -362,6 +362,24 @@ public class PdfUnreadPagesTests
         UnreadInFile([BrokenPicture], (300, logo), (60, logo + inline)).ShouldBe([2]);
     }
 
+    // A drawing without resources of its own shows what the page has under the name, so the same drawing on both pages
+    // does not tell that they show the same.
+    [Theory]
+    [InlineData("", true)]
+    [InlineData("/Resources<</XObject<</P0 8 0 R>>>>", false)]
+    public void ADrawingBothPagesHave_IsNoExcuse_WhenItShowsWhatThePageHasUnderTheName(string resources, bool unread)
+    {
+        const string names = "/P0 8 0 R/P1 9 0 R>>";
+        var file = File([BrokenPicture, BrokenPicture], stamp: null, [(300, "/F Do"), (60, "/F Do")]);
+        var last = file.LastIndexOf(names, StringComparison.Ordinal);
+        file = file[..last].Replace(names, "/P0 8 0 R/F 10 0 R>>")
+            + "/P0 9 0 R/F 10 0 R>>" + file[(last + names.Length)..].Replace(
+                "trailer",
+                $"10 0 obj\n<</Type/XObject/Subtype/Form/BBox[0 0 595 842]{resources}/Length 25>>\nstream\nq 595 0 0 842 0 0 cm /P0 Do\nendstream\nendobj\ntrailer");
+
+        Unread(file, 360).ShouldBe(unread ? [2] : []);
+    }
+
     // Three pictures of 9 MB in a file of 9 MB: each begins inside the one before and ends where that one ends. Past
     // 20 MB no more are compared, so the third is not known from page 1.
     [Theory]

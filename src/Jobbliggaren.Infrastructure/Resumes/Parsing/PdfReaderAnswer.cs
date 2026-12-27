@@ -27,6 +27,7 @@ internal static class PdfReaderAnswer
             WriteOptional(writer, provenance.FirstSegmentLength, writer.Write);
             WriteOptional(writer, provenance.Left, writer.Write);
             WriteOptional(writer, provenance.SpaceWidth, writer.Write);
+            writer.Write(provenance.IsListItem);
         }
 
         var layout = reading.Layout;
@@ -62,13 +63,14 @@ internal static class PdfReaderAnswer
             var rawText = ReadText(reader);
             var auxiliaryText = ReadText(reader);
             var revisionText = ReadText(reader);
-            var lines = new CvLineProvenance[ReadCount(reader, smallestItem: 3)];
+            var lines = new CvLineProvenance[ReadCount(reader, smallestItem: 4)];
             for (var line = 0; line < lines.Length; line++)
             {
                 lines[line] = new CvLineProvenance(
                     ReadOptional(reader, reader.ReadInt32),
                     ReadOptional(reader, reader.ReadDouble),
-                    ReadOptional(reader, reader.ReadDouble));
+                    ReadOptional(reader, reader.ReadDouble),
+                    reader.ReadBoolean());
             }
 
             var geometry = (LayoutGeometryStatus)reader.ReadInt32();

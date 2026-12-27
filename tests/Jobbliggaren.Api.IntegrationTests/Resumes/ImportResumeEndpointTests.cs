@@ -294,6 +294,51 @@ public class ImportResumeEndpointTests(ApiFactory factory)
         saved.ShouldNotContain("Raaaa");
     }
 
+    // Known limit, ADR 0192 D19: below a dated entry that lacks a field, an undated entry written as two Word list
+    // items is text when no vocabulary knows its employer or school, so no entry is left that can be saved. The same
+    // lines without the list are saved. '*' opens a list item.
+    [Theory]
+    [InlineData("Arbetslivserfarenhet|2020 - 2023|Testledare|Exempelbutiken||*Säljare|*Provhuset")]
+    [InlineData("Arbetslivserfarenhet|Testledare|2020 - 2023|Exempelbutiken||*Säljare|*Provhuset")]
+    [InlineData("Arbetslivserfarenhet|Testledare|2020 - 2023||*Säljare|*Provhuset")]
+    [InlineData("Arbetslivserfarenhet|Frilansfotograf|2018 - 2023||*Fotograferade bröllop|*Redigerade bilder")]
+    [InlineData("Arbetslivserfarenhet|Föräldraledig 2019 - 2020||*Butiksbiträde|*Betahuset")]
+    [InlineData("Utbildning|2020 - 2023|Civilekonom|Exempelskolan||*Gymnasieexamen|*Provgymnasiet")]
+    [InlineData("Utbildning|Civilekonom|2020 - 2023||*Gymnasieexamen|*Provgymnasiet")]
+    public async Task POST_import_docx_with_its_only_whole_entry_as_two_list_items_holds_the_cv_back(string section)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await AuthenticateAsync(ct);
+
+        (await ImportAsync(asList: false)).ShouldBe(HttpStatusCode.Created);
+        (await ImportAsync(asList: true)).ShouldBe(HttpStatusCode.OK);
+
+        async Task<HttpStatusCode> ImportAsync(bool asList)
+        {
+            string[] lines = ["Testa Testsson", "testa@example.com", "070-123 45 67", .. section.Split('|')];
+            using var form = FileForm(
+                CvDocxFixtures.BuildDocx([.. lines.Select(line => Line(line, asList))]), "cv.docx", DocxContentType);
+            using var response = await _client.PostAsync("/api/v1/resumes/import", form, ct);
+            return response.StatusCode;
+        }
+
+        static Paragraph Line(string line, bool asList)
+        {
+            // A plain <w:p/> gives no blank line (#1805).
+            if (line.Length == 0)
+                return new Paragraph(new ParagraphProperties());
+
+            var paragraph = new Paragraph(new Run(new Text(line.TrimStart('*'))));
+            if (asList && line.StartsWith('*'))
+            {
+                paragraph.PrependChild(new ParagraphProperties(new NumberingProperties(
+                    new NumberingLevelReference { Val = 0 }, new NumberingId { Val = 1 })));
+            }
+
+            return paragraph;
+        }
+    }
+
     // #1741 — Word writes Shift+Enter as <w:br/> and a tab as <w:tab/> inside the run. The
     // personnummer is followed by a phone number.
     [Theory]

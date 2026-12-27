@@ -189,7 +189,7 @@ internal sealed partial class DocxTextBesideStories
         };
     }
 
-    // A failure in one of these does not make the file one that is not read in full.
+    // Formatting and drawings.
     private static bool IsWithoutText(ZipArchiveEntry part) =>
         FormattingParts.Contains(part.Name)
         || part.Name.StartsWith("theme", StringComparison.OrdinalIgnoreCase)
@@ -285,7 +285,8 @@ internal sealed partial class DocxTextBesideStories
         KeepCode(code);
     }
 
-    // Programs wrote these. SharePoint puts its id in an element of that name, and in a property with that name.
+    // Not kept: they often look like a personnummer. SharePoint puts its id in an element of that name, and in a property
+    // with that name.
     private static bool IsSkipped(XmlReader reader) =>
         reader is { LocalName: "HLinks", NamespaceURI: PropertiesNamespace } or { NamespaceURI: InkNamespace }
         || IsSharePointId(reader.LocalName == "property" ? reader.GetAttribute("name") : reader.LocalName);
@@ -353,10 +354,11 @@ internal sealed partial class DocxTextBesideStories
         reader.MoveToElement();
     }
 
-    // What programs write in the code of a field. The name of a picture's own file is somebody's, but not of one that
-    // was pasted in Word for Mac.
+    // Not kept: they often look like a personnummer. An address, and a name made by Word for Mac for a pasted picture.
+    // The name of a picture's own file is kept. The closing quote is looked for first, so that the time follows the
+    // length of the text.
     [GeneratedRegex(
-        """HYPERLINK\s+"[^"]*"|"[^"]*/WebArchiveCopyPasteTempFiles/[^"]*"|"(?:(?!file:)[a-z]+://|mailto:|tel:)[^"]*"|\b_\w+|\btimestamp="\d+""" + "\"",
+        """HYPERLINK\s+"[^"]*"|"(?=[^"]*")[^"]*/WebArchiveCopyPasteTempFiles/[^"]*"|"(?:(?!file:)[a-z]+://|mailto:|tel:)[^"]*"|\b_\w+|\btimestamp="\d+""" + "\"",
         RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
     private static partial Regex AddressOrMadeName();
 }

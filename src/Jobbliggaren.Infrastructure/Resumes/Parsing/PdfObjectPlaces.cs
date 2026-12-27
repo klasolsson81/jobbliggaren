@@ -3,13 +3,13 @@ using UglyToad.PdfPig.Core;
 namespace Jobbliggaren.Infrastructure.Resumes.Parsing;
 
 /// <summary>
-/// Where a PDF's objects stand and how large they are, read from the file's bytes (#2556). The file is not trusted, and
-/// the library takes an object apart whole, so <see cref="PdfTextBesidePages"/> asks this class first.
+/// Where a PDF's objects stand and about how large they are, read from the file's bytes (#2556). The library takes an
+/// object apart whole, so <see cref="PdfTextBesidePages"/> asks this class first.
 /// </summary>
 internal sealed class PdfObjectPlaces(ReadOnlyMemory<byte> file)
 {
     // No ordinary file has more. Past it the places are not known.
-    private const int MaxPlaces = 200_000;
+    internal const int MaxPlaces = 200_000;
 
     private readonly Dictionary<IndirectReference, int> _places = [];
     private readonly HashSet<IndirectReference> _moreThanOnce = [];
@@ -28,11 +28,11 @@ internal sealed class PdfObjectPlaces(ReadOnlyMemory<byte> file)
     /// <summary>Whether an object that the file's table does not list stands in the file all the same.</summary>
     public Found Find(IndirectReference reference, out int place)
     {
-        var all = All();
-        if (_places.TryGetValue(reference, out place))
-            return _moreThanOnce.Contains(reference) ? Found.Unclear : Found.Once;
+        place = 0;
+        if (All() is null || _moreThanOnce.Contains(reference))
+            return Found.Unclear;
 
-        return all is null ? Found.Unclear : Found.Nowhere;
+        return _places.TryGetValue(reference, out place) ? Found.Once : Found.Nowhere;
     }
 
     /// <summary>Where every object starts. Null when there are more than are read.</summary>

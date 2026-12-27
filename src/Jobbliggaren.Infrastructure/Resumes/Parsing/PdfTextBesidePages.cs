@@ -19,7 +19,8 @@ namespace Jobbliggaren.Infrastructure.Resumes.Parsing;
 /// to. It is for the personnummer scan alone, so only the digits that may be a personnummer are kept.
 /// <para>A file with text that cannot be read this way is reported as not read in full: a field, a note or a
 /// stamp whose text is only drawn, a digital signature, an attached file that is not text, a damaged object, and
-/// more than the limits below. The file is not trusted, so what it decides the size of is limited.</para>
+/// more than the limits below. They are there for a large or a damaged file, so that it is reported here and not
+/// refused as a whole. What any file may cost is bounded by the process it is read in (PdfReaderLimits).</para>
 /// </summary>
 internal sealed partial class PdfTextBesidePages
 {
@@ -52,7 +53,7 @@ internal sealed partial class PdfTextBesidePages
 
     private const int MaxReferences = 8;
 
-    // They look like a personnummer and are none.
+    // Not kept: they often look like a personnummer.
     private static readonly string[] NotText = ["CreationDate", "ModDate", "M", "LastModified", "URI"];
 
     // Where a stream holds text. Any other one is a drawing, a font or a picture.
@@ -82,9 +83,11 @@ internal sealed partial class PdfTextBesidePages
     private readonly HashSet<(IndirectReference Reference, string Key)> _notInTable = [];
     private readonly HashSet<IndirectReference> _passedBy = [];
     private readonly Dictionary<long, bool> _packedObjects = [];
+    private readonly byte[] _buffer = new byte[81_920];
     private readonly PersonnummerCandidates _numbers = new();
     private readonly PersonnummerCandidates _shownNumbers = new();
     private bool _mayAskForAny;
+    private bool _isUnpackingObjects;
     private bool? _mayReadWholeFile;
     private int _objects;
     private int _readChars;
@@ -134,7 +137,8 @@ internal sealed partial class PdfTextBesidePages
         });
 
         // An attached file, a field or a note was looked for there, and it is too late to read it.
-        HasOtherPart |= _passedBy.Any(reference => _objectPlaces.Find(reference, out _) != PdfObjectPlaces.Found.Nowhere);
+        Try(() => HasOtherPart |= _passedBy.Any(
+            reference => _objectPlaces.Find(reference, out _) != PdfObjectPlaces.Found.Nowhere));
     }
 
     /// <summary>The fields, notes and stamps on a page. Not before every page has been read, see <see cref="Fetch"/>.</summary>
@@ -175,9 +179,13 @@ internal sealed partial class PdfTextBesidePages
         foreach (var (key, value) in properties?.Data ?? new Dictionary<string, IToken>())
         {
             if (value is StringToken or HexToken)
-                (key == "ActualText" ? _shownNumbers : _numbers).Keep(Text(value));
+                Keep(value, key);
         }
     }
+
+    // The page shows what a replacement text stands for, also when a tag of the document holds it.
+    private void Keep(IToken value, string key) =>
+        (key == "ActualText" ? _shownNumbers : _numbers).Keep(Text(value));
 
     // A broken field or note never makes the file unreadable: the pages' own text was read.
     private void Try(Action read)
@@ -247,7 +255,7 @@ internal sealed partial class PdfTextBesidePages
             else if (key is "RC" or "RV")
                 KeepMarkup(Text(token) ?? string.Empty);
             else
-                Keep(Text(token));
+                Keep(token, key);
         }
     }
 
@@ -279,8 +287,8 @@ internal sealed partial class PdfTextBesidePages
     }
 
     // Null for an object that is missing, damaged or past a limit. The last two are reported. Asking for one that the
-    // file's table does not list makes the library search the file, and from then on it may find an older copy of
-    // another one. So that is done last, unless the table is broken: then the library has searched already.
+    // file's table does not list makes the library search the file, and it may then answer with another object than the
+    // one the table lists. So that is done last, unless the table is broken: then the library has searched already.
     private IToken? Fetch(IndirectReference reference)
     {
         if (_mayAskForAny || _places.ContainsKey(reference))
@@ -308,7 +316,7 @@ internal sealed partial class PdfTextBesidePages
             if (found is null or { Data: OperatorToken }
                 || (isListed && place.Type == XrefEntryType.ObjectStream && found.Position.Type == XrefEntryType.File))
             {
-                // Damaged, or an older copy than the one the table lists: a page asked for an object it does not list.
+                // Damaged, or not the one the table lists: a page asked for an object it does not list.
                 HasOtherPart = true;
                 _fetchedBytes += _file.Length;
             }
@@ -335,27 +343,36 @@ internal sealed partial class PdfTextBesidePages
         else if (place.Type == XrefEntryType.ObjectStream)
             may = MayUnpack(place.Value1);
         else
-            may = place.Value1 >= 0 && place.Value1 < _file.Length && Measure((int)place.Value1)
-                && (_objectPlaces.StandsAt(reference, place.Value1) || MayReadWholeFile());
+            may = _objectPlaces.StandsAt(reference, place.Value1) ? Measure((int)place.Value1) : MayReadWholeFile();
 
         return _mayRead[reference] = may;
     }
 
-    private bool Measure(int place)
+    private bool Measure(int place) => Measure(place, ref _objectBytes);
+
+    private bool Measure(int place, ref int used)
     {
-        _objectBytes += _objectPlaces.Size(place, Math.Max(0, MaxObjectBytes - _objectBytes));
-        return _objectBytes <= MaxObjectBytes;
+        used += _objectPlaces.Size(place, Math.Max(0, MaxObjectBytes - used));
+        return used <= MaxObjectBytes;
     }
 
-    // For an object that is not where the table says, the library takes every object of the file apart.
-    private bool MayReadWholeFile() => _mayReadWholeFile ??= _objectPlaces.All()?.All(Measure) ?? false;
+    // For an object that is not where the table says, the library takes every object of the file apart. Counted by
+    // itself: most of them are counted one by one too.
+    private bool MayReadWholeFile()
+    {
+        var used = 0;
+        return _mayReadWholeFile ??= _objectPlaces.All()?.All(place => Measure(place, ref used)) ?? false;
+    }
 
     // The library unpacks an object that holds others whole, the first time one of them is asked for. It stands in the
-    // file itself, never in another one.
+    // file itself, and how it is packed does not stand in another such object.
     private bool MayUnpack(long number)
     {
         if (_packedObjects.TryGetValue(number, out var may))
             return may;
+
+        if (_isUnpackingObjects)
+            return false;
 
         _packedObjects[number] = false;
         var reference = new IndirectReference(number, 0);
@@ -363,6 +380,7 @@ internal sealed partial class PdfTextBesidePages
             || Get(reference) is not StreamToken holder)
             return false;
 
+        _isUnpackingObjects = true;
         try
         {
             Unpacked(holder, ref _objectBytes, MaxObjectBytes);
@@ -371,6 +389,10 @@ internal sealed partial class PdfTextBesidePages
         catch (Exception ex) when (ex is not (OperationCanceledException or OutOfMemoryException))
         {
             return false;
+        }
+        finally
+        {
+            _isUnpackingObjects = false;
         }
     }
 
@@ -396,6 +418,9 @@ internal sealed partial class PdfTextBesidePages
 
         foreach (var form in forms.Data.Values.Distinct())
         {
+            if (!MayGoOn())
+                return;
+
             if (!TryGet<StreamToken>(form, out var file))
                 continue;
 
@@ -500,6 +525,9 @@ internal sealed partial class PdfTextBesidePages
         var bytes = stream.Data;
         for (var i = 0; i < filters.Count; i++)
         {
+            if (!MayGoOn())
+                throw new InvalidDataException("The texts are packed in more steps than are taken.");
+
             // No program packs text as a picture, and what one unpacks to is not known.
             if (filters[i] is not (FlateFilter or LzwFilter or AsciiHexDecodeFilter or Ascii85Filter or RunLengthFilter))
                 throw new InvalidDataException("The text is packed as a picture.");
@@ -541,7 +569,7 @@ internal sealed partial class PdfTextBesidePages
                 continue;
 
             if (!TryGet<IToken>(value, out var found)
-                || (found is ArrayToken list && !list.Data.All(item => TryGet<IToken>(item, out _))))
+                || (found is ArrayToken list && !list.Data.All(item => MayGoOn() && TryGet<IToken>(item, out _))))
                 throw new InvalidDataException("How the text is packed cannot be read.");
         }
     }
@@ -571,14 +599,13 @@ internal sealed partial class PdfTextBesidePages
         // The two bytes before the packed data are a header.
         using var unpacked = new DeflateStream(
             new MemoryStream(packed.Length > 2 ? packed[2..].ToArray() : []), CompressionMode.Decompress);
-        var buffer = new byte[81_920];
         for (var read = 1; read > 0; used += read)
         {
             _cancellationToken.ThrowIfCancellationRequested();
             if (used > limit)
                 throw new InvalidDataException("The file holds more text beside its pages than is read.");
 
-            read = unpacked.Read(buffer);
+            read = unpacked.Read(_buffer);
         }
     }
 

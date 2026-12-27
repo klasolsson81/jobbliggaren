@@ -344,13 +344,26 @@ public class DocxTextBesideStoriesTests
     public void OfAProperty_OnlyTheDigitsAreKept() =>
         Read(Properties(document => document.PackageProperties.Title = $"Hemligt {Number} namn")).NumbersBesideText.ShouldBe(Number);
 
+    // A quote that never closes, before a long text. It has to be looked for once and not for every folder.
+    [Fact]
+    public void ALongFieldCodeWithAnOpenQuote_IsScanned()
+    {
+        var code = string.Concat(Enumerable.Repeat("/WebArchiveCopyPasteTempFiles/", 120_000));
+
+        var part = Encoding.UTF8.GetBytes($"<w:instrText {W}>INCLUDEPICTURE \"{code} {Number}</w:instrText>");
+
+        // As much as is read of one file.
+        Read(With(Cv(), [.. Enumerable.Range(1, 4).Select(i => ($"customXml/item{i}.xml", part))]))
+            .NumbersBesideText.ShouldBe(Number);
+    }
+
     // The reader has 256 MB. A part of some kilobytes may unpack to millions of short numbers.
     [Theory]
     [InlineData("notes.txt", "Nr ", "", 10_000_000)]
     [InlineData("customXml/item1.xml", "<a>", "</a>", 100_000_000)]
     public void APartWithAMillionShortNumbers_CostsLittle(string name, string start, string end, int most)
     {
-        var file = With(name, start + string.Concat(Enumerable.Repeat("1a", 1_500_000)) + end);
+        var file = With(name, start + string.Concat(Enumerable.Repeat("1g", 1_500_000)) + end);
         var before = GC.GetAllocatedBytesForCurrentThread();
 
         Read(file).Unread.Any.ShouldBeFalse();

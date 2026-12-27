@@ -43,7 +43,7 @@ import {
   CvUploadForm,
   type UploadOutcome,
 } from "@/components/resumes/cv-upload-form";
-import { UploadedFileNotice } from "@/components/resumes/uploaded-file-notice";
+import { UploadedFileNotice, type UploadedFile } from "@/components/resumes/uploaded-file-notice";
 import { OccupationSection } from "./occupation-section";
 import { SkillSection } from "./skill-section";
 import { RegionMunicipalityCascade } from "./region-municipality-cascade";
@@ -171,8 +171,9 @@ interface GuideCv {
     readonly occupations: PartProposals;
     readonly skills: PartProposals;
   } | null;
-  /** Set for a CV uploaded in the guide, with the step it was uploaded on. */
-  readonly upload?: { readonly outcome: UploadOutcome; readonly step: WizardStep };
+  readonly file: UploadedFile;
+  /** Set for a CV uploaded in the guide: the step the user was on when the upload ended. */
+  readonly uploadedOn?: WizardStep;
 }
 
 /** The ids a CV's proposals added to the draft, per part. Null until they have been added. */
@@ -340,6 +341,7 @@ export function MatchSetupRailModal({
         : cvProposalSource.parsedResumeId,
     fileName: cvProposalSource.sourceFileName,
     isSaved: cvProposalSource.isSaved,
+    file: cvProposalSource,
     proposals: {
       occupations: partProposals(
         cvProposalSource.hasOccupationProposals,
@@ -368,6 +370,7 @@ export function MatchSetupRailModal({
   // The upload form shown under the plate, for a user who wants another CV than the one found.
   const [replacingCv, setReplacingCv] = useState(false);
   const cvPlateRef = useRef<HTMLParagraphElement | null>(null);
+  const uploadNoticeRef = useRef<HTMLDivElement | null>(null);
   const replaceCvRef = useRef<HTMLDivElement | null>(null);
   const focusAfterCommit = useFocusAfterCommit();
 
@@ -602,7 +605,14 @@ export function MatchSetupRailModal({
   const nothingRead =
     cv?.proposals?.occupations === "none" && cv.proposals.skills === "none";
 
-  const fileNotStored = cv?.upload !== undefined && !cv.upload.outcome.canStoreOriginal;
+  const fileNotStored = cv !== null && !cv.file.canStoreOriginal;
+
+  // In place on every step but Start before an upload ends. Start says it on the CV's own plate.
+  const uploadNotice = (className: string) => (
+    <div role="status" ref={uploadNoticeRef}>
+      {cv?.uploadedOn === step && <UploadedFileNotice file={cv.file} className={className} />}
+    </div>
+  );
 
   function openReplaceCv() {
     setReplacingCv(true);
@@ -629,11 +639,16 @@ export function MatchSetupRailModal({
       fileName: fileName ?? null,
       isSaved: outcome.kind === "promoted",
       proposals: null,
-      upload: { outcome, step: stepRef.current },
+      file: outcome,
+      uploadedOn: stepRef.current,
     });
     setReplacingCv(false);
-    // The form that held focus is gone. On the other steps there is no plate, and focus stays.
-    focusAfterCommit(() => cvPlateRef.current);
+    // The form that held focus is gone. On the other steps there is no plate, and focus stays: the notice may stand
+    // above what the user sees, so it is brought into view.
+    focusAfterCommit(() => {
+      if (!outcome.canStoreOriginal) uploadNoticeRef.current?.scrollIntoView?.({ block: "nearest" });
+      return cvPlateRef.current;
+    });
     void readUploadedProposals(outcome.parsedResumeId);
   }
 
@@ -977,6 +992,7 @@ export function MatchSetupRailModal({
                   <DialogDescription className="jp-wizard__done-body">
                     {t("done.body")} {changeElsewhere}
                   </DialogDescription>
+                  {uploadNotice("jp-wizard__done-body mt-4")}
                 </div>
               </div>
               <div className="jp-wizard__foot">
@@ -1026,17 +1042,7 @@ export function MatchSetupRailModal({
 
               <div key={step} className="jp-wizard__body">
                 <section role="group" aria-label={currentTitle(step)}>
-                  {/* In place before an upload ends. The Start step says it on the CV's own plate. */}
-                  {step !== STEP_START && (
-                    <div role="status">
-                      {cv?.upload?.step === step && (
-                        <UploadedFileNotice
-                          outcome={cv.upload.outcome}
-                          className="mb-4 max-w-[68ch] text-body-sm text-text-primary"
-                        />
-                      )}
-                    </div>
-                  )}
+                  {step !== STEP_START && uploadNotice("mb-4 max-w-[68ch] text-body-sm text-text-primary")}
                   {step === STEP_START && (
                     <div className="jp-wizard__start">
                       <div className="jp-wizard__pitch">
@@ -1128,12 +1134,7 @@ export function MatchSetupRailModal({
                             {/* In place before its text: after an upload the line arrives
                                 once the proposals have been read, and is then announced. */}
                             <div role="status">
-                              {cv.upload && (
-                                <UploadedFileNotice
-                                  outcome={cv.upload.outcome}
-                                  className="jp-wizard__cvdone-body"
-                                />
-                              )}
+                              <UploadedFileNotice file={cv.file} className="jp-wizard__cvdone-body" />
                               {proposalsLine() !== null && (
                                 <p className="jp-wizard__cvdone-body">
                                   {proposalsLine()}

@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { render, screen } from "@testing-library/react";
+import { NextIntlClientProvider } from "next-intl";
+import en from "../../../messages/en";
 import type { UploadOutcome } from "./cv-upload-form";
 import { UploadedFileNotice } from "./uploaded-file-notice";
 
@@ -21,7 +23,10 @@ const waiting = (unread: UploadOutcome["unread"], personnummerCount: number): Up
 const PAGE = { pages: [2], hasOtherPart: false };
 const PAGES = { pages: [2, 3, 5], hasOtherPart: false };
 const PART = { pages: [], hasOtherPart: true };
+const PAGE_AND_PART = { pages: [2], hasOtherPart: true };
 const NO_PART_NAMED = { pages: [], hasOtherPart: false };
+const outsideText = (subject: string) =>
+  `${subject} utanför CV:ts huvudtext. Det kan till exempel stå i sidhuvudet eller sidfoten, i ett formulärfält, i en kommentar, i en spårad ändring eller i filens egenskaper.`;
 const FOUND = "Vi hittade ett personnummer i filen. Ta bort det och ladda upp filen igen.";
 
 describe("UploadedFileNotice", () => {
@@ -38,16 +43,61 @@ describe("UploadedFileNotice", () => {
       waiting(PAGE, 2),
       "Vi hittade 2 personnummer i filen. Ta bort dem och ladda upp filen igen. Vi kunde inte läsa sida 2, så filen sparas inte.",
     ],
+    [saved(PAGE_AND_PART), "Filen är inte sparad, eftersom vi inte kunde läsa sida 2 och en annan del av filen."],
+    [
+      saved({ pages: [2, 3], hasOtherPart: true }),
+      "Filen är inte sparad, eftersom vi inte kunde läsa sidorna 2 och 3 samt en annan del av filen.",
+    ],
+    [
+      waiting({ pages: [2, 3], hasOtherPart: true }, 1),
+      `${FOUND} Vi kunde inte läsa sidorna 2 och 3 samt en annan del av filen, så den sparas inte.`,
+    ],
+    [
+      waiting(PAGE_AND_PART, 1),
+      `${FOUND} Vi kunde inte läsa sida 2 och en annan del av filen, så den sparas inte.`,
+    ],
+    [
+      { ...waiting(PAGE, 1), personnummerOutsideText: true },
+      `${FOUND} Vi kunde inte läsa sida 2, så filen sparas inte. ${outsideText("Personnumret står")}`,
+    ],
+    [
+      { ...waiting(PART, 2), personnummerOutsideText: true },
+      `Vi hittade 2 personnummer i filen. Ta bort dem och ladda upp filen igen. Vi kunde inte läsa hela filen, så den sparas inte. ${outsideText("Minst ett av personnumren står")}`,
+    ],
     [waiting(PART, 1), `${FOUND} Vi kunde inte läsa hela filen, så den sparas inte.`],
   ])("says why the file is not stored (%o)", (outcome, text) => {
-    render(<UploadedFileNotice outcome={outcome} />);
+    render(<UploadedFileNotice file={outcome} />);
+
+    expect(screen.getByText(text)).toBeInTheDocument();
+  });
+
+  it.each([
+    [saved(PAGE), "The file is not saved, because we could not read page 2 in it."],
+    [
+      saved({ pages: [2, 3], hasOtherPart: true }),
+      "The file is not saved, because we could not read pages 2 and 3 and another part of the file.",
+    ],
+    [
+      waiting(PAGE, 1),
+      "We found a personal identity number in the file. Remove it and upload the file again. We could not read page 2, so the file is not saved.",
+    ],
+    [
+      waiting(PAGE_AND_PART, 2),
+      "We found 2 personal identity numbers in the file. Remove them and upload the file again. We could not read page 2 and another part of the file, so it is not saved.",
+    ],
+  ])("says it in English (%o)", (outcome, text) => {
+    render(
+      <NextIntlClientProvider locale="en" messages={en} timeZone="Europe/Stockholm">
+        <UploadedFileNotice file={outcome} />
+      </NextIntlClientProvider>,
+    );
 
     expect(screen.getByText(text)).toBeInTheDocument();
   });
 
   it("says nothing about a file that can be stored", () => {
     const { container } = render(
-      <UploadedFileNotice outcome={{ ...waiting(NO_PART_NAMED, 1), canStoreOriginal: true }} />,
+      <UploadedFileNotice file={{ ...waiting(NO_PART_NAMED, 1), canStoreOriginal: true }} />,
     );
 
     expect(container).toBeEmptyDOMElement();

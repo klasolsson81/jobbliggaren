@@ -24,10 +24,7 @@ internal static class GetParsedResumeMapper
             DetectedLanguage: resume.DetectedLanguage.Name,
             SourceFileName: resume.SourceFileName,
             Confidence: ToConfidenceDto(resume.Confidence),
-            Personnummer: new PersonnummerScanDto(
-                resume.Personnummer.Found,
-                resume.Personnummer.Count,
-                resume.Personnummer.Kinds.Select(k => k.ToString()).ToList()),
+            Personnummer: PersonnummerScanDto.From(resume.Personnummer),
             Content: ToContentDto(resume.Content, resume.LinksToShow(), resume.Personnummer.Found),
             OccupationProposals: resume.OccupationProposals
                 .Where(ProposableOccupations.MayPropose)

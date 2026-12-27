@@ -261,7 +261,7 @@ internal sealed class B4PersonnummerRule : ICriterionRule
         if (outcome.Found)
         {
             var note = outcome.FoundInFileName
-                ? $"Personnummer hittat ({outcome.Count} förekomst(er)) i CV-texten. Ta bort före användning (IMY-rekommendation). Filnamnet innehåller också ett personnummer. Byt filnamn."
+                ? $"Personnummer hittat ({outcome.Count} förekomst(er)) i filen. Ta bort före användning (IMY-rekommendation). Filnamnet innehåller också ett personnummer. Byt filnamn."
                 : $"Personnummer hittat ({outcome.Count} förekomst(er)). Ta bort före användning (IMY-rekommendation).";
             return CvCriterionVerdict.Assessed("B4", category, CriterionVerdict.Fail,
                 ReviewText.Cite(ReviewText.Structural(note)));

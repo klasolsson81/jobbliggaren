@@ -71,7 +71,7 @@ internal static partial class PhoneNumberReader
                 continue;
             }
 
-            var number = isRefused ? BrokenNumber(covered, run) : run.Value.Trim();
+            var number = EndsAUserName(text, run.Index) ? null : isRefused ? BrokenNumber(covered, run) : run.Value.Trim();
             if (number is not null && !hasPassedOne)
                 return number;
 
@@ -115,6 +115,17 @@ internal static partial class PhoneNumberReader
         }
     }
 
+    // "testa-012345678" below "LinkedIn".
+    private static bool EndsAUserName(string text, int start)
+    {
+        if (start < 2 || text[start - 1] is not ('-' or '_' or '.') || !char.IsLetter(text[start - 2]))
+            return false;
+
+        var line = text.LastIndexOf('\n', start - 1);
+        return line > 0 && InlineSeparators.Split(text[(text.LastIndexOf('\n', line - 1) + 1)..line]) is [.., var above]
+            && ProfileLinkReader.IsServiceCaption(above.Trim());
+    }
+
     // Whether the number has a length that one can have, and its digits are no personnummer.
     private static bool IsWholeByItself(string? number) =>
         number is not null && IsWhole(number) && PersonnummerScanner.ScanWithGaps(Digits(number)).Count == 0;
@@ -145,12 +156,6 @@ internal static partial class PhoneNumberReader
         return ProfileLinkReader.IsPhoneCaption(Bare(after))
             || after.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).All(ProfileLinkReader.IsAContactWord);
     }
-
-    /// <summary>Whether a number goes on over a line break into digits that are neither its end nor a number of their own.</summary>
-    internal static bool RunsIntoOtherDigits(string text) =>
-        ContactPatterns.PhoneOverLines().Matches(text)
-            .Select(run => run.Value.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-            .Any(parts => parts.Length > 1 && !Array.TrueForAll(parts, IsWhole) && !(parts.Length == 2 && Joined(parts[0], parts[1]) is not null));
 
     private static string? AddressIn(IEnumerable<ProfileLinkReader.OwnPart> parts) =>
         parts.SelectMany(part => part.Lines.Take(part.Last + 1).Skip(part.First))

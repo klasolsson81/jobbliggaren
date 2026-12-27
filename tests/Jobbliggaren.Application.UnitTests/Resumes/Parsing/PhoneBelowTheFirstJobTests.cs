@@ -76,7 +76,10 @@ public class PhoneBelowTheFirstJobTests
     [InlineData("Erfarenhet\nTestare, Exempel AB\n2020 - 2022\n\nReferenser\nExempel AB\n\nSpråk\nSvenska\n\nKontakt\nChef Chefsson\nchef@example.org\n08-465 004 05")]
     [InlineData("Erfarenhet\nTestare, Exempel AB\n2020 - 2022\n\nKontakt: Chef Chefsson\nchef@example.org\n08-465 004 05")]
     [InlineData("Erfarenhet\nTestare, Exempel AB\n2020 - 2022\n\nKontakt\nChef Chefsson\nchef@example.org\n08-465 004 05\n1985")]
+    [InlineData("Erfarenhet\nTestare, Exempel AB\n2020 - 2022\n\nKontakt\nChef Chefsson\nchef@example.org\n08-465 004 05\n010-111 11 11")]
+    [InlineData("Testa Testsson\n\nErfarenhet\nTestare, Exempel AB\n2020 - 2022\n\nKontakt\nChef Chefsson\nchef@example.org\n08-465 004 05")]
     // The address of an employer, a school or a referee who shares one of the user's names.
+    [InlineData("Testa Testsson\n\nErfarenhet\nVerkstaden i Göteborg\n\ntestsson@example.org\n08-465 004 05\n\nUtbildning\nExempelgymnasiet")]
     [InlineData("Testa Testsson\n\nErfarenhet\nVerkstaden i Göteborg\ntestsson@example.org\n08-465 004 05\n2020 - 2022")]
     [InlineData("Testa Testsson\n\nErfarenhet\nTestare, Exempel AB\n2020 - 2022\ntestsson@example.org\n08-465 004 05\n2017 - 2019\nSäljare, Exempel Två AB")]
     [InlineData("Testa Testsson\n\nErfarenhet\nTestare, Exempel AB\n\ntestsson@example.org\n08-465 004 05\n\nUtbildning\nExempelgymnasiet")]
@@ -99,6 +102,11 @@ public class PhoneBelowTheFirstJobTests
     [InlineData("070/ 000 00 00\ntesta@example.org", null)]
     [InlineData("(070)/000 00 00\ntesta@example.org", null)]
     [InlineData("070, 000 00 00\ntesta@example.org", null)]
+    // The end of a user name, and a word for a phone number written the same way.
+    [InlineData("testa@example.org\nLinkedIn\ntesta-012345678", null)]
+    [InlineData("LinkedIn\ntesta-012345678 | 08-465 004 05", null)]
+    [InlineData("Tel-070-000 00 00\ntesta@example.org", "070-000 00 00")]
+    [InlineData("Tel.070-000 00 00\ntesta@example.org", "070-000 00 00")]
     // A whole number after a mark is one of its own.
     [InlineData("1990/070-000 00 00\ntesta@example.org", "070-000 00 00")]
     [InlineData("Exempelgatan 1, 070-000 00 00\ntesta@example.org", "070-000 00 00")]
@@ -133,7 +141,7 @@ public class PhoneBelowTheFirstJobTests
                 "unknown heading, number above another address: 2809 × none, 41 × the user's own",
                 "no other number, its address: 1404 × none, 1446 × the user's own",
                 "no other number, another address: 2850 × none",
-                "no other number, name under the heading: 1701 × none, 1149 × the user's own",
+                "no other number, name under the heading: 1652 × none, 1198 × the user's own",
                 "no other number, name and another address under the heading: 2850 × none",
                 "last under references, below its address: 2850 × none",
                 "last under references, above its address: 2850 × none",

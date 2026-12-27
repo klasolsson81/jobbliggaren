@@ -125,7 +125,7 @@ public class PhoneBelowATitleTests
     [Fact]
     public void InEveryLayoutWithACompanyInTheTitle_TheCountsAreExact() =>
         PhoneNumberLayouts.Counts(PhoneNumberLayouts.BelowATitleWithACompany(), Phone)
-            .ShouldBe(["1770 × no number of the CV", "76260 × none", "27420 × the user's own"]);
+            .ShouldBe(["390 × no number of the CV", "77640 × none", "27420 × the user's own"]);
 
     // Another's number is read where a word or a plus sign stands between the two, so that the first one is whole by itself.
     [Fact]

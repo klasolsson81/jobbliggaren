@@ -70,12 +70,16 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
         var contactBlocks = segments.Where(s => s.Kind == ParsedSectionKind.Contact)
             .Select(s => s.BodyLines.Select(l => l.Text).ToList()).ToList();
         var others = headings.Where(IsOfOthers).ToList();
+        var nameAtTheTop = NameAtTheTop(preamble);
         var phone = PhoneNumberReader.First(
             lines,
             FirstLineOfOthers(lines, others),
             ProfileLinkReader.OwnLines(
                 ContactBlocks(preamble, contactBlocks, headings), LinesUnderTheLast(lines, headings),
-                email, NameAtTheTop(preamble) ?? NameUnderAContactHeading(lines, contactBlocks, headings, email), _lexicon, _places));
+                email, nameAtTheTop, _lexicon, _places))
+            ?? (nameAtTheTop is null && FirstContactBlockIsTheUsers(lines, contactBlocks, headings, email)
+                ? PhoneNumberReader.First([.. contactBlocks[0]], contactBlocks[0].Count, [])
+                : null);
 
         // #2356 (ADR 0215): the profile links are copied. Nothing below reads the text without them, so no
         // other field and no line changes because a link was read.
@@ -368,23 +372,21 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
         DetectName(PreambleResidue.NameCandidates(PreambleResidue.Subtract(
             [.. preamble.Where(line => !string.IsNullOrWhiteSpace(line)).Take(2)], _lexicon, _places)), []);
 
-    // In a CV with no name at the top: the one under the first contact heading, when the CV's own address is made of it. It is
-    // a contact person's when it stands on the heading's own line, below the references or above another job, and may be
-    // when a number under the heading runs into other digits.
-    private string? NameUnderAContactHeading(
+    // In a CV with no name at the top: whether a name stands under the first contact heading, and the CV's own address is made
+    // of it. It is a contact person's when it stands on the heading's own line, below the references or above another job.
+    private bool FirstContactBlockIsTheUsers(
         string[] lines, List<List<string>> contactBlocks, IReadOnlyList<DetectedHeading> headings, string? email)
     {
         var above = headings.TakeWhile(heading => heading.Kind != ParsedSectionKind.Contact).ToList();
         if (email is null || contactBlocks is not [var first, ..] || above.Exists(heading => heading.FreeId == "referenser")
             || headings[above.Count] is not { InlineContent: null or "" } contact
             || headings.Skip(above.Count).Any(IsOfOthers)
-            || lines.Skip(contact.Line).Any(line => DatePatterns.DateRange().IsMatch(line))
-            || PhoneNumberReader.RunsIntoOtherDigits(string.Join('\n', first)))
+            || lines.Skip(contact.Line).Any(line => DatePatterns.DateRange().IsMatch(line)))
         {
-            return null;
+            return false;
         }
 
-        return DetectName(first, []) is { } name && ProfileLinkReader.IsMadeOf(email, name) ? name : null;
+        return DetectName(first, []) is { } name && ProfileLinkReader.IsMadeOf(email, name);
     }
 
     // ── Field extraction ────────────────────────────────────────────────

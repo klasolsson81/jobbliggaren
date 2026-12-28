@@ -51,6 +51,12 @@ public class DocxUnreadContentTests
             .Replace("<wpc:wpc>", "<lc:lockedCanvas xmlns:lc=\"http://schemas.openxmlformats.org/drawingml/2006/lockedCanvas\">", StringComparison.Ordinal)
             .Replace("</wpc:wpc>", "</lc:lockedCanvas>", StringComparison.Ordinal);
 
+    // Word 16 writes it so in a second way, after the VML of <see cref="Object"/>.
+    private static string StrictObject(string kind, string program) =>
+        "<w:p><w:r><w:object><w:drawing><wp:inline><wp:extent cx=\"1260000\" cy=\"1620000\"/><a:graphic><a:graphicData><pic:pic><pic:blipFill>"
+        + "<a:blip r:embed=\"rId8\"/></pic:blipFill></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing>"
+        + $"<w:{kind} w:drawAspect=\"content\" r:id=\"rId9\" w:progId=\"{program}\"/></w:object></w:r></w:p>";
+
     private static string Object(string program, double width, double height) =>
         $"<w:p><w:r><w:object><v:shape style=\"width:{(int)(width * 28.35)}pt;height:{(int)(height * 28.35)}pt\"><v:imagedata r:id=\"rId8\"/></v:shape>"
         + $"<o:OLEObject Type=\"Embed\" ProgID=\"{program}\" r:id=\"rId9\"/></w:object></w:r></w:p>";
@@ -73,6 +79,12 @@ public class DocxUnreadContentTests
             + "<pic:pic><pic:blipFill><a:blip r:embed=\"rId9\"/></pic:blipFill><pic:spPr><a:xfrm>"
             + $"<a:ext cx=\"{Centimetres(pictureWidth * unitsPerCentimetre)}\" cy=\"{Centimetres(pictureHeight * unitsPerCentimetre)}\"/>"
             + "</a:xfrm></pic:spPr></pic:pic></wpg:wgp></a:graphicData></a:graphic>");
+
+    // The photo is the fill of a small shape in the group.
+    private static string PhotoInAShape() =>
+        Group(1, 1).Replace("<pic:pic>", "<wps:wsp><wps:spPr><a:xfrm>"
+            + $"<a:ext cx=\"{Centimetres(3.5)}\" cy=\"{Centimetres(4.5)}\"/></a:xfrm>"
+            + "<a:blipFill><a:blip r:embed=\"rId9\"/></a:blipFill></wps:spPr></wps:wsp><pic:pic>", StringComparison.Ordinal);
 
     private static string Section(string properties) =>
         $"<w:p><w:pPr><w:sectPr>{properties}</w:sectPr></w:pPr></w:p>";
@@ -100,6 +112,9 @@ public class DocxUnreadContentTests
         { "an embedded object",
             "<w:p><w:r><w:object><v:shape style=\"width:76pt;height:49pt\"><v:imagedata r:id=\"rId8\"/></v:shape>"
             + "<o:OLEObject Type=\"Embed\" ProgID=\"Package\" r:id=\"rId9\"/></w:object></w:r></w:p>" },
+        { "an embedded object in a Strict file", StrictObject("objectEmbed", "Word.Document.12") },
+        { "a linked object in a Strict file", StrictObject("objectLink", "Word.Document.12") },
+        { "an object of no named program in a Strict file", "<w:p><w:r><w:object><w:objectEmbed r:id=\"rId9\"/></w:object></w:r></w:p>" },
     };
 
     [Theory]
@@ -121,12 +136,14 @@ public class DocxUnreadContentTests
         { "a photo in a drawing canvas", Canvas(3.5, 4.5) },
         { "a photo in a locked canvas", LockedCanvas(3.5, 4.5) },
         { "a photo pasted from a paint program", Object("PBrush", 3.5, 4.5) },
+        { "a photo pasted from a paint program in a Strict file", StrictObject("objectEmbed", "PBrush") },
         { "a page size of zero", Section("<w:pgSz w:w=\"0\" w:h=\"0\"/>") },
         { "a background behind the text", Floating(21, 29.7, "1") },
         { "a background behind the text, as Word wrote it before DrawingML",
             "<w:p><w:r><w:pict><v:shape style=\"position:absolute;width:595pt;height:842pt;z-index:-251658240\"><v:imagedata r:id=\"rId9\"/></v:shape></w:pict></w:r></w:p>" },
         { "a large text box without a picture", Inline(16, 24, "<wps:txbx><w:txbxContent>" + Text + "</w:txbxContent></wps:txbx>") },
         { "a photo in a large group of shapes", Group(3.5, 4.5) },
+        { "a photo that fills a shape in a large group", PhotoInAShape() },
         { "a photo in a large group with units of its own", Group(3.5, 4.5, unitsPerCentimetre: 10) },
         { "a photo in a large text box", Inline(16, 24, "<wps:txbx><w:txbxContent>" + Inline(3.5, 4.5) + "</w:txbxContent></wps:txbx>") },
     };

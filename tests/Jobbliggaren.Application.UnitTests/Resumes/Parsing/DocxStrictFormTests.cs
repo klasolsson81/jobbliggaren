@@ -5,8 +5,8 @@ using Shouldly;
 namespace Jobbliggaren.Application.UnitTests.Resumes.Parsing;
 
 /// <summary>
-/// A CV saved as "Strict Open XML Document" reads as the same CV saved the ordinary way (#2465). That every part the
-/// personnummer scan reads is read in this form too is held by <see cref="DocxBothForms"/>. Every text is invented.
+/// A CV saved as "Strict Open XML Document" reads as the same CV saved the ordinary way (#2465). The other tests of the
+/// Word reader hold it for the files they build, through <see cref="DocxBothForms"/>. Every text is invented.
 /// </summary>
 public class DocxStrictFormTests
 {
@@ -21,6 +21,24 @@ public class DocxStrictFormTests
         strict.AuxiliaryText.ShouldContain("Provtext i sidhuvudet");
         strict.AuxiliaryText.ShouldContain("Provtext i fotnoten");
         DocxBothForms.ListItems(strict).ShouldBe(["Testade betalfloden", "Byggde testmiljo"]);
+    }
+
+    // Saved by Word 16 from one document: floating text boxes after text, in the body and in a header, one tracked in and one
+    // tracked out, one in VML, and a photo and text boxes in a group and in a drawing canvas that cover a third of the page.
+    [Fact]
+    public void Extract_ShapesWordSavedAsStrict_ReadAsTheOrdinaryOnes()
+    {
+        var strict = Read("shapes-strict");
+
+        strict.RawText.Split('\n', StringSplitOptions.RemoveEmptyEntries).ShouldBe(
+        [
+            "Testa Testsson", "Provtext i textrutan", "Telefon 0701", "2345 Provgatan", "Tva stycken", "Forsta i rutan",
+            "Andra i rutan", " och slut", "Insatt", "Insatt ruta", "Bort taget", "Grupp", "Text i gruppen",
+            "Text i inre gruppen", "Rityta", "Text i ritytan", "Fore ordkonst", "Gammal ruta", "Sist",
+        ]);
+        strict.AuxiliaryText.ShouldContain("Sidhuvud 0702\n3456 Provvagen");
+        strict.Unread.Any.ShouldBeFalse();
+        DocxBothForms.ShouldReadTheSame(strict, Read("shapes-ordinary"));
     }
 
     // A Strict file gives the page's size with its unit. The picture is over the share of an A4 page, and not of an A3.

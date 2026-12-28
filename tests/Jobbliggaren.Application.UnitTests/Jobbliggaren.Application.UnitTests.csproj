@@ -36,12 +36,18 @@
     <EmbeddedResource Include="KnowledgeBank\Fixtures\rubric.v1.1.0-no-thresholds-synthetic.json">
       <LogicalName>Jobbliggaren.Application.UnitTests.KnowledgeBank.Fixtures.rubric.v1.1.0-no-thresholds-synthetic.json</LogicalName>
     </EmbeddedResource>
-    <!-- #2465: one invented CV, saved by Word 16 the ordinary way and as "Strict Open XML Document". -->
+    <!-- #2465: two invented files, saved by Word 16 the ordinary way and as "Strict Open XML Document". -->
     <EmbeddedResource Include="Resumes\Parsing\Fixtures\word16-ordinary.docx">
       <LogicalName>Word16.ordinary.docx</LogicalName>
     </EmbeddedResource>
     <EmbeddedResource Include="Resumes\Parsing\Fixtures\word16-strict.docx">
       <LogicalName>Word16.strict.docx</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Resumes\Parsing\Fixtures\word16-shapes-ordinary.docx">
+      <LogicalName>Word16.shapes-ordinary.docx</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Resumes\Parsing\Fixtures\word16-shapes-strict.docx">
+      <LogicalName>Word16.shapes-strict.docx</LogicalName>
     </EmbeddedResource>
     <!-- #2365, K3 (A) — the selection the never-proposed skill concepts were read from: the terms that
          find the candidates in taxonomy v30, and the candidates that were read and left out. Test data,

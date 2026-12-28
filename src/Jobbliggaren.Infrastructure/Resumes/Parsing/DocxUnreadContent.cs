@@ -136,7 +136,7 @@ internal sealed class DocxUnreadContent(bool countsPictures)
             if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == passedOver)
                 _passedOver = null;
             // The same object once more, which Word may keep in a part of its own.
-            else if (reader is { NodeType: XmlNodeType.Element, LocalName: "OLEObject", NamespaceURI: OfficeNamespace })
+            else if (reader.NodeType == XmlNodeType.Element && IsObject(reader))
                 HoldsNoDocument(reader);
         }
         else if (reader.NodeType == XmlNodeType.Element)
@@ -167,7 +167,7 @@ internal sealed class DocxUnreadContent(bool countsPictures)
                 break;
 
             // The picture that shows it is measured as any other.
-            case (OfficeNamespace, "OLEObject"):
+            case (OfficeNamespace or WordNamespace, _) when IsObject(reader):
                 if (!HoldsNoDocument(reader))
                     Any = true;
                 break;
@@ -250,9 +250,13 @@ internal sealed class DocxUnreadContent(bool countsPictures)
         }
     }
 
+    // A Strict file may name the object in Word's own way, beside the older one or alone (#2465).
+    private static bool IsObject(XmlReader reader) => (reader.NamespaceURI, reader.LocalName) is
+        (OfficeNamespace, "OLEObject") or (WordNamespace, "objectEmbed" or "objectLink");
+
     private bool HoldsNoDocument(XmlReader reader)
     {
-        if (!NoDocument.Contains(reader.GetAttribute("ProgID")))
+        if (!NoDocument.Contains(reader.GetAttribute("ProgID") ?? reader.GetAttribute("progId", WordNamespace)))
             return false;
 
         if (reader.GetAttribute("id", RelationshipsNamespace) is { } part)

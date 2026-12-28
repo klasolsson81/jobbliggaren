@@ -431,7 +431,7 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
             if (result.Count >= MaxEntries)
                 break;
 
-            var (entry, (title, organization, period), _, heading, routedBefore) = parsed;
+            var (entry, ((title, organization, period), _, _, _), heading, routedBefore) = parsed;
             result.Add(new ParsedExperience(
                 title, organization, period, entry.RawText, DescriptionOf(parsed),
                 SectionHeading: heading,
@@ -449,7 +449,7 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
             if (result.Count >= MaxEntries)
                 break;
 
-            var (entry, (degree, institution, period), _, heading, routedBefore) = parsed;
+            var (entry, ((degree, institution, period), _, _, _), heading, routedBefore) = parsed;
             result.Add(new ParsedEducation(
                 institution, degree, period, entry.RawText,
                 SectionHeading: heading,
@@ -473,8 +473,10 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
     // reading pass already has in hand, carried out so the automatic save can keep an entry it cannot
     // build in the user's own section, in its place. Never a routing decision: that is Application's.
     // Its fields are read here once, with the entry (#2574).
-    private readonly record struct OccurrenceEntry(
-        Entry Entry, EntryReading Fields, IReadOnlyList<string> Lines, string Heading, int RoutedEntriesBefore);
+    private readonly record struct OccurrenceEntry(Entry Entry, HeaderReading Header, string Heading, int RoutedEntriesBefore)
+    {
+        public EntryReading Fields => Header.Fields;
+    }
 
     private readonly record struct EntryReading(string? Title, string? Organization, string? Period);
 
@@ -547,11 +549,8 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
 
         return new Occurrence(entries, routedEntries);
 
-        void Add(Entry entry)
-        {
-            var (fields, lines) = ReadFields(entry, kind, vocabulary);
-            entries.Add(new OccurrenceEntry(entry, fields, lines, heading, routedEntries.Count));
-        }
+        void Add(Entry entry) =>
+            entries.Add(new OccurrenceEntry(entry, ReadFields(entry, kind, vocabulary), heading, routedEntries.Count));
 
         void Route(IReadOnlyList<string> group)
         {

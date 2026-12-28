@@ -451,34 +451,45 @@ Additive. Every example is invented.
 2. On the first line, the period in brackets is moved last, with a comma before it. The brackets, the list mark of that line and a colon, a comma, a dash, a bar or a full stop beside the period go with it. It stays when a letter or a figure follows ("Konsult, Studio (2005 - 2010) Design").
 3. A period that opens the first line is moved last when a word with a capital letter follows. A bare year is not, because it can be part of a name ("2000 Provare AB"); one in brackets is.
 
-**Which one is used** (`ReadFields`). The second reading is used when it gives both names, a role and an employer or a degree and a school, and when neither reading does. Otherwise the entry is read as it is written, word for word as before this amendment: its names, its description and what the list rule of ADR 0192 is told. An entry that could be saved can therefore still be saved, also where its employer is only a piece of the period ("2023)"). There is no step where a user completes an entry that lacks a name, so a CV without one that can be saved is not imported.
+**Which one is used** (`ReadFields`). The second reading is used when the entry can be saved with the names it gives, a role and an employer or a degree and a school, and when it can be saved with neither reading. Otherwise the entry is read as it is written, word for word as before this amendment: its names, its description and what the list rule of ADR 0192 is told. An entry that could be saved can therefore still be saved, also where its employer is only a piece of the period ("2023)"), and where a name with the period moved would be longer than a name may be. There is no step where a user completes an entry that lacks a name, so a CV without one that can be saved is not imported.
 
-The second reading is also refused where a line became a name only by where it stands:
+The second reading is also refused where it takes a name that was right, or where a line became a name only by where it stands:
 
+- all that follows the period is the employer or the school as written, and the second reading would cut that text in two or make a role of it: `2010-2013, Provgymnasiet, Kista`, `2015-2018, Exempels kommun, Socialförvaltningen`, `(2015-2018)` over `Restaurang Provet på Söder`, `2020-2023, Provhuset` over `Nordprov AB`. It is used when a vocabulary knows one of the two parts as a role or a degree (`2020-2023, Testledare, Exempel AB`);
+- the employer or the school as written is one a vocabulary knows, and would become the role or the degree (`Exempeluniversitetet, Juridiska institutionen (2010-2013)`), or the role or the degree as written would become the employer or the school (`Exempeluniversitetet (2012-2015): Göteborg - Civilekonom`);
+- one of the two names would hold a middle dot (`Montör · Exempel AB`; `Exempel AB · Kista` under a period in brackets). A dot left in a name also keeps the dotted entries below from being read;
+- under a period alone, the line ends as a sentence (`Ansvarade för drift - Azure och nätverk.`) and not in an employer a vocabulary knows ("Exempel ek. för.");
 - the employer or the school is a known town ("2010-2013, Provgymnasiet, Göteborg"), or opens with a small letter ("Testledare, heltid");
 - under an employer alone, the line below is the role or the degree only when a vocabulary knows it. `Ansvarade för kundkontakter` under `Exempel AB (2020 - 2023)` is text;
-- under a role alone, the line below is the employer or the school only when a vocabulary knows all of it as one, with or without a known town: not `Fotograferade bröllop för Exempel AB`, `Kund: Exempel AB`, `Heltid, Göteborg` or `Provhuset, Göteborg`, and not when the header is itself an employer, was the employer as written (`2020-2023, Provhuset` over `Nordprov AB`), or holds a colon or a middle dot. Where the period has no spaces at its dash, as in `Testledare (2020-2023)`, the line below was the employer before and still is;
-- a header with two names is not the role over the line below it (`Konsult, Testledare` / `Heltid, Göteborg` / `(2020 - 2023)`);
-- the entry as written has both names and a role or a degree a vocabulary knows, and the second reading has another word there (`Exempeluniversitetet (2020-2023): Göteborg - Civilekonom`).
+- under a role alone, the line below is the employer or the school only when a vocabulary knows all of it as one, with or without a known town: not `Fotograferade bröllop för Exempel AB`, `Samarbetade med Exempel AB` (a word with a small letter, other than "och", before a word with a capital), `Kund: Exempel AB`, `Heltid, Göteborg` or `Provhuset, Göteborg`, and not when the header is itself an employer or holds a colon. Where the period has no spaces at its dash, as in `Testledare (2020-2023)`, the line below was the employer before and still is;
+- a header with two names, with or without a list mark, is not the role over the line below it (`Konsult, Testledare` / `Heltid, Göteborg` / `(2020 - 2023)`).
 
-A date on the role's own line under an employer with its period, `Exempel AB (2015 - 2023)` over `Testledare 2019 - 2023`, is no field of the entry. It stays as a line of the description.
+A date on the role's own line under an employer with its period, `Exempel AB (2015 - 2023)` over `Testledare 2019 - 2023`, is no field of the entry. It stays as a line of the description, without the comma or the dash before it, unless it is the entry's own period.
 
-The roles below an unknown employer's own block ("Exempel Cars (2015–2023)" over a line about the company) are still not split at their middle dot: that question is asked of the header as it is written. No new form of a period is read, and the verbatim block (`RawText`), the period and the user's own sections are unchanged.
+Which entries with a middle dot are read (the amendment 2026-12-26) is asked of the names as they are written, for every entry above them. So the roles below an unknown employer's own block ("Exempel Cars (2015–2023)" over a line about the company) are still not split at their middle dot, and `Montör · Exempel AB` below `Exempels kommun, Socialförvaltningen (2020 - 2023)` still is. No new form of a period is read, and the verbatim block (`RawText`), the period and the user's own sections are unchanged.
 
-**What it changes** (2026-12-28, invented CVs, every layout weighted equally, so these are not shares of real CVs). Measured against the code before this amendment with a program that is not in the repository: 234 219 layouts of 23 header forms with the period in ten to fourteen places, over 23 kinds of text, lists and next entries.
+**What it changes** (2026-12-28, invented CVs, every layout weighted equally, so these are not shares of real CVs). Measured against the code before this amendment with a program that is not in the repository: 42 header forms with the period in up to 14 places, over 27 kinds of text and lists, with and without a next entry. In the second column no vocabulary knows the role or the degree.
 
-| | Layouts |
-|---|---|
-| Read as before | 98 868 |
-| Better, and nothing worse | 101 159 |
-| Differ, with no right field gained or lost: the period's own line leaves the description, or a name that is still wrong loses a piece of the period | 26 404 |
-| An undated entry written as a list below the header becomes text, or in an education a line under the user's heading: limit 1 of ADR 0192 | 5 923 |
-| A line of the description is now one of the names: right in 701, the two limits below in 954 and 210 | 1 865 |
-| Held back now and saved before | 0 |
-| A right role, employer, school, degree or period lost outside that limit | 0 |
+| | Known role or degree | Unknown |
+|---|---|---|
+| Layouts | 629 811 | 450 898 |
+| Read as before | 237 750 | 183 984 |
+| Better, and nothing worse | 215 529 | 153 964 |
+| Differ, with no right role, employer, degree, school or period gained or lost | 155 475 | 101 284 |
+| An undated entry written as a list below the header becomes text, or in an education a line under the user's heading: limit 1 of ADR 0192 | 13 720 | 9 143 |
+| A line of the description is now one of the names | 7 423 | 2 572 |
+| Held back now and saved before | 0 | 0 |
+| An entry that could be saved, or a right role, employer, degree, school or period, lost outside that limit | 0 | 0 |
 
-**Known limits.**
+A layout can stand in two of the rows. No layout got a false entry more, one more saved entry with a wrong name, or a word that stands in no field, apart from "hos", "på" and "at" between two names. Two entries in one section, 21 504 pairs of forms: none is held back and none has an entry fewer that could be saved. Nor in 8 100 with a middle dot in one of the entries.
 
-- An employer or a school that no vocabulary knows, first after a period that stands first, is read in the order it is written: `2020-2023, Provhuset, Testledare` gives the role Provhuset and the employer Testledare, in 14 836 of the layouts above. The same line with its period last is read so too. No name that was right is lost: before, the period was one of the two names, or a part of one.
-- An employer no vocabulary knows, alone with its period over one that a vocabulary knows (`Provhuset (2020 - 2023)` / `Nordprov AB`), is read as the role there, in 210 of the layouts. So it is with its period last.
-- Read as before: `Testledare, Exempel AB (2020/01 - 2023/06)`, "sedan 2020", `(2020 - 2023, heltid)`, `Testledare (2020 - 2023) på Exempel AB`, `2023 Testledare, Exempel AB`, a role above `Exempel AB (2020 - 2023)`, a role alone with its period, and a header with a middle dot.
+**Known limits.** In none of them is a name lost that was right. The counts are of the two sets together.
+
+- **Two names in the order they are written.** Where the employer or the school stands first and no vocabulary knows the role or the degree after it, the first name is read as the role: `2020-2023, Provhuset, Testledare`, `Provhuset, Testledare (2020 - 2023)`. So it is when a known employer or school is followed by its town and then the role (`Exempel AB, Göteborg, Testledare (2020 - 2023)`), and with the school first. 35 527 layouts. The same line with its period last and no brackets is read so too.
+- **What stands after the only name on its line is taken for the second name**, unless it is a known town or opens with a small letter: `Testledare, Heltid (2020 - 2023)`, "50 %", "120 hp", "Kista", a town abroad. After a role the role is right then, and before neither name was. After an employer or a school alone (`Provhuset, Kista (2020 - 2023)`) that name is read as the role. 103 411 layouts.
+- **A line of text that ends in a study word** ("Läste fristående kurser") is read as the degree under a school alone. 394 layouts.
+- **An employer no vocabulary knows, alone with its period over one that a vocabulary knows** (`Provhuset (2020 - 2023)` / `Nordprov AB`), is read as the role there. So it is with its period last. 450 layouts, with those that read so before.
+- **A client under a role** is taken for the employer when nothing but its form says so: `Kund Nordprov AB`, `Startade Exempel AB`. `Kund: Nordprov AB` and `Samarbetade med Nordprov AB` are not, unless they were before. 1 279 layouts, with those.
+- **A Word list is taken as text also below a header whose names are wrong**, when they are read with the period moved (`Ledde testarbetet.` / `Testledare` / `Prov AB` / `(2017 – 2020)`). An undated entry written as that list is then text: limit 1.
+- **Below a sentence** the entry after a job is still not split off, whichever way its header is read.
+- **Read as before:** `Testledare, Exempel AB (2020/01 - 2023/06)`, "sedan 2020", `(2020 - 2023, heltid)`, `Testledare (2020 - 2023) på Exempel AB`, `2023 Testledare, Exempel AB`, a role above `Exempel AB (2020 - 2023)`, `Testledare, Göteborg` over `Exempel AB` over the period, `Säljare, egen firma (2020 - 2023)`, a role no vocabulary knows under `Exempel AB (2020 - 2023)`, `Exempel AB, Kista` under a role with its period, a role no vocabulary knows after a period without spaces at its dash (`2020-2023, Testare, Exempel AB`), a role alone with its period, and a header with a middle dot. A role alone whose period has no spaces at its dash loses the period from its title. It has no employer, so it is not saved either way.

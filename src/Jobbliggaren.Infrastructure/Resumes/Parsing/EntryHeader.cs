@@ -55,6 +55,9 @@ internal static class EntryHeader
                 : line;
     }
 
+    /// <summary>The text without the marks and the spaces that stand between it and a name before it: ", 2019 - 2023".</summary>
+    internal static string WithoutSeparator(string text) => text.TrimStart(BesideAPeriod).TrimEnd();
+
     private const int YearLength = 4;
 
     private static readonly char[] BesideAPeriod =

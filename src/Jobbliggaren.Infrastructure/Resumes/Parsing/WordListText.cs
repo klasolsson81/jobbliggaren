@@ -37,6 +37,10 @@ internal static partial class WordListText
             if (entryTakesText && IsText(run, kind, vocabulary))
             {
                 result.Add([.. run.Select(AsText)]);
+
+                // Below a header that is not dated, the lines below are read as if the list were still an entry of its own.
+                if (!entryIsDated)
+                    headerAbove = run.Exists(line => !line.IsListItem);
                 continue;
             }
 
@@ -324,7 +328,11 @@ internal static partial class WordListText
         List<CvLine> run, ParsedSectionKind kind, string? excludedName, EntryVocabulary vocabulary)
     {
         var above = HeadingDrivenResumeSegmenter.LinesAboveTheEntry(run, kind, excludedName, vocabulary);
-        return HeadingDrivenResumeSegmenter.EmployerOfASavedEntry(run.GetRange(above, run.Count - above), kind, vocabulary) is { } header
+        IReadOnlyList<CvLine> own = run.GetRange(above, run.Count - above);
+        if (kind == ParsedSectionKind.Education)
+            own = EducationRuns.Read(own, [], vocabulary).Own;
+
+        return HeadingDrivenResumeSegmenter.EmployerOfASavedEntry(own, kind, vocabulary) is { } header
             && !char.IsLower(header.Employer[0])
             && !vocabulary.IsPlace(header.Employer)
                 ? header

@@ -186,6 +186,23 @@ public class DocxListSegmentationTests
         Jobs($"{header}||*Testade betalflöden|*Byggde testmiljö").ShouldBe(
             [("Testledare", employer, period, text), ("Testade betalflöden", "Byggde testmiljö", null, null)]);
 
+    // The jobs below still have their periods first: the list under the first job says nothing about where theirs stand.
+    [Fact]
+    public void ExtractAndSegment_AListUnderAJobWithItsPeriodMoved_LeavesTheJobsBelowWithTheirPeriodsFirst() =>
+        Jobs("Testledare, Exempel AB (2020 - 2023)||*Testade betalflöden|*Byggde testmiljö||2015 - 2018|Säljare, Provhuset||*Sålde kläder|*Skötte kassan|2010 - 2012|Kock, Nordkrogen").ShouldBe(
+        [
+            ("Testledare", "Exempel AB", "2020 - 2023", "Testade betalflöden\nByggde testmiljö"),
+            ("Säljare", "Provhuset", "2015 - 2018", "Sålde kläder\nSkötte kassan"),
+            ("Kock", "Nordkrogen", "2010 - 2012", null),
+        ]);
+
+    // The header is an item of its own there and leaves the education, which has no names to be saved with.
+    [Fact]
+    public void ExtractAndSegment_AListUnderAnEducationWhoseHeaderIsAnItemBelowThePeriod_IsLeftAsItWas() =>
+        ShouldReadAsWithoutTheList(
+            "a marked header", "Utbildning", "(2020-2023)|• Civilekonom, Exempelskolan||*Kurs i handel|*Kurs i juridik",
+            "[- | - | 2020-2023 | -] [Kurs i handel | Kurs i juridik | - | -] {• Civilekonom, Exempelskolan}");
+
     // The items over a line and a period are the next job, also under a job with its period moved or with a task list of its own.
     [Theory]
     [InlineData("(2023) Testledare|Provhuset", "Provhuset", "2023", null)]
@@ -828,6 +845,14 @@ public class DocxListSegmentationTests
         "[Frilansfotograf, Göteborg (2018 | 2023) | 2018 - 2023 | -] [Fotograferade bröllop | Redigerade bilder | - | -]")]
     [InlineData("a job with its scope for an employer over its tasks", "Arbetslivserfarenhet", "Frilansfotograf, heltid (2018 - 2023)||*Fotograferade bröllop|*Redigerade bilder",
         "[Frilansfotograf, heltid (2018 | 2023) | 2018 - 2023 | -] [Fotograferade bröllop | Redigerade bilder | - | -]")]
+    [InlineData("an undated job under a period with its scope in the brackets", "Arbetslivserfarenhet", "Testledare, Exempel AB (2020 - 2023, heltid)||*Säljare|*Provhuset",
+        "[Testledare, Exempel AB (2020 | 2023, heltid) | 2020 - 2023 | -] [Säljare | Provhuset | - | -]")]
+    [InlineData("an undated job under a bare year first", "Arbetslivserfarenhet", "2023 Testledare, Exempel AB||*Säljare|*Provhuset",
+        "[2023 Testledare | Exempel AB | 2023 | -] [Säljare | Provhuset | - | -]")]
+    [InlineData("an undated job under a period between the role and its workplace", "Arbetslivserfarenhet", "Testledare (2020 - 2023) på Exempel AB||*Säljare|*Provhuset",
+        "[Testledare (2020 | 2023) på Exempel AB | 2020 - 2023 | -] [Säljare | Provhuset | - | -]")]
+    [InlineData("an undated job under a line above the header", "Arbetslivserfarenhet", "Uppdrag hos kund|Testledare, Exempel AB (2020 - 2023)||*Säljare|*Provhuset",
+        "[Uppdrag | kund | 2020 - 2023 | Testledare, Exempel AB (2020 - 2023)] [Säljare | Provhuset | - | -]")]
     [InlineData("a role over its town and period over its tasks", "Arbetslivserfarenhet", "Testledare|Göteborg (2020 - 2023)||*Fotograferade bröllop|*Redigerade bilder",
         "[Testledare | Göteborg (2020 - 2023) | 2020 - 2023 | -] [Fotograferade bröllop | Redigerade bilder | - | -]")]
     [InlineData("undated jobs under a year and a line that speaks of them", "Arbetslivserfarenhet", "Extrajobb, olika butiker 2019||*Säljare|*Provhuset",
@@ -1224,6 +1249,9 @@ public class DocxListSegmentationTests
     [InlineData("worse", "an employer the vocabulary knows as the third item, under a period in brackets", "Arbetslivserfarenhet", "Testledare, Exempel AB|(2020 - 2023)||*Säljare|*Heltid|*Prov AB",
         "[Testledare | Exempel AB | 2020 - 2023 | -] [Säljare | Heltid | - | Prov AB]",
         "[Testledare | Exempel AB | 2020 - 2023 | Säljare / Heltid / Prov AB]")]
+    [InlineData("worse", "an undated job under a sentence for a header, over a period in brackets", "Arbetslivserfarenhet", "Ledde testarbetet.|Testledare|Prov AB|(2017 – 2020)||*Säljare|*Provhuset",
+        "[Ledde testarbetet. | Testledare | 2017 – 2020 | Prov AB] [Säljare | Provhuset | - | -]",
+        "[Ledde testarbetet. | Testledare | 2017 – 2020 | Prov AB / Säljare / Provhuset]")]
     [InlineData("worse", "undated jobs after a blank line each, under a period in brackets", "Arbetslivserfarenhet", "Testledare, Exempel AB|(2020 - 2023)||*Säljare|*Provhuset||*Kassör|*Betahuset",
         "[Testledare | Exempel AB | 2020 - 2023 | -] [Säljare | Provhuset | - | -] [Kassör | Betahuset | - | -]",
         "[Testledare | Exempel AB | 2020 - 2023 | Säljare / Provhuset / Kassör / Betahuset]")]

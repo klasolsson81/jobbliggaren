@@ -60,7 +60,13 @@ internal sealed partial class HeadingDrivenResumeSegmenter
         CvLine[] lines, Occurrence written, ParsedSectionKind kind, EntryVocabulary vocabulary)
     {
         var blocks = new List<Block>();
-        var entries = ByFirstRow(written);
+
+        // The names are asked as they are written: an entry whose names are read with its period moved (#2465) decides nothing
+        // else about the dotted entries below it than it did before.
+        var entries = ByFirstRow(written with
+        {
+            Entries = [.. written.Entries.Select(entry => entry with { Header = entry.Header with { Fields = entry.Header.AsWritten } })],
+        });
         var isBelowAnUnclearLine = false;
         var isBelowOnlyJobs = true;
         for (var start = 0; start < lines.Length; start++)
@@ -148,16 +154,9 @@ internal sealed partial class HeadingDrivenResumeSegmenter
         if (texts.Any(text => vocabulary.Dotted.HoldsAnEmployer(text, isParagraph)))
             return true;
 
-        // A title that holds a date is no name: such an entry was split inside its period. The title is asked as the header
-        // is written, because "Exempel Cars (2015–2023)" over a line about the company is still the employer's own block (#2465).
-        return isDated && header.Count > 0 && vocabulary.Dotted.NamesOneThing(header[0]) && own.All(IsNoJobAsWritten);
-
-        bool IsNoJobAsWritten(OccurrenceEntry entry)
-        {
-            var (title, organization) = SplitTitleOrganization(entry.Entry, vocabulary);
-            return !Builds(entry.Fields with { Title = WithoutListMark(title), Organization = WithoutListMark(organization) }, ParsedSectionKind.Experience)
-                || DottedHeader.HoldsADate(title!);
-        }
+        // A title that holds a date is no name: such an entry was split inside its period.
+        return isDated && header.Count > 0 && vocabulary.Dotted.NamesOneThing(header[0])
+            && own.All(entry => !Builds(entry, ParsedSectionKind.Experience) || DottedHeader.HoldsADate(entry.Fields.Title!));
     }
 
     // A block that no entry could be built from holds a line that names an employer and no known role. Without a

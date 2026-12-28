@@ -189,6 +189,61 @@ public class PhoneBelowTheFirstJobTests
     public void Segment_ANumberAboveTheFirstJob_IsReadUnlessSomethingSaysThatItIsAnothers(string lines, string? expected) =>
         Phone($"Testa Testsson\n{lines}\n\nErfarenhet\nTestare, Exempel AB").ShouldBe(expected);
 
+    [Theory]
+    [InlineData("Kontaktperson:\nChef Chefsson\n08-465 004 05", null)]
+    [InlineData("Närmast anhörig:\nAnna Testsson\n08-465 004 05", null)]
+    [InlineData("Vårdnadshavare:\nAnna Testsson\n08-465 004 05", null)]
+    [InlineData("Mamma: 08-465 004 05", null)]
+    [InlineData("Kontakt: Chef Chefsson, 08-465 004 05", null)]
+    [InlineData("Kontakt\nChef Chefsson\n08-465 004 05", null)]
+    [InlineData("Säljare\nChef Chefsson 08-465 004 05", null)]
+    [InlineData("Säljare\nChef Chefsson - 08-465 004 05", null)]
+    [InlineData("Säljare\n08-465 004 05 (Chef Chefsson)", null)]
+    [InlineData("Säljare\n08-465 004 05 Chef Chefsson", null)]
+    [InlineData("Säljare\nChef Chefsson, VD, 08-465 004 05", null)]
+    // Digits that cannot be read come first.
+    [InlineData("Säljare\n02031985", null)]
+    [InlineData("Säljare\nMobil: 070-111 11", null)]
+    [InlineData("Säljare\n+47 40 11 11 11 0150 Oslo", null)]
+    [InlineData("Säljare\n+358 40 123 4567 Helsingfors", "+358 40 123 4567")]
+    // The user's own name, a title and a town beside the number.
+    [InlineData("Testa Testsson 070-000 00 00", "070-000 00 00")]
+    [InlineData("Software Engineer 070-000 00 00", "070-000 00 00")]
+    [InlineData("070-000 00 00 Göteborg", "070-000 00 00")]
+    [InlineData("Säljare\n070-000 00 00 Västra Frölunda", "070-000 00 00")]
+    [InlineData("Säljare\n070-000 00 00 Dals Långed", "070-000 00 00")]
+    [InlineData("Säljare\n070-000 00 00, 412 58 Mölnlycke Fabriker", "070-000 00 00")]
+    [InlineData("Säljare\n070-000 00 00 412 58 Mölnlycke Fabriker", "070-000 00 00")]
+    [InlineData("Säljare\nStora Exempelgatan, 070-000 00 00", "070-000 00 00")]
+    [InlineData("Säljare\nTestas Exempelgata 5, 412 58 Göteborg, 070-000 00 00", "070-000 00 00")]
+    [InlineData("Säljare\n08-465 004 05 | Chef Chefsson, VD", null)]
+    [InlineData("Säljare\nFru Testa Testsson 070-000 00 00", "070-000 00 00")]
+    [InlineData("Kontakt\nTesta Testsson\n070-000 00 00", "070-000 00 00")]
+    public void Segment_ANumberAtTheTopBesideOrBelowAWord_IsReadUnlessItIsAnothers(string lines, string? expected) =>
+        Phone($"Testa Testsson\n{lines}\n\nErfarenhet\nTestare, Exempel AB").ShouldBe(expected);
+
+    // The first line is the user's, however its name is written.
+    [Theory]
+    [InlineData("Testa Testsson 070-000 00 00 LinkedIn: testa-testsson testa@example.se Åkersberga")]
+    [InlineData("Testa Testsson \u2014 070-000 00 00 \u2014 testa@example.se \u2014 Åkersberga \u2014 www.example.se")]
+    [InlineData("070-000 00 00 \u2013 linkedin.com/in/testa-0701740605 \u2013 Testa Testsson")]
+    [InlineData("Testa Testsson - 070-000 00 00 - Portfolio: example.org")]
+    public void Segment_ANumberOnTheFirstLine_IsTheUsers(string line) =>
+        Phone($"{line}\n\nUndersköterska, Exempel AB\n2021 - 2024").ShouldBe("070-000 00 00");
+
+    // No name stands at the top, so the contact lines at the end are read alone.
+    [Theory]
+    [InlineData("", "070-000 00 00", "070-000 00 00")]
+    [InlineData("", "Närmast anhörig\nAnna Andersson\n08-465 004 05", null)]
+    [InlineData("", "Referens: Anna Andersson\n08-465 004 05", null)]
+    [InlineData("", "Kontaktperson\n08-465 004 05", null)]
+    [InlineData("", "02031985", null)]
+    [InlineData("", "Mobil: 070-111 11", null)]
+    [InlineData("Referens\n\n", "070-000 00 00", null)]
+    [InlineData("Kontaktperson:\n", "070-000 00 00", null)]
+    public void Segment_WithTheNameOnlyUnderTheContactHeadingAtTheEnd_TheSameRulesHold(string above, string below, string? expected) =>
+        Phone($"Erfarenhet\nExempel AB, växel 08-465 004 05\n2019 - 2023\n\n{above}Kontakt\nTesta Testsson\ntesta@example.org\n{below}").ShouldBe(expected);
+
     // The last four stand where nothing says whose the number is.
     [Fact]
     public void InEveryLayoutWithAnothersNumberAtTheTop_ItIsReadOnlyWhereNothingSaysWhoseItIs() =>

@@ -164,12 +164,12 @@ internal static partial class ProfileLinkReader
         if (own < 0 && isTop)
             own = OwnLine(lines, ownEmail: null, hasOwnLine: false);
 
-        if (own < 0 || HoldsAnotherName(lines[own], name))
+        if (own < 0 || IsAnothers(lines[own]))
             return null;
 
         var (first, last) = PhoneNumberReader.EndsTheContactPart(lines[own].Text)
             ? (own, own)
-            : ContactPart(lines, own, ownEmail, line => HoldsAnotherName(line, name)
+            : ContactPart(lines, own, ownEmail, line => IsAnothers(line)
                 || HoldsAYear(line) || PhoneNumberReader.EndsTheContactPart(line.Text));
         var above = Next(lines, first, -1);
         var isBelowAnother = above >= 0 && NamesAnother(lines[above], name, lexicon);
@@ -203,6 +203,10 @@ internal static partial class ProfileLinkReader
         return new OwnPart(
             [.. texts], first, last,
             isBelowARole ? string.Join('\n', block.Take(above + 1).Skip(Next(lines, above, -1))) : null);
+
+        // "Anna Andersson, 08-465 004 05", "Kontakt: Anna Andersson, 08-465 004 05".
+        bool IsAnothers(Line line) =>
+            HoldsAnotherName(line, name) || new AnothersNumber([], [], name, lexicon, places).IsBesideAnothersName(line.Text);
     }
 
     // Whether no job or education goes on below the lines, and none right above them holds them: a person at an employer or a
@@ -328,6 +332,10 @@ internal static partial class ProfileLinkReader
     private static bool OpensWithARole(string line, CvParsingLexiconData lexicon, CvPlaceLexicon places) =>
         PartsOf(line, lexicon) is [var role, ..] && !ContactPatterns.TryPersonName(role, lexicon.NameParticles, out _)
         && new DottedHeader(lexicon, places).NamesARole(role, ParsedSectionKind.Experience);
+
+    /// <summary>Whether the text is a role the import knows ("Software Engineer").</summary>
+    internal static bool IsARole(string text, CvParsingLexiconData lexicon, CvPlaceLexicon places) =>
+        new DottedHeader(lexicon, places).NamesARole(text.Trim(), ParsedSectionKind.Experience);
 
     /// <summary>Whether the line opens with such a role, and holds a person beside it ("Säljare, Exempel AB (Anna Andersson)").</summary>
     internal static bool NamesAnotherBesideARole(string line, CvParsingLexiconData lexicon, CvPlaceLexicon places) =>

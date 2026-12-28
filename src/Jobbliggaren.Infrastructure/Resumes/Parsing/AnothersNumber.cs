@@ -19,13 +19,20 @@ internal sealed class AnothersNumber(
         for (var i = start; i <= line; i++)
         {
             var text = isUnderContact && i == start ? heading!.Value.InlineContent ?? string.Empty : lines[i];
-            if (HoldsAWordForAnother(text, isProse: i != line && EntryBoundaries.IsProseLine(Plain(text))))
+            if (HoldsAWordForAnother(text, isProse: i != line && EntryBoundaries.IsProseLine(Plain(text).TrimEnd(':'))))
                 return true;
         }
 
-        return IsBelongingToAName(line) || BelongsToTheLinesAround(line)
-            || (heading is not null && !isUnderContact && (PhoneNumberReader.EndsTheContactPart(lines[line]) || IsAnothersName(LineAbove(line))));
+        // The name on the CV's first line is the user's, also when it was not recognised.
+        return (Array.FindIndex(lines, text => !string.IsNullOrWhiteSpace(text)) != line && IsBesideAnothersName(lines[line]))
+            || BelongsToTheLinesAround(line)
+            || (heading is not null && line > heading.Value.Line && IsAnothersName(LineAbove(line)))
+            || (heading is not null && !isUnderContact && PhoneNumberReader.EndsTheContactPart(lines[line]));
     }
+
+    /// <summary>Whether the line is only a word for another ("Referens", "Kontaktperson:").</summary>
+    internal static bool IsALabelForAnother(string line) =>
+        ProfileLinkVocabulary.Shipped.WordsForAnother.Contains(Plain(line).TrimEnd(':').TrimEnd().ToLowerInvariant());
 
     /// <summary>
     /// Whether the line is a heading over jobs or educations that the import does not read as one, because of a mark in
@@ -66,14 +73,40 @@ internal sealed class AnothersNumber(
         && !(index + 1 < words.Length && lexicon.HeadingMap.ContainsKey($"{words[index]} {words[index + 1]}".ToLowerInvariant()))
         && !(name ?? string.Empty).Contains(words[index], StringComparison.OrdinalIgnoreCase);
 
-    // "Chef Chefsson, 08-465 004 05", "Chef Chefsson: 08-465 004 05". Beside a line between the two it may be the user's title.
-    private bool IsBelongingToAName(int line)
+    /// <summary>
+    /// "Chef Chefsson, 08-465 004 05", "Chef Chefsson 08-465 004 05", "08-465 004 05 (Chef Chefsson)". Beside a line between the
+    /// two it may be the user's title.
+    /// </summary>
+    internal bool IsBesideAnothersName(string line)
     {
-        var text = lines[line];
-        var end = text.IndexOfAny([',', ':']);
-        return end > 0 && IsAnothersName(text[..end])
-            && !text[..end].Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Any(ProfileLinkReader.IsAContactWord);
+        if (name is not null && line.Contains(name, StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        // Each number is asked with the text up to the ones beside it, so a line of many numbers is read once.
+        var runs = ContactPatterns.PhoneOverLines().Matches(line).Where(run => ContactPatterns.IsPhoneShaped(run.Value)).ToList();
+        for (var i = 0; i < runs.Count; i++)
+        {
+            var run = runs[i];
+            var start = i == 0 ? 0 : runs[i - 1].Index + runs[i - 1].Length;
+            var end = i == runs.Count - 1 ? line.Length : runs[i + 1].Index;
+            var before = line[start..run.Index].TrimEnd([.. Marks]);
+            // A postal code at the end of the run has its town after it.
+            var after = PhoneNumberReader.IsWhole(run.Value) ? line[(run.Index + run.Length)..end].TrimStart([.. Marks]) : string.Empty;
+            if (Names(before[(before.LastIndexOfAny([',', ':', '|']) + 1)..]) || Names(before.Split(',', ':')[0]) || Names(after.Split(',', '|')[0].TrimEnd([.. Marks])))
+                return true;
+        }
+
+        return false;
+
+        bool Names(string text) => IsAnothersName(text) && !ProfileLinkReader.IsARole(text, lexicon, places)
+            && text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries) is var words
+            && !words.Any(ProfileLinkReader.IsAContactWord)
+            && !ProfileLinkVocabulary.Shipped.WordsBeforeAPlace.Contains(words[0].ToLowerInvariant())
+            && !new EmployerFirstHeader(lexicon, places).IsPlace(text);
     }
+
+    // What can stand between a number and a name beside it.
+    private const string Marks = " \t\u00a0()-\u2013\u2014:,|.";
 
     // The number stands below a company's name or a title that names somebody else. Or it stands apart from the lines at the
     // top, with a name first or a job's period further down.

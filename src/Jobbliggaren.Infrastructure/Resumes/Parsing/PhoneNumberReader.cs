@@ -75,14 +75,18 @@ internal static partial class PhoneNumberReader
             }
 
             var number = EndsAUserName(text, run.Index) ? null : isRefused ? BrokenNumber(covered, run) : WithoutOtherDigits(run.Value.Trim());
-            if (number is not null && !hasPassedOne)
-            {
-                if (mayBeAnothers?.Invoke(text.AsSpan(0, run.Index).Count('\n')) != true)
-                    return number;
+            // A date without marks or half a number is none, and the next one in the CV is likely somebody else's.
+            if (number is not null && !IsWhole(number))
+                number = null;
 
-                var mine = Own().ToList();
-                return mine.SelectMany(NumbersIn).FirstOrDefault(one => one is not null) ?? BelowTheAddress(text, mine);
+            if (number is not null && mayBeAnothers?.Invoke(text.AsSpan(0, run.Index).Count('\n')) == true)
+            {
+                hasPassedOne = true;
+                break;
             }
+
+            if (number is not null && !hasPassedOne)
+                return number;
 
             var parts = Own().ToList();
             var own = parts.SelectMany(NumbersIn).ToList();
@@ -105,6 +109,10 @@ internal static partial class PhoneNumberReader
         IEnumerable<ProfileLinkReader.OwnPart> Own() =>
             ownParts.Where(part => part.Title is null || text.Contains(part.Title, StringComparison.Ordinal));
     }
+
+    /// <summary>The first number in contact lines that stand alone, when it is surely one and nothing says that it is another's.</summary>
+    internal static string? FirstUnder(string[] lines, Func<int, bool> mayBeAnothers) =>
+        First(lines, lines.Length, [], mayBeAnothers) is { } number && IsWholeByItself(number) ? number : null;
 
     // Whether digits and a slash, a full stop or a comma stand in front of the run, on its line, and it is too short or too
     // long to be a number of its own: "070/000 00 00", "(070) / 000 00 00". "1990/070-000 00 00" holds a whole one.
@@ -344,7 +352,7 @@ internal static partial class PhoneNumberReader
 
     // ── What a whole number looks like ──────────────────────────────────────────────────────────────
 
-    private static bool IsWhole(string run) =>
+    internal static bool IsWhole(string run) =>
         LengthOf(run) is var length && Digits(run).Length is var digits && digits >= length.Min && digits <= length.Max;
 
     private static bool IsMobileNumber(string run) =>
@@ -553,8 +561,11 @@ internal static partial class PhoneNumberReader
     [GeneratedRegex(@"\b(?:lgh|lägenhet)\.?\s*(?:nr\.?\s*)?\d{4}(?!\d)", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
     private static partial Regex FlatNumber();
 
-    // "+47 40 11 11 11 412 58 Göteborg".
-    [GeneratedRegex(@"(?:\+|(?<!\d[ \t\u00a0()\-]{0,3})00)(?!46)[\d \t\u00a0()\-]{8,24}?[ \t\u00a0](?<code>\d{3} \d{2})(?=[ \t\u00a0]+\p{Lu}\p{Ll})", RegexOptions.CultureInvariant)]
+    // "+47 40 11 11 11 412 58 Göteborg", "+47 40 11 11 11 0150 Oslo". "+358 40 123 4567 Testa" ends with the number's own digits.
+    [GeneratedRegex(
+        @"(?:\+|(?<!\d[ \t\u00a0()\-]{0,3})00)(?!46)(?:[\d \t\u00a0()\-]{8,24}?[ \t\u00a0](?<code>\d{3} \d{2})"
+        + @"|(?:[ \t\u00a0()\-]{0,2}\d){10,12}[ \t\u00a0]+(?<code>\d{4,5}))(?=[ \t\u00a0]+\p{Lu}\p{Ll})",
+        RegexOptions.CultureInvariant)]
     private static partial Regex PostalCodeAfterAForeignNumber();
 
     [GeneratedRegex(@"\s+", RegexOptions.CultureInvariant)]

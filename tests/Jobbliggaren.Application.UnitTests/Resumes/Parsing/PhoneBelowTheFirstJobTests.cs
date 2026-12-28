@@ -336,6 +336,7 @@ public class PhoneBelowTheFirstJobTests
     [InlineData("Säljare\nMontör\nTesta Testsson\n070-000 00 00\n\nErfarenhet\nTestare, Exempel AB")]
     [InlineData("Testa Testsson\nErfaren säljare som 2015 - 2020 ledde en butik i Göteborg.\n070-000 00 00\ntesta@example.org\n\nErfarenhet\nTestare, Exempel AB")]
     [InlineData("Testa Testsson\n\nErfaren säljare som 2015 - 2020 ledde en butik i Göteborg.\n\nKontakt\n070-000 00 00\nkattis85@example.org\n\nErfarenhet\nTestare, Exempel AB")]
+    [InlineData("Kontakt\ntesta@example.org\n\nChef Chefsson\n\nTesta Testsson\n070-000 00 00\n\nErfarenhet\nTestare, Exempel AB")]
     public void Segment_WhereNothingSaysThatTheNumberIsAnothers_ItIsRead(string cv) => Phone(cv).ShouldBe("070-000 00 00");
 
     // Known limits: the user's own number is empty.
@@ -407,6 +408,7 @@ public class PhoneBelowTheFirstJobTests
     [InlineData("Testa Testsson\n\nErfarenhet\nTestare, Exempel AB\n2019-01 - 2021-12\n\nKontakt\ntesta@example.org\n\nNärmaste chef: 08-465 004 05")]
     [InlineData("Testa Testsson\n\nErfarenhet\nTestare, Exempel AB\n2019-01 - 2021-12\n\nKontakt\ntesta@example.org\nSambo: 08-465 004 05")]
     [InlineData("Testa Testsson\n\nErfarenhet\nTestare, Exempel AB\n2019-01 - 2021-12\n\nKontakt\nKontoret\n08-465 004 05\ntesta@example.org")]
+    [InlineData("Testa Testsson\n\nErfarenhet\nChaufför på Testsson\n2016 - 2019\ntestsson@example.org\n08-465 004 05")]
     public void Segment_AnothersNumberAmongTheUsersOwnLines_IsNotRead(string cv) => Phone(cv).ShouldBeNull();
 
     [Theory]

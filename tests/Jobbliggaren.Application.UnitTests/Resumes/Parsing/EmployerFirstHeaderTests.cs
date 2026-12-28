@@ -125,10 +125,8 @@ public class EmployerFirstHeaderTests
     [InlineData("Exempel AB, Stockholm, Sverige", "Exempel AB", "Stockholm, Sverige")]
     [InlineData("Exempel AB, göteborg", "Exempel AB", "göteborg")]
     [InlineData("AB-montör, Exempel Cars", "AB-montör", "Exempel Cars")]
-    [InlineData("Exempel Vård i Fokus AB - Undersköterska", "Exempel Vård i Fokus AB", "Undersköterska")]
     [InlineData("Exempel SE - Utvecklare", "Exempel SE", "Utvecklare")]
     [InlineData("Lagerarbetare Bolaget - Exempel Cars", "Lagerarbetare Bolaget", "Exempel Cars")]
-    [InlineData("Exempel Cars - Montör", "Exempel Cars", "Montör")]
     [InlineData("Konsult hos Exempel AB", "Konsult", "Exempel AB")]
     [InlineData("Montör, Exempel AB", "Montör", "Exempel AB")]
     public void Segment_AHeaderTheVocabularyDoesNotDecide_ReadsAsBefore(string header, string title, string organization)

@@ -241,7 +241,7 @@ literal "no" on every row forever, which is a decoration rather than a measureme
 - `docx-table-label-first-with-blanks` — the same table body with formatted empty paragraphs added — isolates BLANK LINES
 - `docx-role-first-with-blanks` — blank paragraphs AND role-first header lines — the PROMOTE-level control
 - `docx-role-first-no-blanks` — role-first header lines with NO blank paragraphs — separates entry-boundary loss from header order
-- `docx-company-first-header` — the field-bearing line written COMPANY-first — the slots come out swapped where no vocabulary knows the employer
+- `docx-company-first-header` — the field-bearing line written COMPANY-first — the slots come out swapped where no vocabulary knows the employer or the role
 - `docx-irreducible-unattributed-experience` — the clean promote control plus ONE experience block that names no employer
 - `docx-intro-above-entries-with-blanks` — the clean promote control plus ONE intro paragraph under the experience heading
 - `docx-description-paragraph-with-blanks` — the clean promote control with each bullet written as its own paragraph below its header block
@@ -388,7 +388,7 @@ read as kept. A row that did not promote is `—` in every count, never `0`.
 | 24 | `docx-table-label-first-with-blanks` | 8 | 8 | 0 | 0 | 0 | 0 |
 | 25 | `docx-role-first-with-blanks` | 8 | 8 | 0 | 0 | 0 | 0 |
 | 26 | `docx-role-first-no-blanks` | 8 | 8 | 0 | 0 | 0 | 0 |
-| 27 | `docx-company-first-header` | 8 | 5 | 3 | 0 | 0 | 0 |
+| 27 | `docx-company-first-header` | 8 | 6 | 2 | 0 | 0 | 0 |
 | 28 | `docx-irreducible-unattributed-experience` | 9 | 8 | 0 | 1 | 0 | 0 |
 | 29 | `docx-intro-above-entries-with-blanks` | 8 | 8 | 0 | 0 | 0 | 0 |
 | 30 | `docx-description-paragraph-with-blanks` | 8 | 8 | 0 | 0 | 0 | 0 |
@@ -449,7 +449,6 @@ One row per block that is not its own field on a promoted row.
 | `pdf-decorated-heading-glue` | Employment | Västra Götalandsregionen | **InAnotherSection** | Summary | — | — |
 | `pdf-decorated-heading-glue` | Employment | Consid AB | **InAnotherSection** | Summary | — | — |
 | `pdf-decorated-heading-glue` | Employment | Sigma IT | **InAnotherSection** | Summary | — | — |
-| `docx-company-first-header` | Employment | Volvo Cars | **InItsSectionNotAsItsField** | Experience | — | — |
 | `docx-company-first-header` | Employment | Sigma IT | **InItsSectionNotAsItsField** | Experience | — | — |
 | `docx-company-first-header` | Education | Hvitfeldtska gymnasiet | **InItsSectionNotAsItsField** | Education | — | — |
 | `docx-irreducible-unattributed-experience` | UnattributedExperience | Frilansande systemutvecklare | **DemotedToFreeSection** | ARBETSLIVSERFARENHET | yes | yes |
@@ -703,7 +702,7 @@ published one table up, per case, in §2's fidelity verdict. Resolve it there.
 | `docx-role-first-no-blanks` | Education | Göteborgs universitet | yes | yes | yes | yes | — | **Survived** |
 | `docx-role-first-no-blanks` | Education | Hvitfeldtska gymnasiet | yes | yes | yes | yes | — | **Survived** |
 | `docx-company-first-header` | Employment | Klarna AB | yes | yes | yes | yes | — | **Survived** |
-| `docx-company-first-header` | Employment | Volvo Cars | yes | yes | no | yes | — | **RetainedButOrphaned** |
+| `docx-company-first-header` | Employment | Volvo Cars | yes | yes | yes | yes | — | **Survived** |
 | `docx-company-first-header` | Employment | Västra Götalandsregionen | yes | yes | yes | yes | — | **Survived** |
 | `docx-company-first-header` | Employment | Consid AB | yes | yes | yes | yes | — | **Survived** |
 | `docx-company-first-header` | Employment | Sigma IT | yes | yes | no | yes | — | **RetainedButOrphaned** |

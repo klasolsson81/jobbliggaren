@@ -188,17 +188,23 @@ internal readonly partial struct DottedHeader(CvParsingLexiconData lexicon, CvPl
         line.Length <= MaxLineLength && Names(line) is [var first, ..] && NamesARole(first, ParsedSectionKind.Experience);
 
     /// <summary>
-    /// The first name in the line opens with the name of an occupation, whatever follows it: "Butiksbiträde m.m.",
-    /// "Testledare och kassör". A sentence can open with one too ("Testledare med tio års erfarenhet.").
+    /// The line opens with the name of an occupation, whatever follows it: "Butiksbiträde m.m.", "Bitr. rektor m.m.",
+    /// "Säljare/kassör". A sentence can open with one too ("Testledare med tio års erfarenhet."). A line no vocabulary can
+    /// read may do so.
     /// </summary>
-    internal bool OpensWithAnOccupation(string line) =>
-        line.Length <= MaxLineLength
-        && CanBeNormalized(line)
-        && Names(line) is [var first, ..]
-        && (NamesARole(first, ParsedSectionKind.Experience)
-            || OpensWithAnOccupation(
-                OccupationTitles.WithoutLeadingModifiers(first).Split([' ', '/'], StringSplitOptions.RemoveEmptyEntries),
-                LongestTitleInFront));
+    internal bool OpensWithAnOccupation(string line)
+    {
+        if (line.Length > MaxLineLength)
+            return false;
+
+        // The words as they stand, because a name can hold a full stop, a comma or "i" that ends the first name of the line.
+        return !CanBeNormalized(line)
+            || Opens(line, [' '])
+            || (Names(line) is [var first, ..] && Opens(first, [' ', '/']));
+
+        static bool Opens(string text, char[] between) => OpensWithAnOccupation(
+            OccupationTitles.WithoutLeadingModifiers(text).Split(between, StringSplitOptions.RemoveEmptyEntries), LongestOccupation);
+    }
 
     /// <summary>The line says something besides a date.</summary>
     internal bool NamesAnything(string line) => line.Length > MaxLineLength || Names(line).Count > 0;
@@ -262,6 +268,22 @@ internal readonly partial struct DottedHeader(CvParsingLexiconData lexicon, CvPl
         && CanBeNormalized(line)
         && ((OccupationTitles.Contains(first) && IsEmployer(second)) || (IsEmployer(first) && OccupationTitles.Contains(second)));
 
+    /// <summary>
+    /// The text opens or ends as a role does ("Testledare i kassan", "Testarbetsledare"), so it is not taken for the name
+    /// of an employer (#2556).
+    /// </summary>
+    internal bool OpensOrEndsAsARole(string text)
+    {
+        if (text.Length > MaxLineLength || !CanBeNormalized(text) || OpensWithAWordOfItsOwn(text))
+            return true;
+
+        var word = text[(text.LastIndexOf(' ') + 1)..];
+        return Enumerable.Range(0, Math.Max(0, word.Length - ShortestEnding + 1))
+            .Any(start => OccupationTitles.Contains(word[start..]));
+    }
+
+    private const int ShortestEnding = 5;
+
     /// <summary>The text is a role the vocabularies know, or under an education heading a degree.</summary>
     internal bool NamesARole(string text, ParsedSectionKind kind) =>
         CanBeNormalized(text)
@@ -300,9 +322,12 @@ internal readonly partial struct DottedHeader(CvParsingLexiconData lexicon, CvPl
 
     private static bool OpensWithAnOccupation(string[] words, int longest) =>
         Enumerable.Range(1, Math.Min(longest, words.Length))
-            .Any(count => OccupationTitles.Contains(string.Join(' ', words[..count])));
+            .Any(count => OccupationTitles.Contains(string.Join(' ', words[..count]).TrimEnd(',')));
 
     private const int LongestTitleInFront = 3;
+
+    // In words. The one name that is longer opens with a shorter one.
+    private const int LongestOccupation = 8;
 
     private bool IsSchoolName(string side) => lexicon.IsSchoolName(side, EmployerFirst.IsPlace);
 

@@ -517,7 +517,10 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
             Occurrence Read(IReadOnlyList<CvLine> body) => ReadOccurrence(splitBody(body), kind, segment.Heading, vocabulary);
             var occurrence = readsDots ? ReadWithDots(segment.BodyLines, kind, vocabulary, Read) : Read(segment.BodyLines);
             readsADot |= occurrence.ReadsADot;
-            entries.AddRange(occurrence.Entries);
+            // After the choice between the readings with and without a dot, which compares the fields as they were read.
+            entries.AddRange(kind == ParsedSectionKind.Experience
+                ? WithEmployersFirst(occurrence.Entries, vocabulary)
+                : occurrence.Entries);
             if (occurrence.Routed.Count > 0)
                 routed.Add(new ParsedSection(segment.Heading, occurrence.Routed));
         }

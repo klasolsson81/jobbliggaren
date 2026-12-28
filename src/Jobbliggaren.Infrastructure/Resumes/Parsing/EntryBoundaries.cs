@@ -587,6 +587,9 @@ internal readonly struct EntryVocabulary(CvParsingLexiconData lexicon, CvPlaceLe
     /// <summary>The field names a university or a högskola, and nothing else (#2420).</summary>
     internal bool IsSchool(string field) => lexicon.IsSchool(field);
 
+    /// <summary>The field opens with a form of employment and names no employer ("Praktikant", #2556).</summary>
+    internal bool OpensWithAnEmploymentForm(string field) => lexicon.OpensWithAnEmploymentForm(field);
+
     /// <summary>"Exempel AB, Göteborg": the first field names an organisation and the second a place.</summary>
     internal bool IsEmployerLine(string line) =>
         CvLineShapes.TryReadHeaderFields(line, out var first, out var second, out _)

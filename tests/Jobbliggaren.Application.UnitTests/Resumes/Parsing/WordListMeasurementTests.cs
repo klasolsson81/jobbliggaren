@@ -27,12 +27,15 @@ public partial class WordListMeasurementTests
         string[] everyPair =
         [
             "Jobs: 650500",
-            "better: 175270",
-            "a right field lost under limit 1: 2930",
-            "of them in a CV that is saved: 2570",
+            "better: 175372",
+            "a right field lost under limit 1: 3098",
+            "of them in a CV that is saved: 2738",
+            "a right field lost under the order of the jobs: 895",
+            "of them in a CV that is saved: 895",
+            "a false entry more under the order of the jobs: 139",
             "saved before, held back now: 2272",
             "saved before with an entry that was right, held back now: 252",
-            "held back before, saved now: 168",
+            "held back before, saved now: 156",
             "a word in no field: 0",
             "Educations: 195108",
             "better: 28274",
@@ -46,9 +49,12 @@ public partial class WordListMeasurementTests
         string[] every23rd =
         [
             "Jobs: 28283",
-            "better: 7577",
-            "a right field lost under limit 1: 118",
-            "of them in a CV that is saved: 101",
+            "better: 7584",
+            "a right field lost under limit 1: 122",
+            "of them in a CV that is saved: 105",
+            "a right field lost under the order of the jobs: 35",
+            "of them in a CV that is saved: 35",
+            "a false entry more under the order of the jobs: 7",
             "saved before, held back now: 106",
             "saved before with an entry that was right, held back now: 12",
             "held back before, saved now: 7",
@@ -78,9 +84,12 @@ public partial class WordListMeasurementTests
             "of them in a CV that is saved: 42",
             "a right field lost under limit 4: 108",
             "of them in a CV that is saved: 108",
-            "a false entry more under limit 3: 20",
+            "a right field lost under the order of the jobs: 84",
+            "of them in a CV that is saved: 84",
+            "a false entry more under limit 3: 38",
             "a false entry more under limit 4: 72",
             "a false entry more under limit 5: 16",
+            "a false entry more under the order of the jobs: 66",
             "saved before, held back now: 0",
             "saved before with an entry that was right, held back now: 0",
             "held back before, saved now: 0",
@@ -293,7 +302,7 @@ public partial class WordListMeasurementTests
 
         return report;
 
-        static string Name(int limit) => limit == 0 ? "no limit" : $"limit {limit}";
+        static string Name(int limit) => limit switch { 0 => "no limit", JobOrder => "the order of the jobs", _ => $"limit {limit}" };
 
         void Add(string what, int count) => report.Add(string.Create(CultureInfo.InvariantCulture, $"{what}: {count}"));
     }
@@ -365,7 +374,7 @@ public partial class WordListMeasurementTests
             var had = Fields(written, was[i]);
             var has = Fields(written, now[i]);
             if (Enumerable.Range(0, 3).Any(field => had[field] && !has[field]))
-                limits.Add(written.Limit);
+                limits.Add(LimitOf(layout, written));
             else if (had[3] && !has[3])
                 limits.Add(LimitOf(layout));
         }
@@ -373,7 +382,17 @@ public partial class WordListMeasurementTests
         return limits;
     }
 
-    private static int LimitOf(Layout layout) => layout.Entries.Max(entry => entry.Limit);
+    private static int LimitOf(Layout layout) =>
+        layout.Entries.Max(entry => entry.Limit) is > 0 and var limit ? limit : layout.Entries.Max(entry => LimitOf(layout, entry));
+
+    // No limit of the list's (#2556, ADR 0193): a job with an employer no vocabulary knows first is turned only where nothing
+    // in its section speaks against it. The list is what shows the next job, with its role first, or that a role is text.
+    private const int JobOrder = 6;
+
+    private static int LimitOf(Layout layout, Entry entry) =>
+        entry.Limit == 0 && !layout.IsEducation
+        && layout.Body.IndexOf(entry.Employer, StringComparison.Ordinal) < layout.Body.IndexOf(entry.Role, StringComparison.Ordinal)
+            ? JobOrder : entry.Limit;
 
     // Each a number that should be high: right fields, wrong fields, false entries, lines in another entry, lines in the right one.
     private static int[] Score(Layout layout, Reading reading)

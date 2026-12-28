@@ -896,8 +896,8 @@ public class HeadingDrivenResumeSegmenterTests
         // Regression (reported layout-split bug): a header that packs the period on the same
         // line as the role/company ("Plasman — Operatör 2005 – nu") previously put the trailing
         // date into the organization slot ("Operatör 2005 – nu"). The date must be stripped from
-        // the title/organization fields and recovered as the Period instead. The slot ORDER
-        // (role vs company) is intentionally NOT corrected — the user edits it in the gap-fill.
+        // the title/organization fields and recovered as the Period instead. "Operatör" is a known
+        // role, so the employer in front of it is read as the employer (#2556, ADR 0193).
         const string cv =
             """
             Anna Andersson
@@ -912,8 +912,8 @@ public class HeadingDrivenResumeSegmenterTests
 
         var exp = result.Content.Experience.ShouldHaveSingleItem();
         // ShouldBe pins the exact values, proving no date bled into either field.
-        exp.Title.ShouldBe("Plasman");
-        exp.Organization.ShouldBe("Operatör");
+        exp.Title.ShouldBe("Operatör");
+        exp.Organization.ShouldBe("Plasman");
         // "nu" is now a recognised present-token, so the whole range is captured as the period.
         exp.Period.ShouldNotBeNull();
         exp.Period.ShouldContain("2005");
@@ -1562,7 +1562,7 @@ public class HeadingDrivenResumeSegmenterTests
     [InlineData("Operatör - Acme AB", "Operatör", "Acme AB")]
     [InlineData("Klarna AB - Backend-utvecklare", "Backend-utvecklare", "Klarna AB")]
     [InlineData("Verkstaden AB, Göteborg", null, "Verkstaden AB, Göteborg")]
-    [InlineData("Volvo Cars - Montör", "Volvo Cars", "Montör")]
+    [InlineData("Volvo Cars - Montör", "Montör", "Volvo Cars")]
     public void Segment_SameHeaderLine_SplitsIdentically_WhicheverLineCarriesIt(
         string headerLine, string? expectedTitle, string expectedOrganization)
     {
@@ -1572,8 +1572,8 @@ public class HeadingDrivenResumeSegmenterTests
         // Rows 2 and 3 are decided by the vocabularies. Row 3 (#2353, ADR 0193): an organisation form and a
         // known place name the employer and no role. Row 2 (#2420, ADR 0193's amendment 2026-12-25): the
         // first field is an organisation and nothing else, and the second is no organisation, no part of one
-        // and no place. Row 4 has no such evidence, so its order is not guessed (senior-cto-advisor
-        // 2026-06-23) and the employer stays in the role slot: accepted and known (ADR 0202 (b)).
+        // and no place. Row 4 (#2556, ADR 0193): no vocabulary knows the employer, but the second field is a
+        // known role with its period beside it.
         // Row 1 must never flip: it is the correctly ordered control.
         var periodFirst = _sut.Segment(
             $"""

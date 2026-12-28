@@ -5,7 +5,7 @@ using Shouldly;
 namespace Jobbliggaren.Application.UnitTests.Resumes.Parsing;
 
 /// <summary>
-/// #2420, #2574: the shipped lexicon's v10 to v12 words that decide which side of a header is which, and the
+/// #2420, #2574: the shipped lexicon's v10 to v13 words that decide which side of a header is which, and the
 /// loader's refusals for a word that could never match.
 /// </summary>
 public class CvHeaderOrderWordsTests
@@ -141,6 +141,7 @@ public class CvHeaderOrderWordsTests
         Lexicon.WorkplacePrepositions.Count.ShouldBe(15);
         Lexicon.RegionCodeForms.Count.ShouldBe(3);
         Lexicon.UnitEndings.Count.ShouldBe(14);
+        Lexicon.EmploymentForms.Count.ShouldBe(44);
         Lexicon.SchoolSuffixes.Count.ShouldBe(5);
         Lexicon.SchoolEndings.Count.ShouldBe(2);
         Lexicon.StudyEndings.Count.ShouldBe(13);
@@ -155,6 +156,7 @@ public class CvHeaderOrderWordsTests
     // No listed organisation form, so no organisation ends in it.
     [InlineData("""{ "regionCodeForms": ["DK"] }""", "can never match")]
     [InlineData("""{ "unitEndings": ["a|b"] }""", "can never match")]
+    [InlineData("""{ "employmentForms": ["extra jobb"] }""", "can never match")]
     public void Load_RefusesAWordThatCouldNeverMatch(string headerOrder, string reason) =>
         Should.Throw<InvalidOperationException>(() => LoadWith(headerOrder)).Message.ShouldContain(reason);
 

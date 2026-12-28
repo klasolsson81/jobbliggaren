@@ -74,8 +74,8 @@ internal static class JobRuns
 
     // "2020 – 2023" over "Testledare - Prov AB". The sentence may be the header of the period below it ("Testare,
     // Exempelskolan."), and then each job's date is the one below it. So the sentence must not split into two fields, the
-    // next period must not stand directly below the first header, and no job may hold a second date, of any kind: it is
-    // that job's own, or that of a job which was not cut from it.
+    // next period must not stand directly below the first header, and no job may hold a second date DottedHeader sees: it
+    // is that job's own, or that of a job which was not cut from it. "Nuvarande" and "Sommaren 14" are none.
     private static bool PeriodsStandAboveTheirJobs(string sentence, IReadOnlyList<IReadOnlyList<CvLine>> jobs) =>
         !CvLineShapes.TryReadHeaderFields(WithoutItsMark(sentence), out _, out _, out _)
         && (jobs.Count == 1 || jobs[0].Count > 2)

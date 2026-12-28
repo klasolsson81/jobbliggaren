@@ -321,13 +321,10 @@ internal static class PdfPigOpenXmlCvTextExtractor
 
     private static readonly Uri PackageRoot = new("/", UriKind.Relative);
 
-    private static readonly HashSet<string> MainPartRelationshipTypes = new(StringComparer.Ordinal)
-    {
-        "http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument",
-        "http://purl.oclc.org/ooxml/officeDocument/relationships/officeDocument",
-    };
+    private const string MainPartRelationshipType =
+        "http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument";
 
-    // #1810: the transitional relationship types of Word's stories outside the main one.
+    // #1810: the relationship types of Word's stories outside the main one.
     private static readonly HashSet<string> OtherStoryRelationshipTypes = new(StringComparer.Ordinal)
     {
         "http://schemas.openxmlformats.org/officeDocument/2006/relationships/header",
@@ -384,7 +381,7 @@ internal static class PdfPigOpenXmlCvTextExtractor
             var listItems = new DocxListItems();
             using (var partStream = entry.Open())
             using (var cappedStream = new ByteCappedReadStream(partStream, budget, MaxDecompressedMainPartBytes))
-            using (var reader = XmlReader.Create(cappedStream, HardenedXmlSettings()))
+            using (var reader = DocxXmlReader.Create(cappedStream, HardenedXmlSettings()))
             {
                 new StoryReader(mainStory, mainRevision, aside, listItems) { Unread = unread }.Read(reader, cancellationToken);
             }
@@ -440,14 +437,14 @@ internal static class PdfPigOpenXmlCvTextExtractor
 
         using var partStream = relationships.Open();
         using var cappedStream = new ByteCappedReadStream(partStream, new ByteBudget(MaxDecompressedDocumentBytes));
-        using var reader = XmlReader.Create(cappedStream, HardenedXmlSettings());
+        using var reader = DocxXmlReader.Create(cappedStream, HardenedXmlSettings());
         for (var scanned = 0; scanned < MaxRelationshipsScanned && reader.Read();)
         {
             if (!IsRelationship(reader))
                 continue;
 
             scanned++;
-            if (!MainPartRelationshipTypes.Contains(reader.GetAttribute("Type") ?? string.Empty)
+            if (DocxXmlReader.RelationshipType(reader) != MainPartRelationshipType
                 || reader.GetAttribute("TargetMode") == "External"
                 || reader.GetAttribute("Target") is not { Length: > 0 } target)
                 continue;
@@ -511,7 +508,7 @@ internal static class PdfPigOpenXmlCvTextExtractor
         {
             using var partStream = relationships.Open();
             using var cappedStream = new ByteCappedReadStream(partStream, budget);
-            using var reader = XmlReader.Create(cappedStream, HardenedXmlSettings());
+            using var reader = DocxXmlReader.Create(cappedStream, HardenedXmlSettings());
             var scanned = 0;
             while (reader.Read())
             {
@@ -525,7 +522,7 @@ internal static class PdfPigOpenXmlCvTextExtractor
                     break;
                 }
 
-                var type = reader.GetAttribute("Type") ?? string.Empty;
+                var type = DocxXmlReader.RelationshipType(reader);
                 package.HasUnreadPart |= stories.Count >= MaxOtherStories && OtherStoryRelationshipTypes.Contains(type);
                 if (holdNoDocument?.Contains(reader.GetAttribute("Id") ?? string.Empty) == true
                     && Target(package, partUri, reader) is { } withoutDocument)
@@ -573,7 +570,7 @@ internal static class PdfPigOpenXmlCvTextExtractor
         {
             using var partStream = part.Open();
             using var cappedStream = new ByteCappedReadStream(partStream, budget);
-            using var reader = XmlReader.Create(cappedStream, settings);
+            using var reader = DocxXmlReader.Create(cappedStream, settings);
             while (reader.Read())
             {
             }
@@ -627,7 +624,7 @@ internal static class PdfPigOpenXmlCvTextExtractor
                 package.PartsRead.Add(story.Entry);
                 using var partStream = story.Entry.Open();
                 using var cappedStream = new ByteCappedReadStream(partStream, budget);
-                using var reader = XmlReader.Create(cappedStream, HardenedXmlSettings());
+                using var reader = DocxXmlReader.Create(cappedStream, HardenedXmlSettings());
                 var unread = new DocxUnreadContent(countsPictures: false);
                 new StoryReader(builder, revision, aside) { Unread = unread }.Read(reader, cancellationToken);
                 package.HasUnreadPart |= unread.Any;
@@ -664,7 +661,7 @@ internal static class PdfPigOpenXmlCvTextExtractor
             {
                 using var partStream = drawing.Entry.Open();
                 using var cappedStream = new ByteCappedReadStream(partStream, budget);
-                using var reader = XmlReader.Create(cappedStream, HardenedXmlSettings());
+                using var reader = DocxXmlReader.Create(cappedStream, HardenedXmlSettings());
                 while (reader.Read())
                 {
                     cancellationToken.ThrowIfCancellationRequested();
@@ -686,7 +683,7 @@ internal static class PdfPigOpenXmlCvTextExtractor
         {
             using var partStream = styles.Entry.Open();
             using var cappedStream = new ByteCappedReadStream(partStream, budget);
-            using var reader = XmlReader.Create(cappedStream, HardenedXmlSettings());
+            using var reader = DocxXmlReader.Create(cappedStream, HardenedXmlSettings());
             return DocxListStyles.Read(reader, cancellationToken);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)

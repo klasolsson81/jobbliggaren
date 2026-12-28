@@ -40,7 +40,6 @@ internal sealed class DocxUnreadContent(bool countsPictures)
     private const string OfficeNamespace = "urn:schemas-microsoft-com:office:office";
 
     private const string RelationshipsNamespace = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
-    private const string StrictRelationshipsNamespace = "http://purl.oclc.org/ooxml/officeDocument/relationships";
 
     private const double EmusPerTwip = 635;
 
@@ -256,8 +255,7 @@ internal sealed class DocxUnreadContent(bool countsPictures)
         if (!NoDocument.Contains(reader.GetAttribute("ProgID")))
             return false;
 
-        if ((reader.GetAttribute("id", RelationshipsNamespace)
-            ?? reader.GetAttribute("id", StrictRelationshipsNamespace)) is { } part)
+        if (reader.GetAttribute("id", RelationshipsNamespace) is { } part)
             _holdNoDocument.Add(part);
         return true;
     }
@@ -342,8 +340,10 @@ internal sealed class DocxUnreadContent(bool countsPictures)
     private static int? TextOverLargePictures(Drawing drawing, double limit) =>
         drawing.Pictures.Where(picture => picture.Area >= limit).Select(picture => (int?)(drawing.Text - picture.TextBefore)).Min();
 
+    // A Strict file gives the unit: "595.30pt" (#2465).
     private static double Twips(XmlReader reader, string attribute, double otherwise) =>
-        Number(reader.GetAttribute(attribute, WordNamespace)) ?? otherwise;
+        reader.GetAttribute(attribute, WordNamespace) is not { } size ? otherwise
+            : Number(size) ?? (Length(size) is > 0 and var length ? length : otherwise);
 
     private static double Emus(XmlReader reader, string attribute) =>
         (Number(reader.GetAttribute(attribute)) ?? 0) / EmusPerTwip;

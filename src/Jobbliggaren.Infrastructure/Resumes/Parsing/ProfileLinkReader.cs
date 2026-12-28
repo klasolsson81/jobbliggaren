@@ -323,7 +323,7 @@ internal static partial class ProfileLinkReader
 
     /// <summary>
     /// Whether everything on the line may stand among the user's contact details: a detail with at most a word for one, the
-    /// user's name, a place, a street, or a title that the import knows. "Kontoret" and "Sambo: 08-465 004 05" may be another's.
+    /// user's name, a place, a street, a title that the import knows, or a word about the user ("Körkort B"). "Kontoret" and "Sambo: 08-465 004 05" may be another's.
     /// Digits alone and a whole sentence name nobody.
     /// </summary>
     internal static bool HoldsOnlyContactDetails(string text, string name, CvParsingLexiconData lexicon, CvPlaceLexicon places)
@@ -338,13 +338,21 @@ internal static partial class ProfileLinkReader
         var header = new EmployerFirstHeader(lexicon, places);
         return line.IsCaption || IsADate(line) || (line.HoldsProse && text.TrimEnd().EndsWith('.')) || !line.Items.Where((item, i) => !MayStand(item) && !IsACountry(item, i)).Any();
 
-        bool MayStand(Item item) => item.IsEmpty || item.IsContactText || !item.Text.Any(char.IsLetter) || IsAPlace(item)
+        bool MayStand(Item item) => item.IsEmpty || item.IsContactText || !item.Text.Any(char.IsLetter) || IsAPlace(item) || IsAboutTheUser(item.Text)
             || (item.IsName ? IsAFormOf(item.Words[0], name) || IsARole(item.Text, lexicon, places)
                 : item.Links.Count == 0 && item.Words is [var word] && (IsDetailCaption(word) || IsARole(word, lexicon, places)
                     || (char.IsLetter(word[0]) && char.IsAsciiDigit(word[^1]) && !EntryBoundaries.IsProseLine(word))));
 
         bool IsAPlace(Item item) => header.IsPlace(item.Text) || (item.Text.Trim().Split(' ') is [var direction, _]
             && ProfileLinkVocabulary.Shipped.WordsBeforeAPlace.Contains(direction.ToLowerInvariant()));
+
+        // "Körkort B", "Nationalitet: Svensk", "LinkedIn: Testa Testsson", "Säljare och projektledare".
+        bool IsAboutTheUser(string item) =>
+            (item.Split([' ', ':'], StringSplitOptions.RemoveEmptyEntries) is { Length: <= 2 } words
+                && Array.Exists(words, word => ProfileLinkVocabulary.Shipped.WordsAboutTheUser.Contains(word.ToLowerInvariant())))
+            || IsDetailCaption(item)
+            || (item.Split(':') is [var service, var user] && IsServiceCaption(service) && IsAFormOf(user.Trim(), name))
+            || (item.Split([" och ", " and ", " & "], StringSplitOptions.None) is { Length: > 1 } roles && Array.TrueForAll(roles, role => IsARole(role, lexicon, places)));
 
         // "Göteborg, Sverige".
         bool IsACountry(Item item, int at) => at > 0 && at == line.Items.Count - 1 && item.Words is [var word]

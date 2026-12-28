@@ -410,4 +410,40 @@ public class PhoneBelowTheFirstJobTests
         Phone($"Testa Testsson\n{number}\n\nErfarenhet\nTestare, Exempel AB").ShouldBe(number);
 
     private string? Phone(string cv) => _sut.Segment(cv).Content.Contact.Phone;
+
+    // A detail about the user says nothing about whose the number is.
+    [Theory]
+    [InlineData("Körkort B")]
+    [InlineData("B-körkort")]
+    [InlineData("Nationalitet: Svensk")]
+    [InlineData("Svensk medborgare")]
+    [InlineData("Civilstånd: Gift")]
+    [InlineData("Tillgänglig omgående")]
+    [InlineData("LinkedIn: Testa Testsson")]
+    [InlineData("Säljare och projektledare")]
+    [InlineData("Contact Number:")]
+    [InlineData("Hemadress")]
+    [InlineData("Sverige")]
+    public void Segment_BesideADetailAboutTheUser_TheNumberIsTheUsers(string detail)
+    {
+        Phone(Below($"Testa Testsson\n{detail}\n070-000 00 00\ntesta@example.org")).ShouldBe("070-000 00 00");
+        Phone(Below($"testa@example.org\n{detail}\n070-000 00 00")).ShouldBe("070-000 00 00");
+        Phone(Below($"070-000 00 00\n{detail}\ntesta@example.org")).ShouldBe("070-000 00 00");
+    }
+
+    // The last two are a limit: a workplace and a detail that the import does not know are also what stands above another's.
+    [Theory]
+    [InlineData("LinkedIn: Chef Chefsson")]
+    [InlineData("Säljare och Chef Chefsson")]
+    [InlineData("Körkort Chef Chefsson")]
+    [InlineData("Volvo Cars")]
+    [InlineData("2 barn")]
+    public void Segment_BesideAnythingElse_NoNumberIsRead(string line)
+    {
+        Phone(Below($"Testa Testsson\n{line}\n08-465 004 05\ntesta@example.org")).ShouldBeNull();
+        Phone(Below($"testa@example.org\n{line}\n08-465 004 05")).ShouldBeNull();
+    }
+
+    private static string Below(string contact) =>
+        $"Testa Testsson\n\nErfarenhet\nTestare, Exempel AB\n2020 - 2022\n\nKontakt\n{contact}";
 }

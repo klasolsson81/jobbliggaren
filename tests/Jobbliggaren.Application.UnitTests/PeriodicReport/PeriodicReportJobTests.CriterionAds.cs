@@ -23,16 +23,17 @@ public partial class PeriodicReportJobTests
 
     /// <summary>A recipient with a Branschbevakning whose mail consent was given <paramref name="consentAge"/> ago.</summary>
     private async Task<Guid> CriterionSeekerAsync(
-        TimeSpan? consentAge = null, bool matching = false, bool follow = false, bool mail = true,
+        TimeSpan? consentAge = null, bool matching = false, bool follow = false,
         DigestCadence cadence = DigestCadence.Daily)
     {
-        var userId = await SeekerAsync(cadence, matching, follow, mail);
+        var userId = await SeekerAsync(cadence, matching, follow);
         await ConsentAsync(userId, on: true, consentAge ?? Month);
         return userId;
     }
 
     private Task ConsentAsync(Guid userId, bool on, TimeSpan age) =>
-        ChangeSeekerAsync(userId, seeker => seeker.UpdateCriterionAdMailConsent(on, new MutableClock(_clock.UtcNow - age)));
+        ChangeSeekerAsync(userId, seeker => seeker
+            .UpdateCriterionAdMailConsent(on, new MutableClock(_clock.UtcNow - age)).IsSuccess.ShouldBeTrue());
 
     /// <summary>A Branschbevakning as the scan leaves it: created two months ago, last scanned an hour ago.</summary>
     private async Task<CompanyWatchCriterion> CriterionAsync(
@@ -85,21 +86,31 @@ public partial class PeriodicReportJobTests
     [Theory]
     [InlineData("never given")]
     [InlineData("withdrawn")]
-    [InlineData("e-mail never given")]
     [InlineData("e-mail withdrawn")]
+    [InlineData("e-mail withdrawn and given again")]
+    [InlineData("the report off and on again")]
     public async Task RunAsync_WithoutTheBranschbevakningConsent_TheSectionIsAbsent_WhateverElseIsOn(string why)
     {
-        var userId = await SeekerAsync(DigestCadence.Daily, matching: true, follow: true, mail: why != "e-mail never given");
+        var userId = await SeekerAsync(DigestCadence.Daily, matching: true, follow: true);
         if (why != "never given") await ConsentAsync(userId, on: true, Month);
         if (why == "withdrawn") await ConsentAsync(userId, on: false, TimeSpan.FromDays(1));
-        if (why == "e-mail withdrawn")
-            await ChangeSeekerAsync(userId, seeker => seeker.UpdateNotificationMailConsent(enabled: false, _clock));
+        await ChangeSeekerAsync(userId, seeker =>
+        {
+            if (why.StartsWith("e-mail", StringComparison.Ordinal)) seeker.UpdateNotificationMailConsent(enabled: false, _clock);
+            if (why == "e-mail withdrawn and given again") seeker.UpdateNotificationMailConsent(enabled: true, _clock);
+            if (why == "the report off and on again")
+            {
+                seeker.SetPeriodicReportMail(on: false, _clock);
+                seeker.SetPeriodicReportMail(on: true, _clock);
+            }
+        });
+        await MatchAsync(userId, await AdAsync("Match"));
         await HitAsync(userId, await AdAsync("Följd"), await WatchAsync(userId));
         var hit = await CriterionHitAsync(await CriterionAsync(userId), await AdAsync("Bransch"));
 
         await RunAsync();
 
-        if (why.StartsWith("e-mail", StringComparison.Ordinal))
+        if (why == "e-mail withdrawn")
             _sent.ShouldBeEmpty();
         else
             _sent.ShouldHaveSingleItem().Mail.CriterionAds.ShouldBeNull();
@@ -144,16 +155,15 @@ public partial class PeriodicReportJobTests
         Titles(_sent.ShouldHaveSingleItem().Mail.CriterionAds).ShouldBe(["Efter det nya"]);
     }
 
-    // K5: the consent stood while the e-mail consent was off for two months.
+    // K5: the rows of two months in which no report went out, as when the job has not run.
     [Fact]
-    public async Task RunAsync_TheEmailConsentReturnsAfterTwoMonths_MailsAtMostTheLastFourteenDays()
+    public async Task RunAsync_NoReportForTwoMonths_MailsAtMostTheLastFourteenDays()
     {
-        var userId = await CriterionSeekerAsync(consentAge: TimeSpan.FromDays(59), mail: false);
+        var userId = await CriterionSeekerAsync(consentAge: TimeSpan.FromDays(59));
         var criterion = await CriterionAsync(userId);
         foreach (var days in new[] { 58, 40, 20, 15 })
             await CriterionHitAsync(criterion, await AdAsync($"{days} dagar"), age: TimeSpan.FromDays(days));
         await CriterionHitAsync(criterion, await AdAsync("13 dagar"), age: TimeSpan.FromDays(13));
-        await ChangeSeekerAsync(userId, seeker => seeker.UpdateNotificationMailConsent(enabled: true, _clock));
 
         await RunAsync();
 

@@ -16,6 +16,7 @@
  * distinct contracts, not this same knowledge piece.
  */
 type ActionSuccess = { success: true };
-type ActionFailure = { success: false; error: string };
+/** `conflict`: a yes refused because of what is saved now. The page has been read again, and may no longer show the control. */
+type ActionFailure = { success: false; error: string; conflict?: true };
 
 export type ActionResult = ActionSuccess | ActionFailure;

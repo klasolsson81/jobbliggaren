@@ -157,6 +157,41 @@ describe.each([
   });
 });
 
+// #1665: a yes is a 409 while e-mail or the report is off, which another tab may have turned off. The page is then read
+// again, so it shows the switch that is off.
+describe.each([
+  [
+    "updateFollowedCompanyNotificationConsentAction",
+    updateFollowedCompanyNotificationConsentAction,
+    followConsentApiMock,
+    "settings.followedCompanyNotifications",
+  ],
+  [
+    "updateCriterionAdMailConsentAction",
+    updateCriterionAdMailConsentAction,
+    criterionConsentApiMock,
+    "settings.criterionAdMailConsent",
+  ],
+])("%s — a refusal because of what is saved now", (_name, action, api, copy) => {
+  it("a yes was not saved, gives no reason of its own, and reads the page again", async () => {
+    api.mockResolvedValue({ kind: "conflict" });
+
+    expect(await action({ enabled: true })).toEqual({
+      success: false,
+      error: "settings.notices.notSaved",
+      conflict: true,
+    });
+    expect(revalidatePathMock.mock.calls).toEqual([["/mina-sidor/notiser"]]);
+  });
+
+  it("a no is an ordinary refusal, never one that another switch explains", async () => {
+    api.mockResolvedValue({ kind: "conflict" });
+
+    expect(await action({ enabled: false })).toEqual({ success: false, error: `${copy}.errors.saveFailed` });
+    expect(revalidatePathMock.mock.calls).toEqual([["/mina-sidor/notiser"]]);
+  });
+});
+
 // #1665: the backend decides from the version whether a yes covers the good matches, so the action sends what the page
 // showed and never fills one in.
 describe("updateNotificationMailConsentAction — the text's version", () => {

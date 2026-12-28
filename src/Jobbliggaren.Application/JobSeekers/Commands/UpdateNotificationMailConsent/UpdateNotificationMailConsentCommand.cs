@@ -27,7 +27,8 @@ namespace Jobbliggaren.Application.JobSeekers.Commands.UpdateNotificationMailCon
 /// <b>Auditable (ADR 0022, GDPR Art. 5(2)/7(1)):</b> the audit row carries the requested <c>enabled</c>, so every
 /// grant and every withdrawal can be shown even after a later grant has cleared the withdrawal stamp. It also carries the
 /// text version, and for the Top and the Good matches each whether it was turned on. A version the server does not know is recorded as
-/// <c>unknown</c>, never as the client wrote it.
+/// <c>unknown</c>, never as the client wrote it. A withdrawal also withdraws the consents to mail about followed companies
+/// and about Branschbevakningar (ADR 0164), and the row says which of them stood until then.
 /// </para>
 /// </summary>
 public sealed record UpdateNotificationMailConsentCommand(
@@ -60,8 +61,13 @@ public sealed record UpdateNotificationMailConsentCommand(
             ["textVersion"] = TextVersion is null ? null : TextCoversTheReport ? TextCoveringTheReport : "unknown",
             ["goodMatchReportMailTurnedOn"] = response.Value.TurnedOn.Good,
             ["topMatchReportMailTurnedOn"] = response.Value.TurnedOn.Top,
+            ["followedCompanyConsentWithdrawn"] = response.Value.Withdrawn.FollowedCompany,
+            ["criterionAdMailConsentWithdrawn"] = response.Value.Withdrawn.CriterionAd,
         });
 }
 
-/// <summary>The updated job seeker, and which matches in the report the grant also turned on.</summary>
-public sealed record NotificationMailConsentOutcome(Guid JobSeekerId, ReportMatchesTurnedOn TurnedOn);
+/// <summary>
+/// The updated job seeker, which matches in the report a grant also turned on, and which consents a withdrawal took with it.
+/// </summary>
+public sealed record NotificationMailConsentOutcome(
+    Guid JobSeekerId, ReportMatchesTurnedOn TurnedOn, WatchMailConsentsWithdrawn Withdrawn);

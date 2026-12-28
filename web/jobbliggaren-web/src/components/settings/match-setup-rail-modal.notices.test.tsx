@@ -430,7 +430,8 @@ describe("Bevakning och e-post — what a save writes", () => {
       name: "only the types changed, so neither consent is written",
       profile: BOTH_ON,
       controls: [topSwitch, reportSwitch],
-      expected: ["preferences", "topMatch false", "report false"],
+      // The report's off withdraws two consents, so it goes first (#1665).
+      expected: ["report false", "preferences", "topMatch false"],
     },
   ])("$name: $expected", async ({ profile, controls, expected }) => {
     const user = userEvent.setup();

@@ -140,6 +140,7 @@ public class JobSeekerNotificationMailTests
         return cases;
     }
 
+    // The two consents the report ends are off here and in JobSeekerWatchMailConsentsTests.
     [Theory]
     [MemberData(nameof(EverySetterDirectionAndBeforeState))]
     public void EachMailSetter_InEitherDirection_WritesItsOwnStampAndNothingElse(
@@ -147,9 +148,7 @@ public class JobSeekerNotificationMailTests
     {
         var seeker = NewSeeker();
         Apply(consents, seeker.UpdateNotificationConsent, fromHour: 1);
-        Apply(consents, seeker.UpdateFollowedCompanyNotificationConsent, fromHour: 4);
         Apply(consents, seeker.UpdateNotificationMailConsent, fromHour: 7);
-        Apply(consents, seeker.UpdateCriterionAdMailConsent, fromHour: 7);
         Apply(consents, seeker.UpdateGoodMatchReportMail, fromHour: 7);
         Apply(consents, seeker.UpdateTopMatchReportMail, fromHour: 7);
         seeker.SetDigestCadence(DigestCadence.Daily, Later(10)).IsSuccess.ShouldBeTrue();
@@ -164,7 +163,7 @@ public class JobSeekerNotificationMailTests
 
         seeker.Preferences.ShouldBe(
             WithStamp(before, setter, on ? null : actClock.UtcNow),
-            "a mail switch writes its own stamp and nothing else (security V3)");
+            "a mail switch writes its own stamp and no choice (security V3)");
     }
 
     public static TheoryData<Consent, Lifecycle> EveryConsentAndLifecycleState()
@@ -186,10 +185,12 @@ public class JobSeekerNotificationMailTests
         Action<bool, IDateTimeProvider> update = consent switch
         {
             Consent.Match => seeker.UpdateNotificationConsent,
-            Consent.FollowedCompany => seeker.UpdateFollowedCompanyNotificationConsent,
-            Consent.NotificationMail => seeker.UpdateNotificationMailConsent,
+            Consent.FollowedCompany => (enabled, clock) => seeker.UpdateFollowedCompanyNotificationConsent(enabled, clock),
+            Consent.NotificationMail => (enabled, clock) => seeker.UpdateNotificationMailConsent(enabled, clock),
             _ => throw new ArgumentOutOfRangeException(nameof(consent), consent, null),
         };
+        if (consent == Consent.FollowedCompany)
+            seeker.UpdateNotificationMailConsent(enabled: true, BaseClock);
         Apply(before, update, fromHour: 1);
         foreach (var setter in Enum.GetValues<Setter>())
             Set(seeker, setter, on: false, Later(8 + (int)setter));
@@ -206,7 +207,7 @@ public class JobSeekerNotificationMailTests
         {
             Setter.SetTopMatchMail => seeker.SetTopMatchMail,
             Setter.SetMatchSummaryMail => seeker.SetMatchSummaryMail,
-            Setter.SetPeriodicReportMail => seeker.SetPeriodicReportMail,
+            Setter.SetPeriodicReportMail => (value, at) => seeker.SetPeriodicReportMail(value, at),
             _ => throw new ArgumentOutOfRangeException(nameof(setter), setter, null),
         };
         set(on, clock);

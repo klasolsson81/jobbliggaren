@@ -11,7 +11,9 @@
   },
   "notices": {
     "matchOffWhere": "Du stänger av bevakningen av nya annonser under <matchning>Matchning</matchning>.",
-    "withdraw": "Stäng av"
+    "notSaved": "Ändringen sparades inte.",
+    "notSavedReportOff": "Ändringen sparades inte. Rapporten är av.",
+    "notSavedMailOff": "Ändringen sparades inte. E-postnotiser är av."
   },
   "notificationMailConsent": {
     "toggleLabel": "Få e-postnotiser",
@@ -55,9 +57,6 @@
   "followedCompanyNotifications": {
     "toggleLabel": "Företag du följer",
     "toggleDescription": "Nya annonser från företag du följer visas alltid i appen. Slår du på det samtycker du till att vi också mejlar dem till dig. Du kan dra tillbaka samtycket när som helst genom att stänga av det här.",
-    "mailOffLine": "Du har sagt ja till mejl om nya annonser från företag du följer. De skickas inte medan e-postnotiser är av.",
-    "reportOffLine": "Du har sagt ja till mejl om nya annonser från företag du följer. De skickas inte medan rapporten är av.",
-    "withdrawLabel": "Stäng av mejl om företag du följer",
     "errors": {
       "notLoggedIn": "Du är inte inloggad längre. Logga in och försök igen.",
       "invalidInput": "Ogiltiga uppgifter.",
@@ -68,9 +67,6 @@
   "criterionAdMailConsent": {
     "toggleLabel": "Branschbevakningar",
     "toggleDescription": "Nya annonser från dina branschbevakningar visas i appen. Slår du på det samtycker du till att vi också mejlar dem till dig i rapporten, med annonsens titel och arbetsgivarens namn. Du får bara annonser som vi hittar efter att du har slagit på det. Du kan dra tillbaka samtycket när som helst genom att stänga av det här.",
-    "mailOffLine": "Du har sagt ja till mejl om nya annonser från dina branschbevakningar. De skickas inte medan e-postnotiser är av.",
-    "reportOffLine": "Du har sagt ja till mejl om nya annonser från dina branschbevakningar. De skickas inte medan rapporten är av.",
-    "withdrawLabel": "Stäng av mejl om branschbevakningar",
     "errors": {
       "notLoggedIn": "Du är inte inloggad längre. Logga in och försök igen.",
       "invalidInput": "Ogiltiga uppgifter.",

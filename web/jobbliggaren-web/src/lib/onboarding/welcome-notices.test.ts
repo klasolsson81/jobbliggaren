@@ -171,6 +171,24 @@ describe("runSave", () => {
   );
 });
 
+// #1665: turning the report off withdraws two consents, so nothing that fails before it may hold it back.
+it("sends the report's off before the settings, and also after a withdrawal that failed", async () => {
+  const saved = draft({ matchConsent: true, mailConsent: true, topMatchMail: true, reportMail: true });
+  const plan = planSave({ ...saved, topMatchMail: false, reportMail: false }, PREFS, openLedger(saved));
+  expect(plan).toEqual([
+    { control: "reportMail", value: false },
+    { control: "preferences", value: PREFS },
+    { control: "topMatchMail", value: false },
+  ]);
+
+  const run = await runSave(
+    [{ control: "matchConsent", value: false }, ...plan],
+    async (write): Promise<ActionResult> =>
+      write.control === "matchConsent" ? { success: false, error: "Nekad." } : { success: true },
+  );
+  expect(run.map((outcome) => outcome.kind)).toEqual(["refused", "confirmed", "notSent", "notSent"]);
+});
+
 describe("the ledger after a save", () => {
   const consenting = draft({ matchConsent: true });
   const refuse = async (): Promise<ActionResult> => ({ success: false, error: "Nekad." });

@@ -150,8 +150,8 @@ public class GoodMatchReportMailEndpointTests(ApiFactory factory)
     {
         var userId = await AuthenticateAsync();
         await PutAsync("/api/v1/me/background-match-notification-consent", new { enabled = true });
-        await PutAsync("/api/v1/me/followed-company-notification-consent", new { enabled = true });
         await PutAsync("/api/v1/me/notification-mail-consent", new { enabled = true });
+        await PutAsync("/api/v1/me/followed-company-notification-consent", new { enabled = true });
         await PutAsync("/api/v1/me/top-match-mail", new { enabled = false });
         await PutAsync("/api/v1/me/criterion-ad-mail-consent", new { enabled = true });
         await PutAsync("/api/v1/me/top-match-report-mail", new { enabled = true });

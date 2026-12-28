@@ -10,7 +10,7 @@ namespace Jobbliggaren.Application.JobSeekers.Commands.UpdateFollowedCompanyNoti
 /// Mirrors <c>UpdateNotificationConsentCommandHandler</c>'s owner-scoped audited shape: loads the
 /// JobSeeker TRACKED so the <c>UnitOfWorkBehavior</c> persists the change, delegates the GDPR
 /// consent stamping to the aggregate (<c>JobSeeker.UpdateFollowedCompanyNotificationConsent</c> —
-/// first opt-in immutable Art. 7(1), opt-out records the Art. 7(3) withdrawal time), and echoes the
+/// each new opt-in stamped, Art. 7(1); opt-out records the Art. 7(3) withdrawal time), and echoes the
 /// JobSeeker id via <see cref="Result{T}"/> so <c>AuditBehavior</c> can write the audit_log row
 /// (ADR 0022). NO AI/LLM, no PII.
 /// </summary>
@@ -34,7 +34,9 @@ public sealed class UpdateFollowedCompanyNotificationConsentCommandHandler(
             return Result.Failure<Guid>(
                 DomainError.NotFound("JobSeeker", currentUser.UserId.Value));
 
-        jobSeeker.UpdateFollowedCompanyNotificationConsent(command.Enabled, clock);
+        var updated = jobSeeker.UpdateFollowedCompanyNotificationConsent(command.Enabled, clock);
+        if (updated.IsFailure)
+            return Result.Failure<Guid>(updated.Error);
 
         // Echo the JobSeeker id for the audit row (AuditBehavior.ExtractAggregateId); the endpoint
         // discards the value and returns 204.

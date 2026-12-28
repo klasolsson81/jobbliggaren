@@ -747,3 +747,13 @@ and are pinned in `legally-bound-copy.test.ts`.
 - **The report's switch**, `settings.reportMail.toggleDescription`: sv "Nya annonser samlade i ett mejl." This replaces the string of Amendment 2026-12-26 (b).
 - **Row 14, the Toppmatch mail's paragraph** names "”Toppmatchningar direkt”" where it named "”Toppmatchningar via e-post”".
 - **Row 14, the report's paragraph:** `{lista}` names "”Toppmatchningar”" after "bevakning av nya annonser" and before "”Starka matchningar”", only when the mail lists such matches.
+
+## Amendment 2026-12-27 — #1665: rows 8 and 22 lose the lines for a switch that is off
+
+[ADR 0164](./0164-one-switch-pauses-every-notification-mail-and-one-switch-per-mail-type-pauses-that-mail-pauses-inside-the-consents-never-a-consent-or-a-withdrawal.md), Amendment 2026-12-27. Turning e-mail or the report off withdraws the two consents, so nothing is left to say while their switches are not shown. `.mailOffLine`, `.reportOffLine` and `.withdrawLabel` in
+`settings.followedCompanyNotifications` and `settings.criterionAdMailConsent`, and `settings.notices.withdraw`, are removed, and no text replaces them. The consents' own texts are unchanged. What happens when a switch is turned off is said by the
+privacy policy.
+
+**A refused yes** (409) to row 8 or 22 is told by the switch that is off, where its receipt stands and until its next change, since the page read again no longer shows the row: `settings.notices.notSavedReportOff`, sv "Ändringen sparades inte. Rapporten är av.",
+and `settings.notices.notSavedMailOff`, sv "Ändringen sparades inte. E-postnotiser är av.", which is the one when both are off. The reason comes from that read, never from the refusal: with both on again the row stands and says only
+`settings.notices.notSaved`, sv "Ändringen sparades inte." Nothing is said when the user turned the switch off themself.

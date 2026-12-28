@@ -13,8 +13,9 @@ namespace Jobbliggaren.Application.PeriodicReport;
 
 /// <summary>
 /// The report's section of new ads from followed companies (#1665, ADR 0211 D4). It reads
-/// <see cref="NewFollowedCompanyAdSet"/>, the set behind the page it links to, and leaves out what the recipient has
-/// opened in the app (#453) or been mailed as a match. It shows no grade: an "endast matchade" watch decides only
+/// <see cref="NewFollowedCompanyAdSet"/>, the set behind the page it links to, and keeps only what was found after the
+/// consent this section rests on was given. It leaves out what the recipient has opened in the app (#453) or been mailed
+/// as a match. It shows no grade: an "endast matchade" watch decides only
 /// whether an ad is included.
 /// </summary>
 internal sealed class FollowedCompanyReportSection(
@@ -27,17 +28,19 @@ internal sealed class FollowedCompanyReportSection(
     public int GradedRecipients { get; private set; }
 
     /// <summary>
-    /// Users with an unmailed hit on an Active ad through a watch they still follow. A superset of the users
+    /// Users with an unmailed hit found after their consent, on an Active ad through a watch they still follow. A superset of the users
     /// <see cref="ReadAsync"/> has rows for: the watermark and the grade filter are applied there. The caller applies
     /// the gate.
     /// </summary>
     public IQueryable<Guid> UsersWithRows(DateTimeOffset now) =>
         from hit in db.FollowedCompanyAdHits
+        join seeker in db.JobSeekers on hit.UserId equals seeker.UserId
         join watch in db.CompanyWatches on hit.CompanyWatchId equals watch.Id
         join ad in db.JobAds on hit.JobAdId equals ad.Id
         where hit.NotificationStatus == FollowedCompanyAdHitStatus.Pending
               && hit.SeenAt == null
               && hit.CreatedAt >= now - PeriodicReportJob.MaxRowAge
+              && hit.CreatedAt > seeker.Preferences.FollowedCompanyNotificationConsentAt
               && watch.UserId == hit.UserId
               && ad.Status == JobAdStatus.Active
               && (ad.ExpiresAt == null || ad.ExpiresAt >= now)
@@ -45,11 +48,18 @@ internal sealed class FollowedCompanyReportSection(
 
     /// <summary>
     /// The rows this run may claim, each with the title and employer it would be listed with, in one read (#2118).
-    /// Null when there is nothing to show, or when the section's gate has closed before the profile would be built.
+    /// Null when there is nothing to show or the section's gate has closed.
     /// </summary>
     public async Task<FollowedCompanyReportRows?> ReadAsync(
         Guid userId, PeriodicReportNight night, DateTimeOffset now, CancellationToken ct)
     {
+        var consentAt = await NotificationMail.FollowedCompany.Apply(db.JobSeekers)
+            .Where(seeker => seeker.UserId == userId)
+            .Select(seeker => seeker.Preferences.FollowedCompanyNotificationConsentAt)
+            .FirstOrDefaultAsync(ct);
+        if (consentAt is not { } since)
+            return null;
+
         var scope = await NewFollowedCompanyAdSet.LoadScopeAsync(db, userId, ct);
         if (scope is null)
             return null;
@@ -63,12 +73,14 @@ internal sealed class FollowedCompanyReportSection(
                             && matching.Any(seeker => seeker.UserId == match.UserId))
             .Select(match => match.JobAdId);
 
+        // The bound is strict: what was found before the consent is never mailed, and the count below is of these rows.
         // AsTracking comes last because the shared set is a no-tracking query and the claim changes these rows.
         var read = await (
                 from hit in NewFollowedCompanyAdSet.NewHits(db, userId, scope.LastSeen)
                 where hit.NotificationStatus == FollowedCompanyAdHitStatus.Pending
                       && hit.SeenAt == null
                       && hit.CreatedAt >= now - PeriodicReportJob.MaxRowAge
+                      && hit.CreatedAt > since
                       && !mailedAsMatch.Any(id => id == hit.JobAdId)
                 join ad in db.JobAds on hit.JobAdId equals ad.Id
                 where ad.ExpiresAt == null || ad.ExpiresAt >= now
@@ -121,6 +133,7 @@ internal sealed class FollowedCompanyReportSection(
 
         return new FollowedCompanyReportRows(
             rows,
+            since,
             pageIsCrowded,
             onlyMatchedActive || scope.HasLocationFilter
                 ? new FollowedCompanyFilterSummary(onlyMatchedActive, scope.HasLocationFilter)
@@ -139,12 +152,21 @@ internal sealed class FollowedCompanyReportSection(
 internal sealed record FollowedCompanyReportRow(FollowedCompanyAdHit Hit, string Title, string Company);
 
 /// <summary>
-/// One recipient's rows for the section. At least one row. An ad reached through two watches has two rows and is one
+/// One recipient's rows for the section, with the consent they were read under. At least one row. An ad reached through two watches has two rows and is one
 /// ad to the reader (#1576), so the list and the count are per ad and the claim is per row.
 /// </summary>
 internal sealed class FollowedCompanyReportRows(
-    IReadOnlyList<FollowedCompanyReportRow> rows, bool pageIsCrowded, FollowedCompanyFilterSummary? filterSummary)
+    IReadOnlyList<FollowedCompanyReportRow> rows,
+    DateTimeOffset consentAt,
+    bool pageIsCrowded,
+    FollowedCompanyFilterSummary? filterSummary)
 {
+    /// <summary>
+    /// The consent these rows were read under. A withdrawal and a new grant in the meantime give a later one, and
+    /// nothing found before the grant that applies may be mailed.
+    /// </summary>
+    public DateTimeOffset ConsentAt => consentAt;
+
     public IReadOnlySet<JobAdId> AdIds { get; } = rows.Select(row => row.Hit.JobAdId).ToHashSet();
 
     /// <summary>The section without the ads the mail already lists above it, or null when none is left.</summary>

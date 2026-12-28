@@ -106,6 +106,10 @@ internal static class OrdinaryPhoneLayouts
             from address in (string[])[Its, Another]
             select ("other groups: " + number, new PhoneNumberLayouts.Layout($"Testa Testsson\n{number}\n{address}\n\n{Job}", [number])));
 
+    /// <summary>The same CVs with months in the job's period, which <c>main</c> reads in another way.</summary>
+    internal static IEnumerable<(string Set, PhoneNumberLayouts.Layout Layout)> WithMonths() =>
+        All().Select(one => (one.Set, one.Layout with { Text = one.Layout.Text.Replace("2020 - 2022", "2019-01 - 2021-12", StringComparison.Ordinal) }));
+
     private const string TheirNumber = PhoneNumberLayouts.RefereesNumber;
 
     // What stands under a contact heading that is somebody else's.
@@ -131,6 +135,30 @@ internal static class OrdinaryPhoneLayouts
             $"{top}\n\n{job}\n\nReferenser\nChef Chefsson, Exempel AB\n\n{heading}\n{their}",
         ]
         select ($"{heading}, another's: {their.ReplaceLineEndings(" / ")}", new PhoneNumberLayouts.Layout(cv, []));
+
+    // What says whose the number is, among the user's own lines.
+    private static readonly string[] AnothersAmongTheUsers =
+    [
+        $"Chef Chefsson\n{TheirNumber}", $"Chef Chefsson, {TheirNumber}", $"Chef Chefsson {TheirNumber}", $"{TheirNumber} Chef Chefsson", $"{TheirNumber} (Chef Chefsson)",
+        $"Chef Chefsson, Platschef\n{TheirNumber}", $"Chef Chefsson\nPlatschef\n{TheirNumber}", $"Platschef: Chef Chefsson\n{TheirNumber}",
+        $"Närmaste chef: {TheirNumber}", $"Närmaste chef\n{TheirNumber}", $"Sambo: {TheirNumber}", $"Sambo Anna: {TheirNumber}", $"Sambo\n{TheirNumber}",
+        $"Kontakta Chef Chefsson på {TheirNumber}", $"Kontoret {TheirNumber}", $"Kontoret\n{TheirNumber}", $"Anna {TheirNumber}", $"Anna\n{TheirNumber}",
+        $"Exempel AB\n{TheirNumber}", $"Växel {TheirNumber}", $"Chef Chefsson\nchef@example.com\n{TheirNumber}", $"chef@example.com\n{TheirNumber}",
+    ];
+
+    /// <summary>CVs below whose first job another's number stands among the user's own lines, and no number of the user's.</summary>
+    internal static IEnumerable<(string Set, PhoneNumberLayouts.Layout Layout)> WithAnotherAmongTheUsersLines() =>
+        from their in AnothersAmongTheUsers
+        from job in (string[])[Job, Job.Replace("2020 - 2022", "2019-01 - 2021-12", StringComparison.Ordinal)]
+        from own in (string[])[$"Testa Testsson\n{Its}", Its, "Testa Testsson", $"{Its}\nSäljare"]
+        from between in (string[])["\n", "\n\n"]
+        from block in (string[])[own + between + their, their + between + own]
+        from cv in (string[])
+        [
+            $"{Top}\n\n{job}\n\nKontakt\n{block}", $"{Top}\n\n{job}\n\nKontakt\n{block}\n\n{School}", $"{Top}\n\n{job}\n\nPersonuppgifter\n{block}",
+            $"{Top}\n\n{job}\n\nReferenser\n{block}", $"{Top}\n\n{job}\n\n{School}\n\n{block}", $"{Top}\n\n{job}\n\n{block}\n\nSpråk\nSvenska, engelska",
+        ]
+        select ($"among the user's own: {their.ReplaceLineEndings(" / ")}", new PhoneNumberLayouts.Layout(cv, []));
 
     private static (string Set, Func<string, string> Cv) Named(string set, Func<string, string> cv) => (set, cv);
 }

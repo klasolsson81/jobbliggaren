@@ -352,7 +352,7 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
             var last = (isLast ? lines.Length : headings[at + 1].Line) - 1;
             var first = isUnderContact ? headings[at].Line + 1 : FirstLineOfTheLastParagraph(lines, headings[at].Line, last);
             if (first <= last && anothers.AreTheUsers(first, last, isUnderContact)
-                && PhoneNumberReader.FirstIn(lines, first, last, line => anothers.MayStandAmongTheUsers(line, first, isUnderContact)) is { } number)
+                && PhoneNumberReader.FirstIn(lines, first, last, line => anothers.MayStandAmongTheUsers(line, first, last, isUnderContact)) is { } number)
             {
                 return number;
             }

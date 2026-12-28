@@ -12,10 +12,11 @@ internal sealed class AnothersNumber(
     string[] lines, IReadOnlyList<DetectedHeading> headings, string? name, string? ownEmail, CvParsingLexiconData lexicon, CvPlaceLexicon places)
 {
     /// <summary>Whether a number on the line may be another's.</summary>
-    internal bool MayStandOn(int line) => MayStandOn(line, 0);
+    internal bool MayStandOn(int line) => MayStandOn(line, 0, isAmongTheUsers: false);
 
-    // Above the first line that is asked nothing says whose the number is.
-    private bool MayStandOn(int line, int from)
+    // Above the first line that is asked nothing says whose the number is. Below the first job (isAmongTheUsers) neither the
+    // user's name nor their address takes a sign away.
+    private bool MayStandOn(int line, int from, bool isAmongTheUsers)
     {
         DetectedHeading? heading = headings.TakeWhile(heading => heading.Line <= line).Select(heading => (DetectedHeading?)heading).LastOrDefault();
         var isUnderContact = heading?.Kind == ParsedSectionKind.Contact;
@@ -27,12 +28,12 @@ internal sealed class AnothersNumber(
                 return true;
         }
 
-        if (IsNextToTheUsersAddress(line))
+        if (!isAmongTheUsers && IsNextToTheUsersAddress(line))
             return false;
 
         var above = LineAbove(line);
         if (ProfileLinkReader.IsOnlyACompany(above, lexicon, places) || ProfileLinkReader.NamesAnotherBesideARole(above, lexicon, places)
-            || IsBelowAnothersTitle(line))
+            || IsBelowAnothersTitle(line, isAmongTheUsers))
         {
             return true;
         }
@@ -43,14 +44,14 @@ internal sealed class AnothersNumber(
         // The first line is the user's, also when its name was not recognised.
         var isFirst = Array.FindIndex(lines, text => !string.IsNullOrWhiteSpace(text)) == line;
         var (first, last) = ParagraphAround(line);
-        if (isFirst || (name is not null && lines[first..(last + 1)].Any(text => text.Contains(name, StringComparison.OrdinalIgnoreCase))))
+        if (!isAmongTheUsers && (isFirst || (name is not null && lines[first..(last + 1)].Any(text => text.Contains(name, StringComparison.OrdinalIgnoreCase)))))
             return false;
 
         // Apart from the user's name a name alone is enough. Beside the CV's own address it is not, unless the address is made of it.
-        var isBesideAnAddress = ownEmail is not null && lines[first..(last + 1)].Any(text => text.Contains(ownEmail, StringComparison.Ordinal));
+        var isBesideAnAddress = !isAmongTheUsers && ownEmail is not null && lines[first..(last + 1)].Any(text => text.Contains(ownEmail, StringComparison.Ordinal));
         return Names(above)
             || NamesBeside(lines[line]).Any(other => !isBesideAnAddress || ProfileLinkReader.IsMadeOf(ownEmail!, other))
-            || (first < line && lines.Take(first).Count(text => !string.IsNullOrWhiteSpace(text)) > 1
+            || (first < line && lines.Take(first).Where(text => !string.IsNullOrWhiteSpace(text)).Skip(1).Any()
                 && (Names(lines[first]) || lines[(line + 1)..(last + 1)].Any(text => DatePatterns.DateRange().IsMatch(text))));
     }
 
@@ -94,23 +95,56 @@ internal sealed class AnothersNumber(
             || (isUnderContact && lines[first..(last + 1)].Any(text => text.Contains(name, StringComparison.OrdinalIgnoreCase))));
 
     /// <summary>
-    /// Whether a number on such a line may be another's all the same. Another person's address beside it says so too, but under
-    /// a contact heading not one next to the user's own, which may be their second.
+    /// Whether a number on such a line may be another's all the same: something says so, another person's address stands beside
+    /// it, or something else than contact details stands on its line, right above it, or between it and the user's name or address.
     /// </summary>
-    internal bool MayStandAmongTheUsers(int line, int first, bool isUnderContact) =>
-        MayStandOn(line, first) || (!(isUnderContact && IsNextToTheUsersAddress(line))
-            && (HoldsAnothersAddress(lines[line]) || (line > first && HoldsAnothersAddress(lines[line - 1]))));
+    internal bool MayStandAmongTheUsers(int line, int first, int last, bool isUnderContact)
+    {
+        var address = TheUsersAddress(isAmongOthers: !isUnderContact);
+        return !(IsJoined(-1) || IsJoined(1)) || (line > first && !IsOfDetails(line - 1)) || (line < last && Names(lines[line + 1]))
+            || MayStandOn(line, first, isAmongTheUsers: true)
+            || Enumerable.Range(line - 1, 3).Any(i => i >= first && i <= last && HoldsAnothersAddress(lines[i]));
+
+        bool IsOfDetails(int i) => string.IsNullOrWhiteSpace(lines[i]) || ProfileLinkReader.HoldsOnlyContactDetails(lines[i], name!, lexicon, places);
+
+        bool IsJoined(int step)
+        {
+            for (var i = line; i >= first && i <= last; i += step)
+            {
+                if (i != line && (i == address || lines[i].Contains(name!, StringComparison.OrdinalIgnoreCase)))
+                    return true;
+
+                if (!IsOfDetails(i))
+                    return false;
+
+                if (i == address || lines[i].Contains(name!, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+
+            return false;
+        }
+    }
 
     private bool HoldsAnothersAddress(string text) =>
-        ContactPatterns.Email().Matches(text).Any(email => email.Value != ownEmail && !ProfileLinkReader.IsMadeOf(email.Value, name!));
+        ContactPatterns.Email().Matches(text).Any(email => !ProfileLinkReader.IsMadeOf(email.Value, name!) && (email.Value != ownEmail || HasAnAddressMadeOfTheName));
+
+    private bool? _hasAnAddressMadeOfTheName;
+
+    // Then the CV's first address, not made of it, is another's too.
+    private bool HasAnAddressMadeOfTheName => _hasAnAddressMadeOfTheName ??=
+        lines.Any(line => ContactPatterns.Email().Matches(line).Any(email => ProfileLinkReader.IsMadeOf(email.Value, name!)));
+
+    private HashSet<int>? _headingLines;
+
+    private HashSet<int> HeadingLines => _headingLines ??= [.. headings.Select(heading => heading.Line)];
 
     // The lines around it, up to an empty line or a heading that the import knows.
     private (int First, int Last) ParagraphAround(int line)
     {
         var (first, last) = (line, line);
-        while (first > 0 && !string.IsNullOrWhiteSpace(lines[first - 1]) && !headings.Any(heading => heading.Line == first - 1 || heading.Line == first))
+        while (first > 0 && !string.IsNullOrWhiteSpace(lines[first - 1]) && !HeadingLines.Contains(first - 1) && !HeadingLines.Contains(first))
             first--;
-        while (last + 1 < lines.Length && !string.IsNullOrWhiteSpace(lines[last + 1]) && !headings.Any(heading => heading.Line == last + 1))
+        while (last + 1 < lines.Length && !string.IsNullOrWhiteSpace(lines[last + 1]) && !HeadingLines.Contains(last + 1))
             last++;
 
         return (first, last);
@@ -220,7 +254,7 @@ internal sealed class AnothersNumber(
         && new EmployerFirstHeader(lexicon, places) is var header && !header.IsPlace(text) && !header.IsPlace(words[0]);
 
     // "Chef Chefsson, Platschef", "Platschef: Chef Chefsson", or the name on the line above the title.
-    private bool IsBelowAnothersTitle(int line)
+    private bool IsBelowAnothersTitle(int line, bool isAmongTheUsers)
     {
         var above = LineAbove(line);
 
@@ -230,8 +264,8 @@ internal sealed class AnothersNumber(
 
         var parts = ProfileLinkReader.PartsOf(above, lexicon);
         return parts is [var only]
-            ? IsARole(only) && line > 1 && NamesAPerson(lines[line - 2]) && !IsBelowTheUsersName(line - 2)
-            : IsAPersonAndARole(parts) && !IsBelowTheUsersName(line - 1);
+            ? IsARole(only) && line > 1 && NamesAPerson(lines[line - 2]) && (isAmongTheUsers || !IsBelowTheUsersName(line - 2))
+            : IsAPersonAndARole(parts) && (isAmongTheUsers || !IsBelowTheUsersName(line - 1));
     }
 
     // Right below the user's name it is the user's own workplace and title ("Volvo Cars, Montör").

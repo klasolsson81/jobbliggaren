@@ -130,22 +130,22 @@ public class PhoneBelowTheFirstJobTests
             .Select(cv => $"{cv.Key}: {string.Join(", ", PhoneNumberLayouts.Counts(cv, Phone))}")
             .ShouldBe(
             [
-                "known heading, number below its address: 1287 × none, 1563 × the user's own",
+                "known heading, number below its address: 1316 × none, 1534 × the user's own",
                 "known heading, number below another address: 2850 × none",
-                "known heading, number above its address: 1352 × none, 1498 × the user's own",
-                "known heading, number above another address: 2782 × none, 68 × the user's own",
+                "known heading, number above its address: 1549 × none, 1301 × the user's own",
+                "known heading, number above another address: 2785 × none, 65 × the user's own",
                 "unknown heading, number below another address: 2850 × none",
-                "unknown heading, number above its address: 1550 × none, 1300 × the user's own",
-                "unknown heading, number above another address: 2782 × none, 68 × the user's own",
-                "no other number, its address: 1287 × none, 1563 × the user's own",
+                "unknown heading, number above its address: 1739 × none, 1111 × the user's own",
+                "unknown heading, number above another address: 2785 × none, 65 × the user's own",
+                "no other number, its address: 1316 × none, 1534 × the user's own",
                 "no other number, another address: 2850 × none",
                 "no other number, name under the heading: 1769 × none, 1081 × the user's own",
                 "no other number, name and another address under the heading: 2850 × none",
-                "last under references, below its address: 1330 × none, 1520 × the user's own",
-                "last under references, above its address: 1539 × none, 1311 × the user's own",
-                "last under an education, below its address: 1330 × none, 1520 × the user's own",
-                "last under an education, above its address: 1555 × none, 1295 × the user's own",
-                "last under an education, blank line, above its address: 1539 × none, 1311 × the user's own",
+                "last under references, below its address: 1375 × none, 1475 × the user's own",
+                "last under references, above its address: 1719 × none, 1131 × the user's own",
+                "last under an education, below its address: 1375 × none, 1475 × the user's own",
+                "last under an education, above its address: 1735 × none, 1115 × the user's own",
+                "last under an education, blank line, above its address: 1719 × none, 1131 × the user's own",
                 "last under an education, below another address: 2850 × none",
                 "last under an education, no address: 2850 × none",
             ]);
@@ -336,7 +336,6 @@ public class PhoneBelowTheFirstJobTests
     [InlineData("Säljare\nMontör\nTesta Testsson\n070-000 00 00\n\nErfarenhet\nTestare, Exempel AB")]
     [InlineData("Testa Testsson\nErfaren säljare som 2015 - 2020 ledde en butik i Göteborg.\n070-000 00 00\ntesta@example.org\n\nErfarenhet\nTestare, Exempel AB")]
     [InlineData("Testa Testsson\n\nErfaren säljare som 2015 - 2020 ledde en butik i Göteborg.\n\nKontakt\n070-000 00 00\nkattis85@example.org\n\nErfarenhet\nTestare, Exempel AB")]
-    [InlineData("Testa Testsson\n\nErfarenhet\nTestare, Exempel AB\n2020 - 2022\n\nKontakt\ntesta@example.org\nkattis85@example.org\n070-000 00 00")]
     public void Segment_WhereNothingSaysThatTheNumberIsAnothers_ItIsRead(string cv) => Phone(cv).ShouldBe("070-000 00 00");
 
     // Known limits: the user's own number is empty.
@@ -352,6 +351,8 @@ public class PhoneBelowTheFirstJobTests
     // Below a workplace and a period, which is how a job is written, and digits that could also be a personnummer.
     [InlineData("Testa Testsson\nSäljare, Exempel Två\n2019 - 2023\n070-000 00 00\nkattis85@example.org\n\nErfarenhet\nTestare, Exempel AB")]
     [InlineData("Testa Testsson\nTel: 0101019818\n\nErfarenhet\nTestare, Exempel AB")]
+    // Below the user's second address, which may be a contact person's.
+    [InlineData("Testa Testsson\n\nErfarenhet\nTestare, Exempel AB\n2020 - 2022\n\nKontakt\ntesta@example.org\nkattis85@example.org\n070-000 00 00")]
     // Below a company, apart from an address made of the name.
     [InlineData("Testa Testsson\nExempel AB\n070-000 00 00\nkattis85@example.org\n\nErfarenhet\nTestare, Exempel AB")]
     public void Segment_WhereItCannotBeToldWhoseTheNumberIs_ItIsNotRead(string cv) => Phone(cv).ShouldBeNull();
@@ -372,14 +373,12 @@ public class PhoneBelowTheFirstJobTests
     [InlineData("Testa Testsson\nSäljare\n\nÖvrigt\nKontoret 08-465 004 05\n\nErfarenhet\nTestare, Exempel AB")]
     // A job under a heading that is not known, in a text without empty lines.
     [InlineData("Testa Testsson\nSäljare\ntesta@example.org\nKarriär\nTestare\n08-465 004 05\nProvade och skrev.\n2020 - 2022\nErfarenhet\nTestare, Exempel AB")]
-    // Beside an address made of the user's name.
-    [InlineData("Testa Testsson\n\nErfarenhet\nTestare, Exempel AB\n2020 - 2022\n\nKontakt\ntesta@example.org\n08-465 004 05 Chef Chefsson")]
+    // Below the user's name and an address that may be the user's or another's.
+    [InlineData("Testa Testsson\n\nErfarenhet\nTestare, Exempel AB\n2020 - 2022\n\nKontakt\nTesta Testsson\nchef@example.com\n08-465 004 05")]
     // A contact person last in a CV without the user's name at the top.
     [InlineData("Erfarenhet\nTestare, Exempel AB, växel 010-111 11 11\n2020 - 2022\n\nKontakt\nChef Chefsson\nchef@example.org\n08-465 004 05")]
     // A referee last in the CV who shares the user's first name, further above the address than is looked at.
     [InlineData("Testa Testsson\nlinkedin.com/in/testa-01234567\n\nErfarenhet\nTestare, Exempel AB\n2020 - 2022\n\nReferenser\nTesta Andersson\nEnhetschef\nExempel AB\nExempelgatan 1\n\ntesta@example.org\n08-465 004 05")]
-    // Below another address, which may be the user's second one.
-    [InlineData("Testa Testsson\n\nErfarenhet\nTestare, Exempel AB\n2020 - 2022\n\nKontakt\ntesta@example.org\nchef@example.com\n08-465 004 05")]
     // Below a sentence about a job, under a heading that is not known.
     [InlineData("Testa Testsson\nSäljare\n\nKarriär\nJobbade 2015 - 2020 på Exempel AB och svarade i telefon.\n08-465 004 05\n\nErfarenhet\nTestare, Exempel AB")]
     public void Segment_WhereNoWordSaysThatTheNumberIsAnothers_ItIsRead(string cv) => Phone(cv).ShouldBe("08-465 004 05");
@@ -393,7 +392,14 @@ public class PhoneBelowTheFirstJobTests
     [InlineData("Testa Testsson\n\nErfarenhet\nTestare, Exempel AB\n2020 - 2022\n\nKontakt\nAnna Testsson\ntestsson@example.org\n08-465 004 05")]
     [InlineData("Testa Testsson\n\nErfarenhet\nChaufför, Testssons Åkeri\n2016 - 2019\ntestsson@example.org\n08-465 004 05")]
     [InlineData("Testa Testsson\n\nUtbildning\nTestsson Skola\n2016 - 2019\n\ntestsson@example.org\n08-465 004 05")]
-    public void Segment_BesideAnAddressThatAnotherSharesWithTheUser_ReadsNoNumber(string cv) => Phone(cv).ShouldBeNull();
+    [InlineData("Testa Testsson\n\nErfarenhet\nTestare, Exempel AB\n2020 - 2022\n\nKontakt\ntesta@example.org\nchef@example.com\n08-465 004 05")]
+    [InlineData("Testa Testsson\n\nErfarenhet\nTestare, Exempel AB\n2020 - 2022\n\nKontakt\ntesta@example.org\n08-465 004 05 Chef Chefsson")]
+    [InlineData("Testa Testsson\n\nErfarenhet\nTestare, Exempel AB\n2019-01 - 2021-12\n\nKontakt\nTesta Testsson\ntesta@example.org\nChef Chefsson\n08-465 004 05")]
+    [InlineData("Testa Testsson\n\nErfarenhet\nTestare, Exempel AB\n2019-01 - 2021-12\n\nKontakt\nTesta Testsson\nChef Chefsson, Platschef\n08-465 004 05")]
+    [InlineData("Testa Testsson\n\nErfarenhet\nTestare, Exempel AB\n2019-01 - 2021-12\n\nKontakt\ntesta@example.org\n\nNärmaste chef: 08-465 004 05")]
+    [InlineData("Testa Testsson\n\nErfarenhet\nTestare, Exempel AB\n2019-01 - 2021-12\n\nKontakt\ntesta@example.org\nSambo: 08-465 004 05")]
+    [InlineData("Testa Testsson\n\nErfarenhet\nTestare, Exempel AB\n2019-01 - 2021-12\n\nKontakt\nKontoret\n08-465 004 05\ntesta@example.org")]
+    public void Segment_AnothersNumberAmongTheUsersOwnLines_IsNotRead(string cv) => Phone(cv).ShouldBeNull();
 
     [Theory]
     [InlineData("070-555 2012")]

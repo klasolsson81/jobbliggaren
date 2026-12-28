@@ -119,8 +119,28 @@ internal static partial class PhoneNumberReader
     {
         // A user name may stand below its label ("2019 - 2023 | LinkedIn", "testa-012345678").
         var label = first > 0 && EndsInAServiceLabel(lines[first - 1].AsSpan().TrimEnd()) ? ProfileLinkVocabulary.Shipped.ServiceLabels.First() : string.Empty;
-        return First([label, .. lines[first..(last + 1)]], last - first + 2, [], line => mayBeAnothers(first + line - 1));
+        var number = First([label, .. lines[first..(last + 1)]], last - first + 2, [], line => mayBeAnothers(first + line - 1));
+        return number is not null && lines[first..(last + 1)].Where((line, i) => i > 0 && GoesOnFromAPersonnummer(lines[first + i - 1], line, number)).Any()
+            ? null : number;
     }
+
+    // Whether the number opens the line and its digits are a personnummer together with the last ones above.
+    private static bool GoesOnFromAPersonnummer(string above, string line, string number)
+    {
+        var (digits, opening) = (Digits(number), Digits(line));
+        if (opening.Length == 0 || !(opening.StartsWith(digits, StringComparison.Ordinal) || digits.StartsWith(opening, StringComparison.Ordinal)))
+            return false;
+
+        var tail = Digits(DigitsAtTheEnd().Match(above).Value);
+        var together = tail[Math.Max(0, tail.Length - MaxDigitsOfAPersonnummer)..] + digits;
+        return Enumerable.Range(0, together.Length - digits.Length).Any(start => ((int[])[10, MaxDigitsOfAPersonnummer])
+            .Any(length => start + length <= together.Length && PersonnummerScanner.ScanWithGaps(together.Substring(start, length)).Count > 0));
+    }
+
+    private const int MaxDigitsOfAPersonnummer = 12;
+
+    [GeneratedRegex(@"[\d\s().\-\u2010-\u2015]+$", RegexOptions.CultureInvariant | RegexOptions.RightToLeft)]
+    private static partial Regex DigitsAtTheEnd();
 
     // Whether digits and a slash, a full stop or a comma stand in front of the run, on its line, and it is too short or too
     // long to be a number of its own: "070/000 00 00", "(070) / 000 00 00". "1990/070-000 00 00" holds a whole one.

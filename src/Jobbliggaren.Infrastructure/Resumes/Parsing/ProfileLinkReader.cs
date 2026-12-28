@@ -193,10 +193,11 @@ internal static partial class ProfileLinkReader
         if (!isNamed && !isMadeOfTheName)
             return null;
 
-        // Without the name only the address says so. Right below another's name that is no more than the line it stands on.
+        // Without the name only the address says so. Below another's name or a word that may name another ("Kontoret") that is
+        // no more than the line it stands on.
         first = named >= 0 ? named
             : isNamed ? first
-            : kind == BlockKind.Contact && !isBelowAnother ? first
+            : kind == BlockKind.Contact && block.Take(first).All(line => HoldsOnlyContactDetails(line, name, lexicon, places)) ? first
             : own;
         if (kind == BlockKind.Other && !StandsLastAndApart(block, first, last, isNamed))
             return null;
@@ -318,6 +319,36 @@ internal static partial class ProfileLinkReader
         var employers = new EmployerFirstHeader(lexicon, places);
         return others.TrueForAll(part => employers.IsPlace(part)
             || (header.NamesARoleAndItsEmployer($"{bareRole}, {part}") && !HoldsAWordBesideAName(part, lexicon)));
+    }
+
+    /// <summary>
+    /// Whether everything on the line may stand among the user's contact details: a detail with at most a word for one, the
+    /// user's name, a place, a street, or a title that the import knows. "Kontoret" and "Sambo: 08-465 004 05" may be another's.
+    /// Digits alone and a whole sentence name nobody.
+    /// </summary>
+    internal static bool HoldsOnlyContactDetails(string text, string name, CvParsingLexiconData lexicon, CvPlaceLexicon places)
+    {
+        if (!text.Any(char.IsLetter))
+            return true;
+
+        var line = ReadLine(text, lexicon, places);
+        if (line.IsTooLong || PhoneNumberReader.EndsTheContactPart(text))
+            return false;
+
+        var header = new EmployerFirstHeader(lexicon, places);
+        return line.IsCaption || IsADate(line) || (line.HoldsProse && text.TrimEnd().EndsWith('.')) || !line.Items.Where((item, i) => !MayStand(item) && !IsACountry(item, i)).Any();
+
+        bool MayStand(Item item) => item.IsEmpty || item.IsContactText || !item.Text.Any(char.IsLetter) || IsAPlace(item)
+            || (item.IsName ? IsAFormOf(item.Words[0], name) || IsARole(item.Text, lexicon, places)
+                : item.Links.Count == 0 && item.Words is [var word] && (IsDetailCaption(word) || IsARole(word, lexicon, places)
+                    || (char.IsLetter(word[0]) && char.IsAsciiDigit(word[^1]) && !EntryBoundaries.IsProseLine(word))));
+
+        bool IsAPlace(Item item) => header.IsPlace(item.Text) || (item.Text.Trim().Split(' ') is [var direction, _]
+            && ProfileLinkVocabulary.Shipped.WordsBeforeAPlace.Contains(direction.ToLowerInvariant()));
+
+        // "Göteborg, Sverige".
+        bool IsACountry(Item item, int at) => at > 0 && at == line.Items.Count - 1 && item.Words is [var word]
+            && CvLineShapes.IsSingleWord(word) && IsAPlace(line.Items[at - 1]);
     }
 
     /// <summary>Whether the line is a company's name and nothing else. "Software Engineer, Exempel AB" is a title.</summary>

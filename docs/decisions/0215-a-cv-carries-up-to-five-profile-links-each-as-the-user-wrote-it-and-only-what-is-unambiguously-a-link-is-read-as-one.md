@@ -89,7 +89,8 @@ nobody listed a job or a list of tools would count as contact text. The rule is 
   A wrong number is worse than a missing link, so it demands more: the lines end at another person's name, at a period or a year, and
   at a label that does not name a phone number. They are tied to the user's name: it stands on them or right above them, or the
   e-mail address is made of it. Lines above such an address count when they reach up to the name, or when they stand under a
-  contact heading. In return it follows the joined lines in a CV without headings too.
+  contact heading. Further down than the top nothing but contact details may stand on the number's line, right above it or
+  between it and the address. In return it follows the joined lines in a CV without headings too.
 
 ### 4. A link is copied, never cut out of what the import reads
 

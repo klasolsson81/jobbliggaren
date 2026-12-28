@@ -440,6 +440,7 @@ public class PhoneBelowTheFirstJobTests
     [InlineData("Box 12, 412 58 Göteborg")]
     [InlineData("Exempelgatan 5 412 58 Göteborg")]
     [InlineData("Ort: Exempelbo")]
+    [InlineData("Exempelgatan 5 Lgh 1101, 412 58 Göteborg")]
     [InlineData("Norra Exempelvägen 12 B, lgh 1101")]
     [InlineData("Göteborg, Sverige")]
     public void Segment_BesideADetailAboutTheUser_TheNumberIsTheUsers(string detail)

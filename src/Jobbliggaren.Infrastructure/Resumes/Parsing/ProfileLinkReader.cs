@@ -110,7 +110,8 @@ internal static partial class ProfileLinkReader
     /// contact part as for a link, with two demands more. They end at another person's name, at a period or a year, and at
     /// a number that is named as something else; beside an address made of the user's name a name ends nothing. And they are
     /// tied to the user's name: it stands on the first of them or right above it, or the e-mail address is made of it. Then
-    /// they begin at that address, or under a contact heading at the first contact line above it.
+    /// they begin at that address, or under a contact heading at the first contact line above it. Further down than the top a
+    /// number is read only among nothing but contact details (<see cref="HoldsOnlyContactDetails"/>).
     /// </summary>
     /// <param name="blocks">The lines above the first heading, and those under each contact heading.</param>
     /// <param name="lastOfOthers">The lines under the last heading over jobs, educations, references and the like. The user's
@@ -384,7 +385,7 @@ internal static partial class ProfileLinkReader
             var street = Array.FindIndex(words, word => word.All(char.IsLetter) && ProfileLinkVocabulary.Shipped.StreetEndings.Any(ending => word.EndsWith(ending, StringComparison.OrdinalIgnoreCase)));
             // "Kontoret Storgatan 5" is an employer's.
             return (street == 0 || (street == 1 && ProfileLinkVocabulary.Shipped.WordsBeforeAPlace.Contains(words[0].ToLowerInvariant()))) && street + 1 < words.Length && char.IsAsciiDigit(words[street + 1][0])
-                && words[(street + 2)..].All(word => word.Length == 1 || char.IsAsciiDigit(word[0]) || word is "lgh");
+                && words[(street + 2)..].All(word => word.Length == 1 || char.IsAsciiDigit(word[0]) || word.Equals("lgh", StringComparison.OrdinalIgnoreCase));
         }
 
         // "Körkort B", "Nationalitet: Svensk", "LinkedIn: Testa Testsson", "Säljare och projektledare".

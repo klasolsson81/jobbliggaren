@@ -342,8 +342,7 @@ internal sealed class DocxUnreadContent(bool countsPictures)
 
     // A Strict file gives the unit: "595.30pt" (#2465).
     private static double Twips(XmlReader reader, string attribute, double otherwise) =>
-        reader.GetAttribute(attribute, WordNamespace) is not { } size ? otherwise
-            : Number(size) ?? (Length(size) is > 0 and var length ? length : otherwise);
+        reader.GetAttribute(attribute, WordNamespace) is { } size ? Number(size) ?? Length(size) : otherwise;
 
     private static double Emus(XmlReader reader, string attribute) =>
         (Number(reader.GetAttribute(attribute)) ?? 0) / EmusPerTwip;

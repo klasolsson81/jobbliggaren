@@ -19,8 +19,8 @@ public class DocxUnreadContentTests
 
     private static UnreadParts Unread(string bodyXml, params (string Story, string PartXml)[] parts)
     {
-        var result = PdfPigOpenXmlCvTextExtractor.Extract(
-            DocxStoryFixture.Build(bodyXml, parts), CvFileKind.Docx, CancellationToken.None);
+        var result = DocxBothForms.Extract(
+            DocxStoryFixture.Build(bodyXml, parts));
         result.Status.ShouldBe(CvExtractionStatus.Extracted);
         result.RawText.ShouldStartWith("Anna Andersson");
         result.Unread.Pages.ShouldBeEmpty("a Word file has no pages to count");
@@ -44,6 +44,12 @@ public class DocxUnreadContentTests
     private static string Canvas(double width, double height) =>
         Inline(16, 24, "<a:graphic><a:graphicData><wpc:wpc><pic:pic><pic:blipFill><a:blip r:embed=\"rId9\"/></pic:blipFill><pic:spPr><a:xfrm>"
             + $"<a:ext cx=\"{Centimetres(width)}\" cy=\"{Centimetres(height)}\"/></a:xfrm></pic:spPr></pic:pic></wpc:wpc></a:graphicData></a:graphic>");
+
+    // A drawing pasted from a program with a canvas of its own.
+    private static string LockedCanvas(double width, double height) =>
+        Canvas(width, height)
+            .Replace("<wpc:wpc>", "<lc:lockedCanvas xmlns:lc=\"http://schemas.openxmlformats.org/drawingml/2006/lockedCanvas\">", StringComparison.Ordinal)
+            .Replace("</wpc:wpc>", "</lc:lockedCanvas>", StringComparison.Ordinal);
 
     private static string Object(string program, double width, double height) =>
         $"<w:p><w:r><w:object><v:shape style=\"width:{(int)(width * 28.35)}pt;height:{(int)(height * 28.35)}pt\"><v:imagedata r:id=\"rId8\"/></v:shape>"
@@ -113,6 +119,7 @@ public class DocxUnreadContentTests
         { "a drawing whose other way of writing is a picture of it", InTwoWays(Inline(16, 24, TextBox), Inline(16, 24)) },
         { "a drawing in two ways inside another", InTwoWays(Inline(16, 24, TextBox + InTwoWays(Inline(3, 4), Inline(3, 4))), Inline(16, 24)) },
         { "a photo in a drawing canvas", Canvas(3.5, 4.5) },
+        { "a photo in a locked canvas", LockedCanvas(3.5, 4.5) },
         { "a photo pasted from a paint program", Object("PBrush", 3.5, 4.5) },
         { "a page size of zero", Section("<w:pgSz w:w=\"0\" w:h=\"0\"/>") },
         { "a background behind the text", Floating(21, 29.7, "1") },

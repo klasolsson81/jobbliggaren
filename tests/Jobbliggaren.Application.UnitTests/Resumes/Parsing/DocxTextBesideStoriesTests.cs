@@ -27,7 +27,7 @@ public class DocxTextBesideStoriesTests
 
     private static CvExtractionResult Read(byte[] file)
     {
-        var read = PdfPigOpenXmlCvTextExtractor.Extract(file, CvFileKind.Docx, CancellationToken.None);
+        var read = DocxBothForms.Extract(file);
         read.Status.ShouldBe(CvExtractionStatus.Extracted);
         return read;
     }
@@ -366,7 +366,7 @@ public class DocxTextBesideStoriesTests
         var file = With(name, start + string.Concat(Enumerable.Repeat("1g", 1_500_000)) + end);
         var before = GC.GetAllocatedBytesForCurrentThread();
 
-        Read(file).Unread.Any.ShouldBeFalse();
+        PdfPigOpenXmlCvTextExtractor.Extract(file, CvFileKind.Docx, CancellationToken.None).Unread.Any.ShouldBeFalse();
 
         (GC.GetAllocatedBytesForCurrentThread() - before).ShouldBeLessThan(most);
     }

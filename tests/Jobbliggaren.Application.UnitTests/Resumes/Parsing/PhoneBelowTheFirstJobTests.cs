@@ -381,6 +381,14 @@ public class PhoneBelowTheFirstJobTests
     [InlineData("Testa Testsson\nlinkedin.com/in/testa-01234567\n\nErfarenhet\nTestare, Exempel AB\n2020 - 2022\n\nReferenser\nTesta Andersson\nEnhetschef\nExempel AB\nExempelgatan 1\n\ntesta@example.org\n08-465 004 05")]
     // Below a sentence about a job, under a heading that is not known.
     [InlineData("Testa Testsson\nSäljare\n\nKarriär\nJobbade 2015 - 2020 på Exempel AB och svarade i telefon.\n08-465 004 05\n\nErfarenhet\nTestare, Exempel AB")]
+    [InlineData("Testa Testsson\n\nErfarenhet\nTestare, Exempel AB\n2019-01 - 2021-12\n\nKontakt\nTesta Testsson\ntesta@example.org\nPlatschef\n08-465 004 05")]
+    [InlineData("Testa Testsson\n\nErfarenhet\nTestare, Exempel AB\n2019-01 - 2021-12\n\nKontakt\nTesta Testsson\ntesta@example.org\n08-465 004 05, Platschef")]
+    [InlineData("Testa Testsson\n\nErfarenhet\nTestare, Exempel AB\n2020 - 2022\n\nKontakt\ntesta@example.org\nNorra Kontoret\n08-465 004 05")]
+    [InlineData("Testa Testsson\n\nErfarenhet\nTestare, Exempel AB\n2020 - 2022\n\nKontakt\ntesta@example.org\n412 58 Göteborg Kontoret\n08-465 004 05")]
+    [InlineData("Testa Testsson\n\nErfarenhet\nTestare, Exempel AB\n2020 - 2022\n\nKontakt\ntesta@example.org\nOrt: Kontoret\n08-465 004 05")]
+    [InlineData("Testa Testsson\n\nErfarenhet\nTestare, Exempel AB\n2020 - 2022\n\nKontakt\ntesta@example.org\nArbetsplats 2\n08-465 004 05")]
+    [InlineData("Testa Testsson\n\nErfarenhet\nTestare, Exempel AB\n2020 - 2022\n\nKontakt\ntesta@example.org\nMedborgare: Andersson\n08-465 004 05")]
+    [InlineData("Testa Testsson\n\nErfarenhet\nTestare, Exempel AB\n2020 - 2022\n\nKontakt\ntesta@example.org\n08-465 004 05\nMamma")]
     public void Segment_WhereNoWordSaysThatTheNumberIsAnothers_ItIsRead(string cv) => Phone(cv).ShouldBe("08-465 004 05");
 
     // A person beside an address made of that name, one that the user shares with a relative or a workplace, and one named beside the heading.
@@ -448,6 +456,7 @@ public class PhoneBelowTheFirstJobTests
     [InlineData("Körkort Chef Chefsson")]
     [InlineData("Volvo Cars")]
     [InlineData("2 barn")]
+    [InlineData("Exempelbo 5, 412 58 Göteborg")]
     public void Segment_BesideAnythingElse_NoNumberIsRead(string line)
     {
         Phone(Below($"Testa Testsson\n{line}\n08-465 004 05\ntesta@example.org")).ShouldBeNull();

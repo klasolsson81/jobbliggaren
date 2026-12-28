@@ -34,16 +34,15 @@ describe("CvBlockReason", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("describes incomplete content across the whole validation set, not two branches of it", () => {
-    // The buildability check spans the whole content, not the experience labels alone.
-    // "arbetsgivare eller titel" sent a user whose EDUCATION entry lacked an institution to look
-    // in the wrong place. (No branch count here: it was "20+", which #1060 D3(β-2) made a claim
-    // about the wrong subject when thirteen arms moved to ResumeEntryBuildability — and the
-    // sentence never needed a quantifier to carry its point.)
+  it("says that a text may be too long, and never that an entry has to be completed", () => {
+    // Since ADR 0196's amendment of 2026-12-28 an entry with one of its two names is saved as text,
+    // so what holds a CV back under this reason is a text over its cap. The other case is a file
+    // uploaded before headings were stored, which uploading again solves: "kan bero på" is true of both.
     render(<CvBlockReason reason="IncompleteContent" />);
 
-    expect(screen.getByText(/anställning har arbetsgivare och titel/i)).toBeInTheDocument();
-    expect(screen.getByText(/utbildning har lärosäte och examen/i)).toBeInTheDocument();
+    expect(screen.getByText(/kan bero på att en text är för lång/i)).toBeInTheDocument();
+    expect(screen.getByText(/ladda upp den igen/i)).toBeInTheDocument();
+    expect(screen.queryByText(/arbetsgivare|lärosäte|komplettera/i)).not.toBeInTheDocument();
   });
 
   it("gives every reason its own body, and covers the whole locked set", () => {

@@ -13,9 +13,9 @@ using Shouldly;
 namespace Jobbliggaren.Application.UnitTests.Resumes.Common;
 
 // #2357 (#1060 β-4): the automatic save keeps an entry the Domain cannot build word for word under the
-// user's own heading, unless moving it would empty its kind. Inputs come from text through the real
-// segmenter and ParsedResume.Create, so every premise is one an import produces, except where a test
-// says otherwise. Every fixture is synthetic.
+// user's own heading, also when it is the only one of its kind (#2556, ADR 0196 amendment 2026-12-28).
+// Inputs come from text through the real segmenter and ParsedResume.Create, so every premise is one an
+// import produces, except where a test says otherwise. Every fixture is synthetic.
 public class AutoPromoteEntryRouterTests
 {
     private readonly HeadingDrivenResumeSegmenter _sut = CvParsingLexiconFixture.Segmenter();
@@ -107,10 +107,8 @@ public class AutoPromoteEntryRouterTests
     }
 
     [Fact]
-    public void Gate_AnEducationInACvWithNoExperienceSection_IsMoved_TheFloorIsCausal()
+    public void Gate_AnEducationInACvWithNoExperienceSection_IsMoved()
     {
-        // A kind that has no entries to begin with has no floor: moving an education does not empty
-        // the experience list, which was empty before.
         var saved = Saved(Gate(Section("Utbildning", Degree, Course)));
 
         saved.Experiences.ShouldBeEmpty();
@@ -134,42 +132,103 @@ public class AutoPromoteEntryRouterTests
             .ShouldBe(["Kund Ett AB", "Kund Två AB"]);
     }
 
-    // ── The floors ──────────────────────────────────────────────────────────────────────
+    // ── The only entry of its kind ──────────────────────────────────────────────────────
+
+    // Klas 2026-12-28: "Ja, spara ändå". Until then these four CVs were held back.
+    [Fact]
+    public void Gate_TheOnlyJob_IsMoved_AndTheCvIsSavedWithNoJob()
+    {
+        var saved = Saved(Gate(Section(Experience, Freelance), Section("Utbildning", Degree)));
+
+        saved.Experiences.ShouldBeEmpty();
+        saved.Educations.ShouldHaveSingleItem();
+        ShouldHoldAsText(saved.Sections.ShouldHaveSingleItem(), Experience, Freelance);
+    }
 
     [Fact]
-    public void Gate_TheOnlyJob_IsNeverMoved_AndTheCvIsHeldBackOnItsCode()
+    public void Gate_EveryJobUnbuildable_MovesEveryJobInDocumentOrder()
     {
-        var (text, content) = Parse(Section(Experience, Freelance), Section("Utbildning", Degree));
+        string[] illustrator = ["Frilansande illustratör", "Ritade omslag åt förlag."];
 
-        AutoPromoteEntryRouter.Route(content).ShouldBeSameAs(content);
+        var saved = Saved(Gate(Section(Experience, Freelance, illustrator)));
+
+        saved.Experiences.ShouldBeEmpty();
+        ShouldHoldAsText(saved.Sections.ShouldHaveSingleItem(), Experience, Freelance, illustrator);
+    }
+
+    [Theory]
+    [InlineData("Kurs: Databaser 7,5 hp|Fördjupning i relationsdatabaser.")]
+    [InlineData("Exempelgymnasiet|2009 – 2012")]
+    [InlineData("Exempelgymnasiet")]
+    public void Gate_TheOnlyEducationWithOneOfItsTwoNames_IsMoved_AndTheCvIsSavedWithNoEducation(string education)
+    {
+        var lines = education.Split('|');
+
+        var saved = Saved(Gate(Section(Experience, EntryOne), Section("Utbildning", lines)));
+
+        saved.Experiences.ShouldHaveSingleItem();
+        saved.Educations.ShouldBeEmpty();
+        ShouldHoldAsText(saved.Sections.ShouldHaveSingleItem(), "Utbildning", lines);
+    }
+
+    [Fact]
+    public void Gate_TheOnlyJobAndTheOnlyEducation_AreBothMovedUnderTheirOwnHeadings()
+    {
+        var saved = Saved(Gate(Section(Experience, Freelance), Section("Utbildning", Course)));
+
+        saved.Experiences.ShouldBeEmpty();
+        saved.Educations.ShouldBeEmpty();
+        saved.Sections.Count.ShouldBe(2);
+        ShouldHoldAsText(saved.Sections[0], Experience, Freelance);
+        ShouldHoldAsText(saved.Sections[1], "Utbildning", Course);
+    }
+
+    [Fact]
+    public void Gate_TheOnlyJobWithALineOverTheSectionCap_StillHoldsTheCvBack()
+    {
+        var (text, content) = Parse(Section(Experience, ["Frilansare", new string('a', 2_001)]), Section("Utbildning", Course));
+
+        // The education is moved all the same, so the code is the job's.
+        AutoPromoteEntryRouter.Route(content).Experience.ShouldBe(content.Experience);
         CodeOf(Evaluate(content, text)).ShouldBe("Resume.ExperienceCompanyRequired");
     }
 
-    [Fact]
-    public void Gate_EveryJobUnbuildable_MovesNoJob()
+    // The segmenter reads 100 entries of a kind and drops the rest, so a hundred may be all or not.
+    [Theory]
+    [InlineData(99, true)]
+    [InlineData(100, false)]
+    [InlineData(101, false)]
+    public void Gate_AsManyJobsAsAreRead_AndNoneWithBothNames_HoldTheCvBack(int jobs, bool isSaved)
     {
-        var (text, content) = Parse(Section(Experience, Freelance, ["Frilansande illustratör", "Ritade omslag åt förlag."]));
+        string[][] written = [.. Enumerable.Range(1, jobs).Select(n => new[] { $"Uppdrag nummer {n}", "Fotograferade bröllop och evenemang." })];
+        var (text, content) = Parse(Section(Experience, written));
+        content.Experience.Count.ShouldBe(Math.Min(jobs, AutoPromoteEntryRouter.MostEntriesRead));
 
-        content.Experience.Count.ShouldBe(2);
-        AutoPromoteEntryRouter.Route(content).ShouldBeSameAs(content);
-        CodeOf(Evaluate(content, text)).ShouldBe("Resume.ExperienceCompanyRequired");
+        var verdict = Evaluate(content, text);
+
+        if (isSaved)
+            Saved(verdict).Sections.ShouldHaveSingleItem().Entries.SelectMany(entry => entry.Lines).ShouldBe(written.SelectMany(lines => lines));
+        else
+            CodeOf(verdict).ShouldBe("Resume.ExperienceCompanyRequired");
     }
 
-    [Fact]
-    public void Gate_TheOnlyEducation_IsNeverMoved_AndTheCvIsHeldBackOnItsCode()
+    // What is left behind the notice "En text kan vara för lång". Each file is read by the real segmenter.
+    [Theory]
+    [InlineData("Profil", "", 2_001, "Resume.SummaryTooLong")]
+    [InlineData("Intressen", "", 2_001, "Resume.SectionEntryTooLong")]
+    [InlineData("Utbildning", "Exempelgymnasiet", 2_001, "Resume.EducationInstitutionRequired")]
+    public void Gate_ATextOverItsCap_HoldsTheCvBack(string heading, string above, int length, string code)
     {
-        // Klas 2026-12-01: "Håll tillbaka CV:t (Rek.)".
-        CodeOf(Gate(Section(Experience, EntryOne), Section("Utbildning", Course)))
-            .ShouldBe("Resume.EducationInstitutionRequired");
+        string[] lines = [.. above.Split('|', StringSplitOptions.RemoveEmptyEntries), new string('a', length)];
+
+        CodeOf(Gate(Section(Experience, EntryOne), Section(heading, lines))).ShouldBe(code);
     }
 
-    [Fact]
-    public void Gate_JobsMovedButTheOnlyEducationHeldBack_ReportsTheEducationsCode()
+    private static void ShouldHoldAsText(ResumeSection section, string heading, params string[][] entries)
     {
-        // Before #2357 this CV reported the job's code, the first in the aggregate's order. The job is
-        // now moved, so what holds the CV back is the education, and the code says so.
-        CodeOf(Gate(Section(Experience, Freelance, EntryOne), Section("Utbildning", Course)))
-            .ShouldBe("Resume.EducationInstitutionRequired");
+        section.Heading.ShouldBe(heading);
+        section.Entries.ShouldAllBe(entry => entry.Title == null);
+        section.Entries.Select(entry => entry.Lines).ShouldBe(entries);
     }
 
     // ── Where it goes ───────────────────────────────────────────────────────────────────
@@ -425,6 +484,20 @@ public class AutoPromoteEntryRouterTests
                 new ParsedEducation(null, "Kurs: Databaser 7,5 hp", null,
                     "Kurs: Databaser 7,5 hp\nReferens 811218--9876", SectionHeading: "Utbildning"),
             ]);
+
+        Evaluate(content, "stored").ShouldBeOfType<AutoPromoteGateVerdict.Blocked>().Reason
+            .ShouldBe(AutoPromoteBlockReason.PersonnummerPresent);
+    }
+
+    [Fact]
+    public void Gate_APersonnummerInTheOnlyJobsMovedText_BlocksOnPersonnummerPresent()
+    {
+        // The state above, for a kind that the move empties: the guard reads what the CV would hold.
+        // Only the entry's own text carries the number, so a guard that ran before the move would pass it.
+        var content = new ParsedResumeContent(
+            new ParsedContact(null, "testa@example.com", null, null),
+            experience: [new ParsedExperience("Frilansande fotograf", null, null,
+                "Frilansande fotograf\nReferens 811218--9876", SectionHeading: Experience)]);
 
         Evaluate(content, "stored").ShouldBeOfType<AutoPromoteGateVerdict.Blocked>().Reason
             .ShouldBe(AutoPromoteBlockReason.PersonnummerPresent);

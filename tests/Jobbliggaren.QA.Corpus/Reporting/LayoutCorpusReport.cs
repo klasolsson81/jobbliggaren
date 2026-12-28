@@ -390,7 +390,7 @@ public static class LayoutCorpusReport
         L("`ResumeEntryBuildability`, so a caller can ask about ONE entry and act on the answer, and");
         L("since #2357 the automatic save does: it keeps such an entry word for word in a free section");
         L("under its own heading, and §2b shows where. Such a code therefore reaches this column only for");
-        L("an entry that could not move, the kind's only one being the case two arms author. The rest are");
+        L("an entry that could not move, a line longer than a free section holds. No arm authors one. The rest are");
         L("declared by `Resume.ValidateContent` and by `CreateFromParsed`'s own preconditions, and a");
         L("whole-document refusal (`Resume.SummaryTooLong`) has no entry to set aside — a design");
         L("that assumed the first would spend a Domain refactor against a failure it cannot touch.");

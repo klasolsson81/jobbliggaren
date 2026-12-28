@@ -6,9 +6,9 @@ namespace Jobbliggaren.Application.Resumes.Common;
 /// <summary>
 /// Decides which parsed entries the automatic save offers the aggregate as structured entries, and
 /// keeps the rest word for word in the user's own section (#2357, #1060 β-4). Klas, 2026-11-29: the CV
-/// is saved, an entry the Domain cannot build is kept word for word in a section under the heading the
-/// user wrote, and a CV whose only job would be moved this way is still held back; 2026-12-01: so is a
-/// CV whose only education would be.
+/// is saved, and an entry the Domain cannot build is kept word for word in a section under the heading
+/// the user wrote. Klas, 2026-12-28: also when it is the CV's only job or only education (#2556, ADR 0196
+/// amendment 2026-12-28).
 ///
 /// <para><b>A content decision, not a projection.</b> <see cref="AutoPromoteContentMapper"/>'s policies
 /// project every entry it is offered; this type decides what it is offered, so the two change for
@@ -21,7 +21,7 @@ namespace Jobbliggaren.Application.Resumes.Common;
 /// mapper's own per-entry projection, so no rule is re-typed here — and the aggregate could hold it as
 /// free text: its heading is present and within <see cref="ResumeSection.HeadingMaxLength"/>, and every
 /// line is non-blank and fits (<see cref="SectionEntry.LineFits"/>). An entry that cannot be held stays
-/// where it is and the CV is held back on its own code, which tells the user what to fix.</para>
+/// where it is and the CV is held back on its own code.</para>
 ///
 /// <para><b>What else moves.</b> An entry that stays structured keeps the leading lines of its
 /// description that fit its kind's cap (<see cref="Experience.DescriptionMaxLength"/>,
@@ -30,10 +30,11 @@ namespace Jobbliggaren.Application.Resumes.Common;
 /// (<see cref="AutoPromoteContentMapper.CutDescription"/>, the one cut both read; ADR 0194 D4). A first
 /// line too long for either is kept nowhere.</para>
 ///
-/// <para><b>The floors.</b> Moving never empties a kind: when no entry of a kind would remain, none of
-/// that kind moves, and the aggregate refuses the CV with the code it refused it with before. A job
-/// list emptied this way would leave the saved CV no latest role to list, and an emptied education list would
-/// make the saved CV's review say it has none (B1, A10) while the text is there.</para>
+/// <para><b>Moving may empty a kind.</b> The saved CV then has no job, or no education, and holds the
+/// text under the user's heading. The review reads that heading, so it says that the part cannot be
+/// judged and never that it is missing. A kind with no buildable entry stays, and the CV is held back,
+/// when it has <see cref="MostEntriesRead"/> entries: text past them was not read, and a CV saved as text
+/// must hold all of it.</para>
 ///
 /// <para><b>What a moved entry is.</b> Its <see cref="ParsedExperience.RawText"/> or
 /// <see cref="ParsedEducation.RawText"/> lines, verbatim and in document order, as one entry with no
@@ -49,6 +50,10 @@ namespace Jobbliggaren.Application.Resumes.Common;
 /// </summary>
 internal static class AutoPromoteEntryRouter
 {
+    // The segmenter reads at most this many entries of a kind and drops the rest
+    // (HeadingDrivenResumeSegmenter.MaxEntries).
+    internal const int MostEntriesRead = 100;
+
     public static ParsedResumeContent Route(ParsedResumeContent parsed)
     {
         ArgumentNullException.ThrowIfNull(parsed);
@@ -125,8 +130,7 @@ internal static class AutoPromoteEntryRouter
             }
         }
 
-        // The floor: moving never empties a kind.
-        return kept.Count == 0 ? (entries, []) : (kept, moved);
+        return kept.Count == 0 && entries.Count >= MostEntriesRead ? (entries, []) : (kept, moved);
     }
 
     private static bool CanHold(string heading, IReadOnlyList<string> lines) =>

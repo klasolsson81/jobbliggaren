@@ -49,6 +49,18 @@ public class TypedSectionRunsTests
         return AutoPromoteGate.Evaluate(parsed, "CV", parsed.JobSeekerId, FakeDateTimeProvider.Default);
     }
 
+    // The CV is saved, and the only entry of its kind, which lacks one of its two names, stands word for
+    // word under the user's own heading (#2556, ADR 0196 amendment 2026-12-28).
+    private static void ShouldBeSavedAsText(AutoPromoteGateVerdict verdict, string heading, params string[] lines)
+    {
+        var saved = verdict.ShouldBeOfType<AutoPromoteGateVerdict.Promotable>().Resume.MasterVersion.Content;
+        saved.Experiences.ShouldBeEmpty();
+        saved.Educations.ShouldBeEmpty();
+        var section = saved.Sections.ShouldHaveSingleItem();
+        section.Heading.ShouldBe(heading);
+        section.Entries.ShouldHaveSingleItem().Lines.ShouldBe(lines);
+    }
+
     // ── The prose predicates ────────────────────────────────────────────────────────
 
     [Theory]
@@ -381,14 +393,13 @@ public class TypedSectionRunsTests
     }
 
     [Fact]
-    public void AutoPromoteGate_SingleWordJobEndingInAFullStop_StaysAnEntryAndIsBlocked()
+    public void AutoPromoteGate_SingleWordJobEndingInAFullStop_StaysAnEntryAndIsSavedAsText()
     {
         var cv = Cv(false, Experience, ["Frilansare."]);
         var result = _sut.Segment(cv);
 
         result.Content.Experience.ShouldHaveSingleItem().Title.ShouldBe("Frilansare.");
-        Gate(cv, result).ShouldBeOfType<AutoPromoteGateVerdict.Blocked>().DomainErrorCode
-            .ShouldBe("Resume.ExperienceCompanyRequired");
+        ShouldBeSavedAsText(Gate(cv, result), Experience, "Frilansare.");
     }
 
     // ── What reads as before ───────────────────────────────────────────────────────
@@ -415,14 +426,13 @@ public class TypedSectionRunsTests
     }
 
     [Fact]
-    public void AutoPromoteGate_LoneRoleLine_StaysAnEntryAndIsBlocked()
+    public void AutoPromoteGate_LoneRoleLine_StaysAnEntryAndIsSavedAsText()
     {
         var cv = Cv(false, Experience, ["Frilansare"]);
         var result = _sut.Segment(cv);
 
         result.Content.Experience.ShouldHaveSingleItem().Title.ShouldBe("Frilansare");
-        Gate(cv, result).ShouldBeOfType<AutoPromoteGateVerdict.Blocked>().DomainErrorCode
-            .ShouldBe("Resume.ExperienceCompanyRequired");
+        ShouldBeSavedAsText(Gate(cv, result), Experience, "Frilansare");
     }
 
     [Fact]
@@ -517,13 +527,12 @@ public class TypedSectionRunsTests
     }
 
     [Fact]
-    public void AutoPromoteGate_RoleOverAProseLine_IsBlockedOnTheMissingEmployer()
+    public void AutoPromoteGate_RoleOverAProseLine_IsSavedAsText()
     {
         var cv = Cv(false, Experience, ["Frilansande fotograf", "Fotograferade bröllop och evenemang."]);
         var result = _sut.Segment(cv);
 
-        Gate(cv, result).ShouldBeOfType<AutoPromoteGateVerdict.Blocked>().DomainErrorCode
-            .ShouldBe("Resume.ExperienceCompanyRequired");
+        ShouldBeSavedAsText(Gate(cv, result), Experience, "Frilansande fotograf", "Fotograferade bröllop och evenemang.");
     }
 
     // C-5 (senior-cto-advisor 2026-11-29): the education twin, the segmenter test's own "Kurs:" fixture.
@@ -657,7 +666,7 @@ public class TypedSectionRunsTests
     [Theory]
     [InlineData("Jag har arbetat som konsult på Exempelbolaget i tio år.")]
     [InlineData("Jag har arbetat som konsult på Exempelbolaget i tio år, främst inom test.")]
-    public void AutoPromoteGate_ExperienceOfOnlyASentence_KeepsItWholeAndIsBlockedOnTheMissingEmployer(string sentence)
+    public void AutoPromoteGate_ExperienceOfOnlyASentence_KeepsItWholeAndIsSavedAsText(string sentence)
     {
         var cv = Cv(false, Experience, [sentence]);
         var result = _sut.Segment(cv);
@@ -665,12 +674,11 @@ public class TypedSectionRunsTests
         var experience = result.Content.Experience.ShouldHaveSingleItem();
         experience.Title.ShouldBe(sentence);
         experience.Organization.ShouldBeNull();
-        Gate(cv, result).ShouldBeOfType<AutoPromoteGateVerdict.Blocked>().DomainErrorCode
-            .ShouldBe("Resume.ExperienceCompanyRequired");
+        ShouldBeSavedAsText(Gate(cv, result), Experience, sentence);
     }
 
     [Fact]
-    public void AutoPromoteGate_EducationOfOnlyASentence_KeepsItWholeAndIsBlockedOnTheMissingInstitution()
+    public void AutoPromoteGate_EducationOfOnlyASentence_KeepsItWholeAndIsSavedAsText()
     {
         var cv = Cv(false, "Utbildning", ["Jag har läst mycket på egen hand."]);
         var result = _sut.Segment(cv);
@@ -678,24 +686,23 @@ public class TypedSectionRunsTests
         var education = result.Content.Education.ShouldHaveSingleItem();
         education.Degree.ShouldBe("Jag har läst mycket på egen hand.");
         education.Institution.ShouldBeNull();
-        Gate(cv, result).ShouldBeOfType<AutoPromoteGateVerdict.Blocked>().DomainErrorCode
-            .ShouldBe("Resume.EducationInstitutionRequired");
+        ShouldBeSavedAsText(Gate(cv, result), "Utbildning", "Jag har läst mycket på egen hand.");
     }
 
     // Accepted and known: a header that ends in a full stop and joins its parts with "på", "hos", "at"
-    // or a comma is held back, also when its dates follow on the same line.
+    // or a comma is read without its employer, so the job is saved as text, also when its dates follow on
+    // the same line.
     [Theory]
     [InlineData("Utvecklare på Exempel AB.", "2020 – 2023")]
     [InlineData("Utvecklare på Exempel AB. 2020 – 2023", null)]
-    public void AutoPromoteGate_HeaderEndingInAFullStopJoinedByAProseSeparator_IsBlocked_AcceptedAndKnown(
+    public void AutoPromoteGate_HeaderEndingInAFullStopJoinedByAProseSeparator_IsSavedAsText_AcceptedAndKnown(
         string header, string? period)
     {
         var cv = Cv(false, Experience, period is null ? [header] : [header, period]);
         var result = _sut.Segment(cv);
 
         result.Content.Experience.ShouldHaveSingleItem().Organization.ShouldBeNull();
-        Gate(cv, result).ShouldBeOfType<AutoPromoteGateVerdict.Blocked>().DomainErrorCode
-            .ShouldBe("Resume.ExperienceCompanyRequired");
+        ShouldBeSavedAsText(Gate(cv, result), Experience, period is null ? [header] : [header, period]);
     }
 
     [Fact]
@@ -813,31 +820,29 @@ public class TypedSectionRunsTests
 
     // The vocabularies alone never admit a list item: a bullet naming a company is no employer line.
     [Fact]
-    public void AutoPromoteGate_DatedRoleOverABulletNamingACompany_ReadsNoEmployerAndIsBlocked()
+    public void AutoPromoteGate_DatedRoleOverABulletNamingACompany_ReadsNoEmployerAndIsSavedAsText()
     {
         var cv = Cv(false, Experience, ["Projektledare 2019 – 2021", "• Ansvarade för leveranser till Exempel AB"]);
         var result = _sut.Segment(cv);
 
         result.Content.Experience.ShouldHaveSingleItem().Organization.ShouldBeNull();
-        Gate(cv, result).ShouldBeOfType<AutoPromoteGateVerdict.Blocked>().DomainErrorCode
-            .ShouldBe("Resume.ExperienceCompanyRequired");
+        ShouldBeSavedAsText(Gate(cv, result), Experience, "Projektledare 2019 – 2021", "• Ansvarade för leveranser till Exempel AB");
     }
 
     // The three-line reading asks the same: a bullet naming a company is no employer line above its dates.
     [Fact]
-    public void AutoPromoteGate_RoleOverABulletNamingACompanyOverItsDates_ReadsNoEmployerAndIsBlocked()
+    public void AutoPromoteGate_RoleOverABulletNamingACompanyOverItsDates_ReadsNoEmployerAndIsSavedAsText()
     {
         var cv = Cv(false, Experience, ["Projektledare", "• Ansvarade för leveranser till Exempel AB", "2019 – 2021"]);
         var result = _sut.Segment(cv);
 
         result.Content.Experience.ShouldHaveSingleItem().Organization.ShouldBeNull();
-        Gate(cv, result).ShouldBeOfType<AutoPromoteGateVerdict.Blocked>().DomainErrorCode
-            .ShouldBe("Resume.ExperienceCompanyRequired");
+        ShouldBeSavedAsText(Gate(cv, result), Experience, "Projektledare", "• Ansvarade för leveranser till Exempel AB", "2019 – 2021");
     }
 
     // Nor a line over the header cap, even with no closing mark.
     [Fact]
-    public void AutoPromoteGate_RoleOverALineOverTheHeaderCapNamingACompany_ReadsNoEmployerAndIsBlocked()
+    public void AutoPromoteGate_RoleOverALineOverTheHeaderCapNamingACompany_ReadsNoEmployerAndIsSavedAsText()
     {
         const string line =
             "Ansvarade för leveranser, inköp och avtal med underleverantörer i hela Norden under flera år för kunder hos Exempel Logistik AB";
@@ -846,14 +851,13 @@ public class TypedSectionRunsTests
         var result = _sut.Segment(cv);
 
         result.Content.Experience.ShouldHaveSingleItem().Organization.ShouldBeNull();
-        Gate(cv, result).ShouldBeOfType<AutoPromoteGateVerdict.Blocked>().DomainErrorCode
-            .ShouldBe("Resume.ExperienceCompanyRequired");
+        ShouldBeSavedAsText(Gate(cv, result), Experience, "Projektledare", line, "2019 – 2021");
     }
 
     // Addendum 2 to Routing, round 1 (senior-cto-advisor 2026-11-30): a sentence above the dates is no
     // employer or school, so its date below no longer admits it.
     [Fact]
-    public void AutoPromoteGate_RoleOverASentenceOverItsDates_ReadsNoEmployerAndIsBlocked()
+    public void AutoPromoteGate_RoleOverASentenceOverItsDates_ReadsNoEmployerAndIsSavedAsText()
     {
         var cv = Cv(false, Experience, ["Frilansare", "Byggde webbplatser åt småföretag.", "2019 – 2021"]);
         var result = _sut.Segment(cv);
@@ -861,19 +865,17 @@ public class TypedSectionRunsTests
         var experience = result.Content.Experience.ShouldHaveSingleItem();
         experience.Organization.ShouldBeNull();
         experience.Description.ShouldBe("Byggde webbplatser åt småföretag.");
-        Gate(cv, result).ShouldBeOfType<AutoPromoteGateVerdict.Blocked>().DomainErrorCode
-            .ShouldBe("Resume.ExperienceCompanyRequired");
+        ShouldBeSavedAsText(Gate(cv, result), Experience, "Frilansare", "Byggde webbplatser åt småföretag.", "2019 – 2021");
     }
 
     [Fact]
-    public void AutoPromoteGate_DegreeOverASentenceOverItsDates_ReadsNoSchoolAndIsBlocked()
+    public void AutoPromoteGate_DegreeOverASentenceOverItsDates_ReadsNoSchoolAndIsSavedAsText()
     {
         var cv = Cv(false, "Utbildning", ["Kandidatexamen i datavetenskap", "Läste mest på distans.", "2015 – 2018"]);
         var result = _sut.Segment(cv);
 
         result.Content.Education.ShouldHaveSingleItem().Institution.ShouldBeNull();
-        Gate(cv, result).ShouldBeOfType<AutoPromoteGateVerdict.Blocked>().DomainErrorCode
-            .ShouldBe("Resume.EducationInstitutionRequired");
+        ShouldBeSavedAsText(Gate(cv, result), "Utbildning", "Kandidatexamen i datavetenskap", "Läste mest på distans.", "2015 – 2018");
     }
 
     // ── Free sections keep their own rule ──────────────────────────────────────────

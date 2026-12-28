@@ -63,6 +63,8 @@ Otherwise the entry stays where it is and the CV is held back on that entry's ow
 
 ### D5 — The floors: moving never empties a kind
 
+*Lifted 2026-12-28 (#2556); see the amendment at the end.*
+
 When no entry of a kind would remain, none of that kind moves, and the aggregate refuses the CV with the code it refused it with before. It is read causally: a kind with no entries to begin with has no floor (`Gate_AnEducationInACvWithNoExperienceSection_IsMoved_TheFloorIsCausal`).
 
 - **Experience.** Bind 6 of 2026-08-02: a promote whose structured Experience list would be empty after routing leaves `LatestRole` null and the match profile's title dimension empty. Klas, 2026-11-29, option (a): "a CV whose only job would be moved this way is still held back". *Note 2026-12-24 (#1871):* the title dimension is retired (ADR 0076, amendment 2026-12-24). The floor stands for `LatestRole`, which the CV list shows.
@@ -228,3 +230,30 @@ Domain: `ParsedExperience`, `ParsedEducation`, `ResumeEntryBuildability`, `Resum
 ## Amendment 2026-12-25 (#2358) — the education asymmetry is closed
 
 "An unbuildable education's own detail lines are now saved, and a buildable one's are not" no longer holds. A buildable education keeps them in `Education.Description`, and the lines past its cap are moved as a job's are (D6). An education that moves whole carries the paragraphs below it in its `RawText`. See ADR 0194's amendment of 2026-12-25.
+
+## Amendment 2026-12-28 (#2556) — D5 is lifted: a CV is saved also when its only job or only education has one of its two names
+
+Klas was asked: "Ska ett CV sparas även när dess enda jobb eller enda utbildning bara har ett av sina två namn?" He answered on 2026-12-28: **"Ja, spara ändå"**. This reverses his answers of 2026-11-29 (the only job) and 2026-12-01 (the only education), which D5 recorded.
+
+**What changes.** The router moves every entry that D3 says moves, also when none of its kind remains. One case keeps D5: a kind of 100 entries where none can be built. The segmenter reads no more than 100 of a kind and drops the rest, so the CV is held back instead of saved with text missing (`AutoPromoteEntryRouter.MostEntriesRead`). D1–D4 and D6–D9 stand. `ResumeEntryBuildability` and `Resume.ValidateContent` are unchanged, so an entry with one name is still no job and no education. No migration, and no CV already saved is changed.
+
+**What the user gets.** The CV, where the file was held back and could only be corrected and uploaded again. The entry stands word for word under the user's own heading.
+
+**What it costs.**
+- A CV whose only job is moved has no job: its bullets get no verdict, and the CV list shows no role (`LatestRole` is null).
+- A file that was read badly is saved as text where it was stopped before.
+- The CV is kept as any saved CV is: the user can delete it at any time, and its encrypted rows are erased with the account (#2448). Held back, it was deleted with its import after 90 days at most.
+
+**The review abstains instead of saying that something is missing.** D5's ground for the education was that B1 and A10 would fail a CV for an education its text holds. They now ask `FreeSectionKinds`, as A4 does (D8). When a kind is held only as free text:
+- A1, A2, A4, A6, B6, B7 and the criteria that read prose are `NotAssessed(InsufficientData)` with the reason that the experience is saved as free text. A criterion that has other text to read, such as the profile, still reads that text (*Accepted and known*).
+- A10 is `NotAssessed` when the education is free text, and still fails a CV with no education.
+- B1 fails only on a core section that is really missing, and names only that one. With none missing it is `NotAssessed`, because the order of the sections cannot be judged either.
+- D6 is `NotAssessed` when no standard section is read as structure and one is held as free text.
+
+The same reasons replace "saknar beskrivande punkter" and "saknar löptext" when some jobs are kept and another is moved, which was untrue since #2357. The heading is recognised by `CvHeadingDetector.KindOfHeadingLine`, which reads the stored heading alone, and that is enough: over every Experience and Education heading in the lexicon it answers the kind (`KindHeldOnlyAsFreeTextTests`). A heading that is one only by the two entries below it (ADR 0195 D4) has two entries with both their names, so its kind is never held only as text; a third entry under it can be, and the review knows it.
+
+**What still holds a CV back as `IncompleteContent`.** A text over its cap: one line over 2,000 characters in an entry that cannot be built or in a free section, or a profile over 2,000. A section with 100 entries of which none can be built. And an import stored before D2's carrier, whose entries have no heading (D7), until its 90 days are over. The notice (`pages.cv.review.blockReason.IncompleteContent`) said that jobs and educations must be completed, which is no longer a cause. It now says that a text may be too long.
+
+**Superseded elsewhere on this point only:** the statements in ADR 0192 (D19, limit 2 and its table), 0193 and 0194 that a CV is held back because no entry has all its fields. What those limits say about how the entry is read stands; the CV is now saved with the section as text. ADR 0193's 153 CVs, held back without its rule and saved with it, are saved either way: as text without the rule, with jobs with it (`SentencesAboveAJobMeasurementTests`).
+
+**Measured** (invented CVs, every layout weighted equally, so these are not shares of real CVs): each CV was saved under the old rule and under the new one. Of the 103,944 CVs of `DottedHeaderChangesNothingElseTests`, 30,859 were held back. All are saved now except 12 with more than 100 jobs. Of the 889,864 layouts of `WordListLayouts`, 31,693 were held back and all are saved now. Every other CV, 73,085 and 858,171, is saved byte for byte as before, so no saved CV is held back and no saved entry became text. The review was read on 837 of the newly saved CVs: no verdict calls a job or an education missing that is held as text. The comparison itself was a throwaway; `DottedHeaderChangesNothingElseTests` keeps the count of its CVs.

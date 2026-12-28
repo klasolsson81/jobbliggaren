@@ -1032,7 +1032,7 @@ public class EntryBoundariesSegmentationTests
     }
 
     [Fact]
-    public void Segment_EducationHeadedByAnOrganisationLineAlone_HasNoDegree_AndHoldsTheSave()
+    public void Segment_EducationHeadedByAnOrganisationLineAlone_HasNoDegree_AndIsSavedAsText()
     {
         var cv = string.Join('\n', "Anna Andersson", "anna@example.com",
             Cv(false, "Arbetslivserfarenhet", ["Testare — Acme AB", "2020 – 2023", "Testade betalflöden."]),
@@ -1046,10 +1046,13 @@ public class EntryBoundariesSegmentationTests
         var parsed = ParsedResume.Create(
             JobSeekerId.New(), "cv.pdf", "application/pdf", result.DetectedLanguage, result.Content, cv,
             result.Confidence, PersonnummerScanOutcome.None, [], FakeDateTimeProvider.Default).Value;
-        var blocked = AutoPromoteGate.Evaluate(parsed, "CV", parsed.JobSeekerId, FakeDateTimeProvider.Default)
-            .ShouldBeOfType<AutoPromoteGateVerdict.Blocked>();
-        blocked.Reason.ShouldBe(AutoPromoteBlockReason.IncompleteContent);
-        blocked.DomainErrorCode.ShouldBe("Resume.EducationDegreeRequired");
+        var saved = AutoPromoteGate.Evaluate(parsed, "CV", parsed.JobSeekerId, FakeDateTimeProvider.Default)
+            .ShouldBeOfType<AutoPromoteGateVerdict.Promotable>().Resume.MasterVersion.Content;
+        saved.Educations.ShouldBeEmpty();
+        var section = saved.Sections.ShouldHaveSingleItem();
+        section.Heading.ShouldBe("Utbildning");
+        section.Entries.ShouldHaveSingleItem().Lines
+            .ShouldBe(["Exempelskolan AB, Göteborg", "2015 – 2016", "Kurser i ekonomi."]);
     }
 
     [Fact]

@@ -143,8 +143,8 @@ public class JobRunsTests
     public void Segment_ASentenceAboveAJobWhoseNamesTheFieldReaderSplitsInAnotherWay_IsReadAsBefore(string job) =>
         ShouldReadAsBefore($"Ledde testarbetet. / {job}");
 
-    // The next job may stay in the text of the one above it, without its period. The CV may be held back today, and then no
-    // job is lost.
+    // The next job may stay in the text of the one above it, without its period. Every job of the CV may be text today, and then
+    // no job is lost.
     [Theory]
     [InlineData("Testledare / Prov AB / 2017 – 2020 / Butiksbiträde / 2014 – 2017")]
     [InlineData("Testledare / Prov AB / 2017 – 2020 / Butiksbiträde / Butik Exempel AB / 2014 till 2017")]
@@ -248,7 +248,7 @@ public class JobRunsTests
         WordJobs(rest).ShouldContain("Testade betalflöden | Byggde testmiljö");
     }
 
-    // Accepted and known (ADR 0193): the sentence stands where the title should, or the CV is held back, as before.
+    // Accepted and known (ADR 0193): the sentence stands where the title should, or the job is saved as text, as before.
     [Theory]
     [InlineData("Ledde testarbetet i två projekt / Testledare / Prov AB / 2017 – 2020")]
     [InlineData("Ledde testarbetet. / Skrev rapporter varje vecka / Testledare / Prov AB / 2017 – 2020")]

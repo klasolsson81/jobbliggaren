@@ -128,9 +128,9 @@ public static class LayoutCaseCatalog
         ],
     };
 
-    // #2357 (senior-cto-advisor R8): the two floor witnesses. Each keeps ONE entry of its kind, the one
-    // the Domain cannot build, so a router may never move it: a CV whose only job or only education
-    // would be moved is held back (bind 6; Klas 2026-12-01). The counts stay asymmetric (0/3 and 5/1).
+    // The two lone-entry witnesses. Each keeps ONE entry of its kind, the one the Domain cannot build.
+    // Held back from #2357 until #2556, which saves them with that entry as free text (ADR 0196,
+    // amendment 2026-12-28). The counts stay asymmetric (0/3 and 5/1).
     private static readonly CvModel LoneUnattributedExperience =
         CvModel.SwedishWithUnattributedExperience with { Employments = [] };
 
@@ -806,13 +806,11 @@ public static class LayoutCaseCatalog
             ProjectHeadingRendered: UnknownProjectHeading,
             ReadsInPageOrder: true),
 
-        // #2357 (senior-cto-advisor R8): the experience floor's witness. Row 28's block with no
-        // employment beside it, so it is the CV's only job. Blocked on Resume.ExperienceCompanyRequired
-        // before any router and after one: routing it would leave no structured job (bind 6). It also
-        // keeps a code-bearing row in the Domain-code column once the router saves rows 12, 13, 28, 31.
+        // The lone job's witness: row 28's block with no employment beside it. Saved since #2556 with no
+        // structured job and the block as free text (ADR 0196, amendment 2026-12-28).
         new("docx-lone-unattributed-experience",
             "the irreducible arm's employer-less block as the CV's ONLY experience entry",
-            "(c) table-based Word template — #2357: the floor, a lone job the Domain cannot build",
+            "(c) table-based Word template — a lone job the Domain cannot build",
             "docx", "cv.docx", Docx,
             OpenXmlCvRenderer.RoleFirstWithBlanksAndUnattributedBlock, LoneUnattributedExperience,
             p =>
@@ -840,13 +838,12 @@ public static class LayoutCaseCatalog
             OneVariableStepFrom: "docx-irreducible-unattributed-experience",
             ProjectHeadingRendered: UnknownProjectHeading),
 
-        // #2357 (senior-cto-advisor R8): the education floor's witness, Klas 2026-12-01 ("Håll tillbaka
-        // CV:t (Rek.)"). Row 13's degree-less education as the CV's only one: Blocked on
-        // Resume.EducationDegreeRequired before any router and after one.
+        // The lone education's witness: row 13's degree-less education as the CV's only one. Saved since
+        // #2556 as free text (Klas 2026-12-28: "Ja, spara ändå").
         new("pdf-lone-degreeless-education-line",
             "single-column chronological whose ONLY education is headed by \"Institution AB, City\" "
             + "alone, with no degree line",
-            "(b) single-column chronological — #2357: the floor, a lone education the Domain cannot build",
+            "(b) single-column chronological — a lone education the Domain cannot build",
             "pdf", "cv.pdf", Pdf, QuestPdfCvRenderer.DegreelessEducationLine, LoneDegreelessEducation,
             p =>
             {

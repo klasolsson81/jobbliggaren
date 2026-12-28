@@ -195,17 +195,17 @@ public class GetParsedResumeEndpointTests(ApiFactory factory)
         // confidence comes back Confident, so Tier 1 passed and Tier 2 is genuinely what
         // produced the answer.
         //
-        // Producible by production, not seeded: an experience heading followed by a role line
-        // with no employer line is what the segmenter yields for a CV that lists a title without
-        // a company, and the canonical Resume rejects the entry (the mapper never drops it to
-        // make it fit). It is the CV's only job, so the automatic save does not move it into a
-        // free section either (#2357's floor) and the CV is held back.
+        // Producible by production, not seeded: a role line with no employer line over a paragraph
+        // longer than one line of a free section may be. The canonical Resume rejects the entry (the
+        // mapper never drops it to make it fit), the automatic save cannot keep it as text either,
+        // and the CV is held back.
         var ct = TestContext.Current.CancellationToken;
         await AuthenticateAsync(ct);
 
         var docx = CvDocxFixtures.BuildDocx(
             "Anna Andersson", "anna@example.com",
             "Erfarenhet", "Backend-utvecklare",
+            string.Concat(Enumerable.Repeat("Byggde interna tjänster. ", 90)).TrimEnd(),
             "Utbildning", "Civilingenjör - KTH", "2015-2020",
             "Kompetenser", "C#, PostgreSQL");
         using var form = FileForm(docx, "cv.docx", DocxContentType);
@@ -264,6 +264,42 @@ public class GetParsedResumeEndpointTests(ApiFactory factory)
         entry.GetProperty("title").ValueKind.ShouldBe(JsonValueKind.Null);
         entry.GetProperty("lines").EnumerateArray().Select(l => l.GetString())
             .ShouldBe(["Frilansande fotograf", "Fotograferade bröllop och evenemang."]);
+    }
+
+    [Fact]
+    public async Task Import_cv_whose_only_job_and_only_education_have_one_name_each_is_saved_and_its_review_calls_nothing_missing()
+    {
+        // #2556 (ADR 0196 amendment 2026-12-28), end to end through the saved CV's own review.
+        var ct = TestContext.Current.CancellationToken;
+        await AuthenticateAsync(ct);
+
+        var docx = CvDocxFixtures.BuildDocx(
+            "Testa Testsson", "testa@example.com", "070-123 45 67",
+            "Erfarenhet", "Frilansande fotograf", "Fotograferade bröllop och evenemang.",
+            "Utbildning", "Exempelgymnasiet", "2009 – 2012",
+            "Kompetenser", "C#, PostgreSQL");
+        using var form = FileForm(docx, "cv.docx", DocxContentType);
+        var import = await _client.PostAsync("/api/v1/resumes/import", form, ct);
+
+        import.StatusCode.ShouldBe(HttpStatusCode.Created);
+        var resumeId = (await import.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("resumeId").GetString()!;
+
+        var content = (await _client.GetFromJsonAsync<JsonElement>($"/api/v1/resumes/{resumeId}", ct))
+            .GetProperty("versions")[0].GetProperty("content");
+        content.GetProperty("experiences").GetArrayLength().ShouldBe(0);
+        content.GetProperty("educations").GetArrayLength().ShouldBe(0);
+        content.GetProperty("sections").EnumerateArray()
+            .Select(s => (s.GetProperty("heading").GetString(), string.Join('|', s.GetProperty("entries").EnumerateArray()
+                .SelectMany(e => e.GetProperty("lines").EnumerateArray()).Select(l => l.GetString()))))
+            .ShouldBe(
+            [
+                ("Erfarenhet", "Frilansande fotograf|Fotograferade bröllop och evenemang."),
+                ("Utbildning", "Exempelgymnasiet|2009 – 2012"),
+            ]);
+
+        var review = await _client.GetFromJsonAsync<JsonElement>($"/api/v1/resumes/{resumeId}/review", ct);
+        CvReviewWireContract.VerdictById(review, "B1").GetProperty("verdict").GetString().ShouldBe("NotAssessed");
+        CvReviewWireContract.VerdictById(review, "A10").GetProperty("verdict").GetString().ShouldBe("NotAssessed");
     }
 
     private static async Task<JsonElement> MasterPersonalInfoAsync(

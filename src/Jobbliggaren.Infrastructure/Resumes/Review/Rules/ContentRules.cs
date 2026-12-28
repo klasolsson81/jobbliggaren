@@ -188,8 +188,8 @@ internal sealed class A4GapsRule : ICriterionRule
             // #2357 (senior-cto-advisor R6, "Other criteria"): "one dated role" is an absence the
             // free text may refute — a job the automatic save kept word for word under an Experience
             // heading carries its own period line there.
-            if (context.FreeSectionKinds.Contains(ParsedSectionKind.Experience))
-                return ExperienceHeldAsFreeText(category);
+            if (ReviewText.ExperienceHeldAsFreeTextReason(context, "tidsluckor") is { } oneRole)
+                return CvCriterionVerdict.NotAssessed("A4", category, NotAssessedKind.InsufficientData, oneRole);
 
             return CvCriterionVerdict.Assessed("A4", category, CriterionVerdict.Pass,
                 ReviewText.Cite(ReviewText.Structural("En daterad roll; inga tidsluckor att bedöma.")));
@@ -236,8 +236,8 @@ internal sealed class A4GapsRule : ICriterionRule
         // Experience heading may cover the gap, and its period is free text the rule does not read
         // (ADR 0109 §1). The same honest abstention as the arm above, on the same ground; that arm
         // keeps its own reason when both apply, because it names something the user can fix.
-        if (gaps.Count > 0 && context.FreeSectionKinds.Contains(ParsedSectionKind.Experience))
-            return ExperienceHeldAsFreeText(category);
+        if (gaps.Count > 0 && ReviewText.ExperienceHeldAsFreeTextReason(context, "tidsluckor") is { } gap)
+            return CvCriterionVerdict.NotAssessed("A4", category, NotAssessedKind.InsufficientData, gap);
 
         return gaps.Count == 0
             ? CvCriterionVerdict.Assessed("A4", category, CriterionVerdict.Pass,
@@ -247,11 +247,6 @@ internal sealed class A4GapsRule : ICriterionRule
                 ReviewText.Cite(ReviewText.Structural(
                     $"Tidslucka(or) > {maxGapMonths:0} mån: {string.Join("; ", gaps)}.")));
     }
-
-    private static CvCriterionVerdict ExperienceHeldAsFreeText(RubricCategory category) =>
-        CvCriterionVerdict.NotAssessed(
-            "A4", category, NotAssessedKind.InsufficientData,
-            "En del av din erfarenhet är sparad som fritext, så tidsluckor kan inte bedömas säkert.");
 }
 
 /// <summary>A6 Konkretion vs vaghet (High) — concrete artefacts (numbers/named systems) in bullets.</summary>
@@ -508,6 +503,13 @@ internal sealed class A10EducationRule : ICriterionRule
     {
         var category = context.Criterion.Category;
         var education = context.Content.Education;
+
+        // #2556 (ADR 0196 amendment 2026-12-28): the text is there, as free text this rule does not read.
+        if (ReviewText.IsHeldOnlyAsFreeText(context, ParsedSectionKind.Education))
+        {
+            return CvCriterionVerdict.NotAssessed("A10", category, NotAssessedKind.InsufficientData,
+                "Din utbildning är sparad som fritext, så den kan inte bedömas.");
+        }
 
         if (education.Count == 0)
         {

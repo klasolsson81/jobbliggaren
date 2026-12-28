@@ -409,7 +409,8 @@ public partial class WordListMeasurementTests
         return [.. right, -wrong, -Math.Max(0, reading.Entries.Length - layout.Entries.Length), -strayed, home];
     }
 
-    // An automatic save asks for one entry with a role and an employer.
+    // One entry with a role and an employer is kept as an entry. Without one the CV was held back until #2556,
+    // and is now saved with the entries as text: "held back" below counts those CVs.
     private static bool IsSaved(Reading reading) => reading.Entries.Any(entry => entry.Role is not null && entry.Employer is not null);
 
     private static bool SavedARightEntry(Layout layout, Reading reading) =>

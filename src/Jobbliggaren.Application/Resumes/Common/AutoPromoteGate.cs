@@ -135,9 +135,9 @@ internal static class AutoPromoteGate
         // ── Tier 2: buildability, through the ONE existing promote pipeline.
         //
         // #2357: AutoPromoteEntryRouter decides first which entries the aggregate is offered as
-        // structured entries; one the Domain cannot build is kept word for word under its own heading,
-        // unless moving it would empty its kind. It runs before the mapper (a content decision, not a
-        // projection) and before the DQ6 guard below, so the guard scans the moved text too.
+        // structured entries; one the Domain cannot build is kept word for word under its own heading.
+        // It runs before the mapper (a content decision, not a projection) and before the DQ6 guard
+        // below, so the guard scans the moved text too.
         var dto = Compose(parsed);
 
         // DQ6 on the COMPOSED content (arch-tripwire-required for every CreateFromParsed

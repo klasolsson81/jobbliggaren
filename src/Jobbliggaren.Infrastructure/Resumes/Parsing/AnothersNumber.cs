@@ -96,14 +96,26 @@ internal sealed class AnothersNumber(
 
     /// <summary>
     /// Whether a number on such a line may be another's all the same: something says so, another person's address stands beside
-    /// it, or something else than contact details stands on its line, right above it, or between it and the user's name or address.
+    /// it, or something else than contact details stands on its line, in the lines right above it, or between it and the user's name or address.
     /// </summary>
     internal bool MayStandAmongTheUsers(int line, int first, int last, bool isUnderContact)
     {
         var address = TheUsersAddress(isAmongOthers: !isUnderContact);
-        return !(IsJoined(-1) || IsJoined(1)) || (line > first && !IsOfDetails(line - 1)) || (line < last && Names(lines[line + 1]))
+        return !(IsJoined(-1) || IsJoined(1)) || IsBelowAnotherWord() || (line < last && Names(lines[line + 1]))
             || MayStandOn(line, first, isAmongTheUsers: true)
             || Enumerable.Range(line - 1, 3).Any(i => i >= first && i <= last && HoldsAnothersAddress(lines[i]));
+
+        // "Kontoret" and a street, right above the number.
+        bool IsBelowAnotherWord()
+        {
+            for (var i = line - 1; i >= first && i != address && !string.IsNullOrWhiteSpace(lines[i]) && !lines[i].Contains(name!, StringComparison.OrdinalIgnoreCase); i--)
+            {
+                if (!IsOfDetails(i))
+                    return true;
+            }
+
+            return false;
+        }
 
         bool IsJoined(int step)
         {

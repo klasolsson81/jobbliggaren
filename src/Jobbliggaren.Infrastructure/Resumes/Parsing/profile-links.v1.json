@@ -11,6 +11,6 @@
   "wordsForAnother": ["växel", "växeln", "växelnummer", "switchboard", "kontaktperson", "kontaktpersoner", "referens", "referenser", "referensperson", "referenspersoner", "referensnummer", "reference", "references", "referee", "referees", "anhörig", "anhöriga", "närstående", "nödkontakt", "vårdnadshavare", "målsman", "målsmän", "förälder", "föräldrar", "mamma", "pappa", "ice", "ref"],
   "wordsBeforeAName": ["ring", "ringa", "call"],
   "wordsAboutTheUser": ["körkort", "b-körkort", "körkortsbehörighet", "licence", "license", "nationalitet", "nationality", "medborgare", "medborgarskap", "citizen", "citizenship", "civilstånd", "tillgänglig", "available", "född", "födelseår", "ålder", "age", "born", "lgh", "c/o"],
-  "streetEndings": ["gatan", "gata", "vägen", "väg", "gränd", "gränden", "torget", "torg", "allén", "allé", "stigen", "stig", "backen", "platsen", "plats", "plan", "leden", "gången", "gård", "gården", "kajen", "stranden", "street", "road", "avenue"],
+  "streetEndings": ["gatan", "gata", "vägen", "väg", "gränd", "gränden", "torget", "torg", "allén", "allé", "stigen", "stig", "backen", "platsen", "plats", "plan", "leden", "gången", "gård", "gården", "kajen", "stranden", "höjden", "höjd", "slingan", "brinken", "brink", "liden", "kroken", "terrassen", "box", "postbox", "street", "road", "avenue"],
   "wordsBeforeAPlace": ["västra", "östra", "norra", "södra", "stora", "lilla", "gamla", "nya", "övre", "nedre", "sankt", "upplands"]
 }

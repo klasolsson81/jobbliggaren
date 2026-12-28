@@ -147,6 +147,8 @@ internal static class OrdinaryPhoneLayouts
         $"{TheirNumber}, Mamma", $"{TheirNumber} | Växel", $"{TheirNumber}; Närmaste chef", $"{TheirNumber}, Chef Chefsson, Platschef",
         $"Kontakta gärna min chef Chef Chefsson.\n{TheirNumber}", $"Referens är Chef Chefsson.\nTelefon: {TheirNumber}",
         $"Kontoret Storgatan 5\n{TheirNumber}", $"Kontoret: Storgatan 5, {TheirNumber}", $"Sambo: Storgatan 5 | {TheirNumber}",
+        $"Kontoret: Storgatan 5, 111 22 Göteborg\n{TheirNumber}", $"Kontoret Storgatan 5, 111 22 Göteborg, {TheirNumber}", $"Kontoret: 111 22 Göteborg\n{TheirNumber}",
+        $"Kontoret:Storgatan 5\n{TheirNumber}", $"Kontoret\nStorgatan 5, 111 22 Göteborg\n{TheirNumber}",
         $"Min sambo svarar.\n{TheirNumber}",
     ];
 

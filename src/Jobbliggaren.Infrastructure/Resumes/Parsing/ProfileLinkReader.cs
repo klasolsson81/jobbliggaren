@@ -210,13 +210,23 @@ internal static partial class ProfileLinkReader
             last = blank < 0 ? last : blank;
         }
 
+        // Further down a number is the user's only on a line of nothing but contact details ("08-465 004 05, Mamma"), with no
+        // other line right above it, between it and the own line, or on that line.
+        var (from, to) = (own, own);
+        var isOfDetails = !isTop && HoldsOnlyContactDetails(block[own], name, lexicon, places);
+        while (isOfDetails && from > first && HoldsOnlyContactDetails(block[from - 1], name, lexicon, places))
+            from--;
+        while (isOfDetails && to < last && HoldsOnlyContactDetails(block[to + 1], name, lexicon, places))
+            to++;
+        if (from > first)
+            from = Math.Min(from + 1, own);
+
         var texts = block.Take(own).Append(OwnItems(lines[own], ownEmail)).Concat(block.Skip(own + 1))
             .Select(line => IsAPostalAddress(line, places) ? "x" + line : line);
         return new OwnPart(
             [.. texts], first, last,
             isBelowARole ? string.Join('\n', block.Take(above + 1).Skip(Next(lines, above, -1))) : null,
-            // "08-465 004 05, Mamma": further down a number is the user's only on a line of nothing but contact details.
-            line => isTop || HoldsOnlyContactDetails(block[line], name, lexicon, places));
+            line => isTop || (line >= from && line <= to && HoldsOnlyContactDetails(block[line], name, lexicon, places)));
 
         // "Anna Andersson, 08-465 004 05", "Kontakt: Anna Andersson, 08-465 004 05".
         bool IsAnothers(Line line) =>
@@ -341,7 +351,7 @@ internal static partial class ProfileLinkReader
         var header = new EmployerFirstHeader(lexicon, places);
         return line.IsCaption || IsADate(line) || line.Items.TrueForAll(MayStand);
 
-        bool MayStand(Item item) => item.IsEmpty || item.IsContactText || !item.Text.Any(char.IsLetter) || IsAPlace(item) || IsAStreet(item.Text) || IsAboutTheUser(item.Text)
+        bool MayStand(Item item) => item.IsEmpty || (item.IsContactText && !IsAnUnknownAddress(item)) || !item.Text.Any(char.IsLetter) || IsAPlace(item) || IsAStreet(item.Text) || IsAWholeAddress(item.Text) || IsAboutTheUser(item.Text)
             || (item.IsName ? IsAFormOf(item.Words[0], name) || IsARole(item.Text, lexicon, places)
                 : item.Links.Count == 0 && item.Words is [var word] && (IsDetailCaption(word) || IsARole(word, lexicon, places)
                     || (char.IsAsciiDigit(word[^1]) && name.Split(' ').Any(part => part.Length > 2 && word.Contains(part, StringComparison.OrdinalIgnoreCase)))));
@@ -349,12 +359,29 @@ internal static partial class ProfileLinkReader
         bool IsAPlace(Item item) => header.IsPlace(item.Text) || (item.Text.Trim().Split(' ') is [var direction, _]
             && ProfileLinkVocabulary.Shipped.WordsBeforeAPlace.Contains(direction.ToLowerInvariant()));
 
-        // "Exempelgatan 1", "Norra Exempelvägen 12 B, lgh 1101".
+        // "Kontoret Storgatan 5, 412 58 Göteborg", "Kontoret: 412 58 Göteborg", "Ort: Kontoret Storgatan 5".
+        bool IsAnUnknownAddress(Item item)
+        {
+            if (item.Links.Count > 0 || IsAStreet(item.Text))
+                return false;
+
+            if (ContactPatterns.PostalCodeCity().Match(item.Text) is not { Success: true } postal)
+                return item.Text.Any(char.IsDigit) && !IsContactDetail(item.Text);
+
+            var before = InlineSeparators.TrimGlue(PreambleResidue.StripContactSpans(item.Text[..postal.Index]).Remainder);
+            return before.Length > 0 && !IsCaption(before) && !IsAStreet(before);
+        }
+
+        // "Exempelgatan 5 412 58 Göteborg".
+        static bool IsAWholeAddress(string item) =>
+            ContactPatterns.PostalCodeCity().Match(item) is { Success: true } postal && IsAStreet(item[..postal.Index]);
+
+        // "Exempelgatan 1", "Norra Exempelvägen 12 B, lgh 1101", "Box 12".
         static bool IsAStreet(string item)
         {
             // "Adress: Exempelgatan 1".
-            var words = (item.Split(':') is [var caption, var address] && IsDetailCaption(caption) ? address : item).Split(' ', StringSplitOptions.RemoveEmptyEntries);
-            var street = Array.FindIndex(words, word => ProfileLinkVocabulary.Shipped.StreetEndings.Any(ending => word.EndsWith(ending, StringComparison.OrdinalIgnoreCase)));
+            var words = (item.Split(':') is [var caption, var address] && IsDetailCaption(caption) ? address : item).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+            var street = Array.FindIndex(words, word => word.All(char.IsLetter) && ProfileLinkVocabulary.Shipped.StreetEndings.Any(ending => word.EndsWith(ending, StringComparison.OrdinalIgnoreCase)));
             // "Kontoret Storgatan 5" is an employer's.
             return (street == 0 || (street == 1 && ProfileLinkVocabulary.Shipped.WordsBeforeAPlace.Contains(words[0].ToLowerInvariant()))) && street + 1 < words.Length && char.IsAsciiDigit(words[street + 1][0])
                 && words[(street + 2)..].All(word => word.Length == 1 || char.IsAsciiDigit(word[0]) || word is "lgh");

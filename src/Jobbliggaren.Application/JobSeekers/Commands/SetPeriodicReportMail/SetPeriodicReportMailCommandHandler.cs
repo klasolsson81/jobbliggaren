@@ -13,23 +13,24 @@ public sealed class SetPeriodicReportMailCommandHandler(
     IAppDbContext db,
     ICurrentUser currentUser,
     IDateTimeProvider clock)
-    : ICommandHandler<SetPeriodicReportMailCommand, Result<Guid>>
+    : ICommandHandler<SetPeriodicReportMailCommand, Result<PeriodicReportMailOutcome>>
 {
-    public async ValueTask<Result<Guid>> Handle(SetPeriodicReportMailCommand command, CancellationToken cancellationToken)
+    public async ValueTask<Result<PeriodicReportMailOutcome>> Handle(
+        SetPeriodicReportMailCommand command, CancellationToken cancellationToken)
     {
         if (!currentUser.UserId.HasValue)
-            return Result.Failure<Guid>(
+            return Result.Failure<PeriodicReportMailOutcome>(
                 DomainError.Validation("JobSeeker.Unauthorized", "Användaren är inte autentiserad."));
 
         var jobSeeker = await db.JobSeekers
             .FirstOrDefaultAsync(js => js.UserId == currentUser.UserId.Value, cancellationToken);
 
         if (jobSeeker is null)
-            return Result.Failure<Guid>(
+            return Result.Failure<PeriodicReportMailOutcome>(
                 DomainError.NotFound("JobSeeker", currentUser.UserId.Value));
 
-        jobSeeker.SetPeriodicReportMail(command.Enabled, clock);
+        var withdrawn = jobSeeker.SetPeriodicReportMail(command.Enabled, clock);
 
-        return Result.Success(jobSeeker.Id.Value);
+        return Result.Success(new PeriodicReportMailOutcome(jobSeeker.Id.Value, withdrawn));
     }
 }

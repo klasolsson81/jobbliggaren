@@ -3,14 +3,15 @@
 // "use client": hooks that hold a control's value, its write and the focus it may lose, shared by the cards of
 // /mina-sidor that save one value per control (#1391, #2107, #2402).
 
-import { type FocusEvent, type ReactNode, type RefObject, type TransitionStartFunction, useEffect, useRef, useState } from "react";
+import { type FocusEvent, type RefObject, type TransitionStartFunction, startTransition, useEffect, useRef, useState } from "react";
 import type { ActionResult } from "@/lib/actions/_action-result";
-import { Button } from "@/components/ui/button";
 import { ToggleRow } from "@/components/ui/toggle-row";
 import { Outcome, type WriteOutcome } from "./write-outcome";
 
 /** A switch, or the checked option of a segment: the control a unit's write started from. */
 const UNIT_CONTROL = '[role="switch"], [role="radiogroup"] button[aria-checked="true"]';
+
+const NONE_ABOVE: ReadonlyArray<UnitRef> = [];
 
 /** One control with its receipt or refusal (#1391). */
 export type UnitRef = RefObject<HTMLDivElement | null>;
@@ -20,6 +21,16 @@ export interface ControlWrite<T> {
   readonly saving: boolean;
   readonly outcome: WriteOutcome | null;
   readonly change: (next: T) => void;
+  /** Whether the page's last read says otherwise, and the way back to what it says. */
+  readonly differsFromStored: boolean;
+  readonly showStored: () => void;
+  /** Whether `value` is what the user last set here, not what the page was read with because of a change elsewhere. */
+  readonly chosenHere: boolean;
+  /** Whether the last write was refused because of what is saved now, until `forgetConflict`. */
+  readonly conflict: boolean;
+  readonly forgetConflict: () => void;
+  /** Shows a text where the receipt stands, until this control's next write. */
+  readonly tell: (notice: string) => void;
 }
 
 export function SwitchUnit({
@@ -52,69 +63,6 @@ export function SwitchUnit({
   );
 }
 
-/** The text unchanged, with each hyphenated word held on one line: a browser breaks "e-postnotiser" after "e-". */
-function keepHyphenatedWords(text: string): ReactNode[] {
-  return text.split(/(\S+-\S+)/).map((part, i) =>
-    i % 2 === 0 ? part : (
-      <span key={i} className="whitespace-nowrap">
-        {part}
-      </span>
-    ),
-  );
-}
-
-/**
- * A consent that is on while its switch is not shown: one line and the button that withdraws it. It stands until the
- * withdrawal is saved, so a refused one is told here.
- */
-export function WithdrawUnit({
-  write,
-  unitRef,
-  textId,
-  errorId,
-  text,
-  action,
-  actionLabel,
-  onWithdraw,
-  className,
-}: {
-  write: ControlWrite<boolean>;
-  unitRef: UnitRef;
-  textId: string;
-  errorId: string;
-  text: string;
-  action: string;
-  /** The button's name, which opens with `action` (2.5.3). */
-  actionLabel: string;
-  onWithdraw: () => void;
-  className: string;
-}) {
-  const refused = write.outcome?.ok === false;
-  return (
-    <div ref={unitRef} className={className}>
-      <div className="jp-settings-withdraw">
-        <p id={textId} className="jp-settings-withdraw__text">
-          {keepHyphenatedWords(text)}
-        </p>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          aria-label={actionLabel}
-          aria-describedby={joinIds(textId, refused && errorId)}
-          aria-disabled={write.saving || undefined}
-          onClick={() => {
-            if (!write.saving) onWithdraw();
-          }}
-        >
-          {action}
-        </Button>
-      </div>
-      {refused && <Outcome id={errorId} outcome={write.outcome} />}
-    </div>
-  );
-}
-
 /**
  * One control's value and its write: set optimistically, sent alone, reverted when refused. The
  * control is locked only while its own write is pending.
@@ -131,17 +79,23 @@ export function useControlWrite<T>(
   unit: UnitRef,
   focus: FocusKeeper,
 ): ControlWrite<T> {
-  const [{ value, stored }, setState] = useState({ value: initial, stored: initial });
+  const [{ value, stored, chosen }, setState] = useState<{ value: T; stored: T; chosen: T | null }>({
+    value: initial,
+    stored: initial,
+    chosen: null,
+  });
   if (stored !== initial) {
-    setState({ value: initial, stored: initial });
+    setState({ value: initial, stored: initial, chosen: chosen === initial ? chosen : null });
   }
   const { outcome, clear, land } = useShownOutcome(shown);
+  const [conflict, setConflict] = useState(false);
 
   function change(next: T) {
     const previous = value;
     focus.started(unit);
     clear();
-    setState((current) => ({ ...current, value: next }));
+    setConflict(false);
+    setState((current) => ({ ...current, value: next, chosen: next }));
     startSave(async () => {
       const result = await send(next);
       if (result.success) {
@@ -149,12 +103,34 @@ export function useControlWrite<T>(
         return;
       }
       focus.reverted(unit);
-      setState((current) => ({ ...current, value: current.stored === stored ? previous : current.stored }));
-      land({ ok: false, error: result.error });
+      const refuse = () => {
+        setState((current) => ({
+          ...current,
+          value: current.stored === stored ? previous : current.stored,
+          chosen: null,
+        }));
+        land({ ok: false, error: result.error });
+        setConflict(result.conflict === true);
+      };
+      // The page is being read again and may no longer show this control. As a transition the refusal is rendered with
+      // that read, so "try again" is never announced for a control that is about to go.
+      if (result.conflict) startTransition(refuse);
+      else refuse();
     });
   }
 
-  return { value, saving, outcome, change };
+  return {
+    value,
+    saving,
+    outcome,
+    change,
+    differsFromStored: value !== stored,
+    showStored: () => setState((current) => ({ ...current, value: current.stored })),
+    chosenHere: chosen !== null && value === chosen,
+    conflict,
+    forgetConflict: () => setConflict(false),
+    tell: (notice) => land({ ok: null, notice }),
+  };
 }
 
 /** A control's receipt or refusal (design M8). */
@@ -186,8 +162,11 @@ export interface FocusKeeper {
  * it, or, when that switch cannot take focus yet, to it once the writes settle. Once every write has
  * settled, focus goes back to the control whose write started last (#1391). Either way only when
  * focus sits on <body>, so a user who has moved on keeps their place.
+ *
+ * `above` are the units that govern the others, nearest first. When the unit focus should go to is gone too, as after a
+ * page read again because of a change made elsewhere, focus goes to the first of them that still stands.
  */
-export function useFocusKeeper(pending: boolean): FocusKeeper {
+export function useFocusKeeper(pending: boolean, above: ReadonlyArray<UnitRef> = NONE_ABOVE): FocusKeeper {
   const returnTo = useRef<UnitRef | null>(null);
   const cause = useRef<UnitRef | null>(null);
   const focused = useRef<Element | null>(null);
@@ -198,7 +177,7 @@ export function useFocusKeeper(pending: boolean): FocusKeeper {
     focused.current = null;
     const unit = cause.current;
     if (unit === null || !focusIsLost()) return;
-    const control = controlOf(unit);
+    const control = standingControl(unit, above);
     control?.focus();
     if (control !== null && document.activeElement !== control) returnTo.current = unit;
   });
@@ -208,8 +187,8 @@ export function useFocusKeeper(pending: boolean): FocusKeeper {
     const unit = returnTo.current;
     returnTo.current = null;
     if (unit === null || !focusIsLost()) return;
-    controlOf(unit)?.focus();
-  }, [pending]);
+    standingControl(unit, above)?.focus();
+  }, [pending, above]);
 
   return {
     onFocus: (event) => {
@@ -223,6 +202,14 @@ export function useFocusKeeper(pending: boolean): FocusKeeper {
       cause.current = unit;
     },
   };
+}
+
+function standingControl(unit: UnitRef, above: ReadonlyArray<UnitRef>): HTMLElement | null {
+  for (const candidate of [unit, ...above]) {
+    const control = controlOf(candidate);
+    if (control !== null) return control;
+  }
+  return null;
 }
 
 function controlOf(unit: UnitRef): HTMLElement | null {

@@ -36,10 +36,14 @@ export const getMyProfile = cache(
 // success (the status code is the whole truth — the body is NEVER read,
 // TD-10). The current state is READ via `getMyProfile()`; there is no dedicated read endpoint.
 // Server-only (the Bearer session never reaches the client).
+
+/** `conflict`: refused because of what is saved now, so the caller's page shows something older (#1665). */
+export type NotificationSettingResult = ApiResult<void> | { kind: "conflict" };
+
 async function putNotificationSetting(
   path: string,
   body: Record<string, unknown>
-): Promise<ApiResult<void>> {
+): Promise<NotificationSettingResult> {
   const sessionId = await getSessionId();
   if (!sessionId) return { kind: "unauthorized" };
 
@@ -58,6 +62,7 @@ async function putNotificationSetting(
         retryAfterSeconds: parseRetryAfter(res.headers.get("Retry-After")),
       };
     }
+    if (res.status === 409) return { kind: "conflict" };
     return { kind: "error" };
   } catch {
     return { kind: "error" };
@@ -72,7 +77,7 @@ async function putNotificationSetting(
  */
 export function updateNotificationConsent(input: {
   enabled: boolean;
-}): Promise<ApiResult<void>> {
+}): Promise<NotificationSettingResult> {
   return putNotificationSetting(
     "/api/v1/me/background-match-notification-consent",
     { enabled: input.enabled }
@@ -87,7 +92,7 @@ export function updateNotificationConsent(input: {
  */
 export function updateFollowedCompanyNotificationConsent(input: {
   enabled: boolean;
-}): Promise<ApiResult<void>> {
+}): Promise<NotificationSettingResult> {
   return putNotificationSetting(
     "/api/v1/me/followed-company-notification-consent",
     { enabled: input.enabled }
@@ -97,13 +102,14 @@ export function updateFollowedCompanyNotificationConsent(input: {
 /**
  * #2413 — sets the current user's e-mail consent, the channel every notification mail passes
  * through (GDPR Art. 6(1)(a)/7, default OFF; turning it off is the Art. 7(3) withdrawal). A
- * consent of its own beside the two above, hence its own endpoint. The body carries `{ enabled }` and, when the
+ * consent of its own beside the two above, hence its own endpoint. Turning it off also withdraws the followed-company
+ * and the Branschbevakning mail consents, which cannot be given while it is off (ADR 0164). The body carries `{ enabled }` and, when the
  * caller has one, the version of the text it was given under (#1665).
  */
 export function updateNotificationMailConsent(input: {
   enabled: boolean;
   textVersion?: string;
-}): Promise<ApiResult<void>> {
+}): Promise<NotificationSettingResult> {
   return putNotificationSetting("/api/v1/me/notification-mail-consent", {
     enabled: input.enabled,
     ...(input.textVersion !== undefined && { textVersion: input.textVersion }),
@@ -113,7 +119,7 @@ export function updateNotificationMailConsent(input: {
 /** #1665 — whether the report lists the current user's good matches (default OFF). Its own choice, hence its own endpoint. */
 export function updateGoodMatchReportMail(input: {
   enabled: boolean;
-}): Promise<ApiResult<void>> {
+}): Promise<NotificationSettingResult> {
   return putNotificationSetting("/api/v1/me/good-match-report-mail", {
     enabled: input.enabled,
   });
@@ -122,7 +128,7 @@ export function updateGoodMatchReportMail(input: {
 /** #1665 — whether the report lists the current user's top matches (default OFF). Its own choice, hence its own endpoint. */
 export function updateTopMatchReportMail(input: {
   enabled: boolean;
-}): Promise<ApiResult<void>> {
+}): Promise<NotificationSettingResult> {
   return putNotificationSetting("/api/v1/me/top-match-report-mail", {
     enabled: input.enabled,
   });
@@ -134,7 +140,7 @@ export function updateTopMatchReportMail(input: {
  */
 export function updateCriterionAdMailConsent(input: {
   enabled: boolean;
-}): Promise<ApiResult<void>> {
+}): Promise<NotificationSettingResult> {
   return putNotificationSetting("/api/v1/me/criterion-ad-mail-consent", {
     enabled: input.enabled,
   });
@@ -143,7 +149,7 @@ export function updateCriterionAdMailConsent(input: {
 /** ADR 0164 (#2107) — the Toppmatch mail on or off, inside the background-match consent. */
 export function updateTopMatchMail(input: {
   enabled: boolean;
-}): Promise<ApiResult<void>> {
+}): Promise<NotificationSettingResult> {
   return putNotificationSetting("/api/v1/me/top-match-mail", {
     enabled: input.enabled,
   });
@@ -152,16 +158,19 @@ export function updateTopMatchMail(input: {
 /** ADR 0164 (#2107) — the summary mail on or off, inside the background-match consent. */
 export function updateMatchSummaryMail(input: {
   enabled: boolean;
-}): Promise<ApiResult<void>> {
+}): Promise<NotificationSettingResult> {
   return putNotificationSetting("/api/v1/me/match-summary-mail", {
     enabled: input.enabled,
   });
 }
 
-/** #1665 — the periodic report on or off, whatever it contains. A pause: no consent or choice under it is written. */
+/**
+ * #1665 — the periodic report on or off. The match choices under it keep their values. Off also withdraws the consents to
+ * mail about followed companies and Branschbevakningar, and on restores neither (ADR 0164).
+ */
 export function updatePeriodicReportMail(input: {
   enabled: boolean;
-}): Promise<ApiResult<void>> {
+}): Promise<NotificationSettingResult> {
   return putNotificationSetting("/api/v1/me/periodic-report-mail", {
     enabled: input.enabled,
   });
@@ -174,7 +183,7 @@ export function updatePeriodicReportMail(input: {
  */
 export function updateNotificationFeedMatches(input: {
   enabled: boolean;
-}): Promise<ApiResult<void>> {
+}): Promise<NotificationSettingResult> {
   return putNotificationSetting("/api/v1/me/notification-feed/matches", {
     enabled: input.enabled,
   });
@@ -183,7 +192,7 @@ export function updateNotificationFeedMatches(input: {
 /** ADR 0168 (#2130) — whether new ads from followed companies reach the bell. Same shape and rule. */
 export function updateNotificationFeedFollowedAds(input: {
   enabled: boolean;
-}): Promise<ApiResult<void>> {
+}): Promise<NotificationSettingResult> {
   return putNotificationSetting("/api/v1/me/notification-feed/followed-company-ads", {
     enabled: input.enabled,
   });
@@ -192,7 +201,7 @@ export function updateNotificationFeedFollowedAds(input: {
 /** ADR 0175 D8 (#1663) — whether new ads from Branschbevakningar reach the bell. Same shape and rule. */
 export function updateNotificationFeedCriterionAds(input: {
   enabled: boolean;
-}): Promise<ApiResult<void>> {
+}): Promise<NotificationSettingResult> {
   return putNotificationSetting("/api/v1/me/notification-feed/company-watch-criterion-ads", {
     enabled: input.enabled,
   });
@@ -204,7 +213,7 @@ export function updateNotificationFeedCriterionAds(input: {
  */
 export function updateDigestCadence(input: {
   cadence: DigestCadence;
-}): Promise<ApiResult<void>> {
+}): Promise<NotificationSettingResult> {
   return putNotificationSetting("/api/v1/me/digest-cadence", {
     cadence: input.cadence,
   });

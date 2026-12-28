@@ -33,6 +33,8 @@ public class CriterionAdMailConsentEndpointTests(ApiFactory factory)
         var sessionId = await AuthTestHelpers.RegisterAndGetSessionIdAsync(_factory, ct: Ct);
         _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", sessionId);
 
+        // This consent is refused while e-mail is off (WatchMailConsentsEndpointTests).
+        await PutAsync("/api/v1/me/notification-mail-consent", new { enabled = true });
         var me = await _client.GetFromJsonAsync<JsonElement>("/api/v1/me", Ct);
         return Guid.Parse(me.GetProperty("userId").GetString()!);
     }
@@ -151,7 +153,6 @@ public class CriterionAdMailConsentEndpointTests(ApiFactory factory)
         var userId = await AuthenticateAsync();
         await PutAsync("/api/v1/me/background-match-notification-consent", new { enabled = true });
         await PutAsync("/api/v1/me/followed-company-notification-consent", new { enabled = true });
-        await PutAsync("/api/v1/me/notification-mail-consent", new { enabled = true });
         await PutAsync("/api/v1/me/top-match-mail", new { enabled = false });
         await PutAsync("/api/v1/me/digest-cadence", new { cadence = "Daily" });
         await PutAsync("/api/v1/me/notification-feed/company-watch-criterion-ads", new { enabled = false });

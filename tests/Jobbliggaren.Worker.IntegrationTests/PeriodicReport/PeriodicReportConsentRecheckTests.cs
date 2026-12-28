@@ -186,8 +186,12 @@ public sealed class PeriodicReportConsentRecheckTests(WorkerTestFixture fixture)
         (await HitStatusAsync(other == a ? hitA : hitB, ct)).ShouldBe(FollowedCompanyAdHitStatus.Pending);
     }
 
-    [Fact]
-    public async Task RunAsync_FollowedCompanies_WhenConsentIsWithdrawnDuringTheProfileBuild_ThatUserIsNeitherClaimedNorEmailed()
+    // The rows were read under the consent that ended, so one given again covers none of them (#1665).
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RunAsync_FollowedCompanies_WhenConsentIsWithdrawnDuringTheProfileBuild_ThatUserIsNeitherClaimedNorEmailed(
+        bool givenAgain)
     {
         var ct = TestContext.Current.CancellationToken;
         var seeker = await SeedSeekerAsync(matchConsent: false, followConsent: true, ct);
@@ -203,7 +207,11 @@ public sealed class PeriodicReportConsentRecheckTests(WorkerTestFixture fixture)
                 if (userId == seeker.UserId)
                 {
                     EndConsent(userId, ConsentEnd.Withdrawal, s =>
-                        s.UpdateFollowedCompanyNotificationConsent(enabled: false, new FixedClock(Now)));
+                    {
+                        s.UpdateFollowedCompanyNotificationConsent(enabled: false, new FixedClock(Now));
+                        if (givenAgain)
+                            s.UpdateFollowedCompanyNotificationConsent(enabled: true, new FixedClock(Now));
+                    });
                 }
             }),
             ct);
@@ -213,8 +221,10 @@ public sealed class PeriodicReportConsentRecheckTests(WorkerTestFixture fixture)
         await emailSender.DidNotReceive().SendPeriodicReportEmailAsync(
             seeker.Email, Arg.Any<PeriodicReportEmail>(), Arg.Any<CancellationToken>());
         (await HitStatusAsync(hit, ct)).ShouldBe(FollowedCompanyAdHitStatus.Pending);
-        (await ReadSeekerIgnoringTheQueryFilterAsync(seeker.UserId, ct))
-            .Preferences.FollowedCompanyNotificationConsentWithdrawnAt.ShouldNotBeNull();
+        var stored = (await ReadSeekerIgnoringTheQueryFilterAsync(seeker.UserId, ct)).Preferences;
+        stored.FollowedCompanyNotificationsEnabled.ShouldBe(givenAgain);
+        (givenAgain ? stored.FollowedCompanyNotificationConsentAt : stored.FollowedCompanyNotificationConsentWithdrawnAt)
+            .ShouldBe(Now, "the act during the run is stored");
     }
 
     // ADR 0164 (#2107), #2413 (T2) — the check before the claim is the mail gate, so a withdrawal of the e-mail consent or
@@ -353,8 +363,8 @@ public sealed class PeriodicReportConsentRecheckTests(WorkerTestFixture fixture)
 
         var stored = await ReadSeekerIgnoringTheQueryFilterAsync(other.UserId, ct);
         stored.Preferences.NotificationMailConsentWithdrawnAt.ShouldBe(Now);
-        stored.Preferences.FollowedCompanyNotificationsEnabled.ShouldBeTrue();
-        stored.Preferences.FollowedCompanyNotificationConsentWithdrawnAt.ShouldBeNull();
+        stored.Preferences.FollowedCompanyNotificationsEnabled.ShouldBeFalse();
+        stored.Preferences.FollowedCompanyNotificationConsentWithdrawnAt.ShouldBe(Now);
     }
 
     // The profile is CV-derived, so the follow mail gate is read again before it is built, and a withdrawal of the
@@ -543,10 +553,11 @@ public sealed class PeriodicReportConsentRecheckTests(WorkerTestFixture fixture)
         var seeker = JobSeeker.Register(user.Id, TermsAcceptance.AcceptCurrent(clock), clock).Value;
         if (matchConsent)
             seeker.UpdateNotificationConsent(enabled: true, clock);
-        if (followConsent)
-            seeker.UpdateFollowedCompanyNotificationConsent(enabled: true, clock);
         seeker.UpdateNotificationMailConsent(enabled: true, clock);
-        // Before the rows, which are stored at Now: only a match stored after the choice is listed.
+        // Before the rows, which are stored at Now: only what is stored after the consent, or the choice, is listed.
+        if (followConsent)
+            seeker.UpdateFollowedCompanyNotificationConsent(enabled: true, new FixedClock(Now.AddDays(-1)))
+                .IsSuccess.ShouldBeTrue();
         if (matchConsent)
             seeker.UpdateGoodMatchReportMail(enabled: true, new FixedClock(Now.AddDays(-1)));
         db.JobSeekers.Add(seeker);

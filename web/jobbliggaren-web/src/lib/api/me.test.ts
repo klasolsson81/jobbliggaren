@@ -138,10 +138,10 @@ describe("updateNotificationConsent (ADR 0080 Vag 4 PR-6)", () => {
     });
   });
 
-  it("409 (en samtidig skrivning vann alla omförsök, ADR 0146) → error, så att ett vägrat tillbakadragande syns", async () => {
+  it("409 (en samtidig skrivning vann alla omförsök, ADR 0146) → conflict, så att ett vägrat tillbakadragande syns", async () => {
     global.fetch = vi.fn().mockResolvedValue(new Response("", { status: 409 }));
     expect(await updateNotificationConsent({ enabled: false })).toEqual({
-      kind: "error",
+      kind: "conflict",
     });
   });
 
@@ -213,7 +213,7 @@ describe.each([
   it.each([
     [401, { kind: "unauthorized" }],
     [400, { kind: "error" }],
-    [409, { kind: "error" }],
+    [409, { kind: "conflict" }],
   ])("%i → %o", async (status, expected) => {
     global.fetch = vi.fn().mockResolvedValue(new Response("", { status }));
     expect(await update({ enabled: false })).toEqual(expected);
@@ -463,12 +463,12 @@ describe("updateFollowedCompanyNotificationConsent (bevakning F4, #803)", () => 
     expect(result).toEqual({ kind: "error" });
   });
 
-  it("409 (en samtidig skrivning vann alla omförsök, ADR 0146) → error, så att ett vägrat tillbakadragande syns", async () => {
+  it("409 (en samtidig skrivning vann alla omförsök, ADR 0146) → conflict, så att ett vägrat tillbakadragande syns", async () => {
     global.fetch = vi.fn().mockResolvedValue(new Response("", { status: 409 }));
     const result = await updateFollowedCompanyNotificationConsent({
       enabled: false,
     });
-    expect(result).toEqual({ kind: "error" });
+    expect(result).toEqual({ kind: "conflict" });
   });
 
   it("network-fail → error (kastar aldrig)", async () => {

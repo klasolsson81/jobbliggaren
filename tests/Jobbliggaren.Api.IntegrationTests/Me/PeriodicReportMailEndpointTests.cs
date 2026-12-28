@@ -15,8 +15,8 @@ namespace Jobbliggaren.Api.IntegrationTests.MyProfile;
 
 /// <summary>
 /// #1665 — <c>PUT /api/v1/me/periodic-report-mail</c>, the report's own switch, end to end on the wired API and real
-/// Postgres. A write in either direction moves only its own stamp: every consent, the choice of Good matches, the cadence
-/// and the other switches stay as they were.
+/// Postgres. "Off" also withdraws the two consents that work only through the report, and "on" restores neither. Every other
+/// consent, the choice of Good matches, the cadence and the other switches stay as they were.
 /// </summary>
 [Collection("Api")]
 public class PeriodicReportMailEndpointTests(ApiFactory factory)
@@ -123,7 +123,7 @@ public class PeriodicReportMailEndpointTests(ApiFactory factory)
     }
 
     [Fact]
-    public async Task PUT_periodic_report_mail_writes_exactly_one_audit_row_carrying_only_the_requested_enabled()
+    public async Task PUT_periodic_report_mail_writes_exactly_one_audit_row_with_the_requested_enabled_and_what_it_withdrew()
     {
         var ct = TestContext.Current.CancellationToken;
         var userId = await AuthenticateAsync(ct);
@@ -140,17 +140,19 @@ public class PeriodicReportMailEndpointTests(ApiFactory factory)
         entry.AggregateId.ShouldBe(jobSeekerId);
         entry.UserId.ShouldBe(userId);
         using var payload = JsonDocument.Parse(entry.Payload.ShouldNotBeNull());
-        var property = payload.RootElement.EnumerateObject().ShouldHaveSingleItem();
-        property.Name.ShouldBe("enabled");
-        property.Value.ValueKind.ShouldBe(JsonValueKind.False);
+        payload.RootElement.EnumerateObject().Select(property => property.Name)
+            .ShouldBe(["enabled", "followedCompanyConsentWithdrawn", "criterionAdMailConsentWithdrawn"], ignoreOrder: true);
+        payload.RootElement.EnumerateObject().ShouldAllBe(property => property.Value.ValueKind == JsonValueKind.False);
     }
 
     [Fact]
-    public async Task PUT_periodic_report_mail_in_either_direction_leaves_every_consent_the_choice_the_cadence_and_the_other_switches_unchanged()
+    public async Task PUT_periodic_report_mail_writes_its_stamp_and_the_two_withdrawals_and_nothing_else()
     {
         var ct = TestContext.Current.CancellationToken;
         var userId = await AuthenticateAsync(ct);
         (await _client.PutAsJsonAsync(ConsentPath, new { enabled = true }, ct))
+            .StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await _client.PutAsJsonAsync("/api/v1/me/notification-mail-consent", new { enabled = true }, ct))
             .StatusCode.ShouldBe(HttpStatusCode.NoContent);
         (await _client.PutAsJsonAsync(FollowPath, new { enabled = true }, ct))
             .StatusCode.ShouldBe(HttpStatusCode.NoContent);
@@ -161,6 +163,7 @@ public class PeriodicReportMailEndpointTests(ApiFactory factory)
         (await _client.PutAsJsonAsync(CadencePath, new { cadence = "Daily" }, ct))
             .StatusCode.ShouldBe(HttpStatusCode.NoContent);
         var consents = (await ReadSeekerAsync(userId, ct)).Preferences;
+        DateTimeOffset? offAt = null;
 
         foreach (var enabled in new[] { false, true })
         {
@@ -169,10 +172,20 @@ public class PeriodicReportMailEndpointTests(ApiFactory factory)
 
             var profile = await GetProfileAsync(ct);
             profile.GetProperty("backgroundMatchNotificationsEnabled").GetBoolean().ShouldBeTrue();
-            profile.GetProperty("followedCompanyNotificationsEnabled").GetBoolean().ShouldBeTrue();
+            profile.GetProperty("notificationMailConsentEnabled").GetBoolean().ShouldBeTrue();
+            profile.GetProperty("followedCompanyNotificationsEnabled").GetBoolean().ShouldBeFalse();
+            profile.GetProperty("criterionAdMailConsentEnabled").GetBoolean().ShouldBeFalse();
             profile.GetProperty("digestCadence").GetString().ShouldBe("Daily");
             var stored = (await ReadSeekerAsync(userId, ct)).Preferences;
-            stored.ShouldBe(consents with { PeriodicReportMailOffAt = stored.PeriodicReportMailOffAt });
+            offAt ??= stored.PeriodicReportMailOffAt.ShouldNotBeNull();
+            stored.ShouldBe(consents with
+            {
+                PeriodicReportMailOffAt = enabled ? null : offAt,
+                FollowedCompanyNotificationsEnabled = false,
+                FollowedCompanyNotificationConsentWithdrawnAt = offAt,
+                CriterionAdMailConsentEnabled = false,
+                CriterionAdMailConsentWithdrawnAt = offAt,
+            });
         }
     }
 }

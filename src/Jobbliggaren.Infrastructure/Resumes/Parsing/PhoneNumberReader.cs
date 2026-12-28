@@ -486,8 +486,9 @@ internal static partial class PhoneNumberReader
                 covered[i] = covered[i] == Cover ? Cover : PersonnummerCover;
         }
 
-        // Two digits and eight more, in any groups, are asked together.
-        foreach (var ten in TenDigits().Matches(line).Where(ten => PersonnummerScanner.ScanWithGaps(Digits(ten.Value)).Count > 0))
+        // Two digits and eight more, in any groups, are asked together, from each place where they can begin.
+        foreach (var ten in TenDigits().Matches(line).Select(match => match.Groups["ten"])
+            .Where(ten => PersonnummerScanner.ScanWithGaps(Digits(ten.Value)).Count > 0))
         {
             for (var i = ten.Index; i < ten.Index + ten.Length; i++)
                 covered[i] = covered[i] == Cover ? Cover : PersonnummerCover;
@@ -568,7 +569,7 @@ internal static partial class PhoneNumberReader
     [GeneratedRegex(@"\b(?:lgh|lägenhet)\.?\s*(?:nr\.?\s*)?\d{4}(?!\d)", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
     private static partial Regex FlatNumber();
 
-    [GeneratedRegex(@"(?<![\d+])\d{2}[ \t\u00a0./\-\u2010-\u2015]{1,3}\d(?:[ \t\u00a0./\-\u2010-\u2015]{0,3}\d){7}(?!\d)", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"(?<![\d+])(?:\d{2})?(?=(?<ten>\d{2}[ \t\u00a0./\-\u2010-\u2015]{1,3}\d(?:[ \t\u00a0./\-\u2010-\u2015]{0,3}\d){7})(?!\d))", RegexOptions.CultureInvariant)]
     private static partial Regex TenDigits();
 
     // "+47 40 11 11 11 412 58 Göteborg", "+47 40 11 11 11 0150 Oslo". "+358 40 123 4567 Testa" ends with the number's own digits.

@@ -68,6 +68,7 @@ public sealed class JobSeekerConcurrencyTokenTests(ApiFactory factory)
         var userId = Guid.NewGuid();
         var seeker = JobSeeker.Register(userId, TermsAcceptance.AcceptCurrent(clock), clock).Value;
         seeker.UpdateNotificationConsent(enabled: true, clock);
+        seeker.UpdateNotificationMailConsent(enabled: true, clock);
         db.JobSeekers.Add(seeker);
         await db.SaveChangesAsync(ct);
         return userId;

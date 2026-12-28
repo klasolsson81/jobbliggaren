@@ -375,6 +375,20 @@ public class PdfUnreadPagesTests
         UnreadInFile([BrokenPicture], (300, logo + icon), (60, logo)).ShouldBeEmpty();
     }
 
+    // The same pages stand in the version before the last one too.
+    [Fact]
+    public void ALogoThatCannotBeMeasured_IsExcused_InAnEarlierVersionAsWell()
+    {
+        var logo = Draw(0, 500, 60, 50, 50);
+        var file = File([BrokenPicture], stamp: null, [(300, logo), (60, logo)])
+            + "9 0 obj\n(a)\nendobj\ntrailer\n<</Size 10/Root 1 0 R>>\n%%EOF\n";
+
+        var read = PdfPigOpenXmlCvTextExtractor.Extract(Encoding.Latin1.GetBytes(file), CvFileKind.Pdf, CancellationToken.None);
+
+        PdfEarlierVersions.Find(Encoding.Latin1.GetBytes(file)).Ends.Count.ShouldBe(1);
+        read.Unread.Any.ShouldBeFalse();
+    }
+
     [Fact]
     public void ALogoThatCannotBeMeasured_IsExcused_WhenThePageWithTextAlsoHoldsAStamp()
     {

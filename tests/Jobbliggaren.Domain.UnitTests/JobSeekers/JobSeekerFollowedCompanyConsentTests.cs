@@ -6,7 +6,7 @@ namespace Jobbliggaren.Domain.UnitTests.JobSeekers;
 
 /// <summary>
 /// ADR 0087 D5 (#311 PR-4) — the SEPARATE company-follow consent invariants on
-/// <see cref="JobSeeker"/> (its OWN Art. 7(1) evidence stamped ONCE/immutable; Art. 7(3) withdrawal;
+/// <see cref="JobSeeker"/> (its OWN Art. 7(1) evidence, stamped by every grant after an "off"; Art. 7(3) withdrawal;
 /// no spurious revocation) and the monotonic company-follow scan watermark
 /// (<see cref="JobSeeker.LastCompanyWatchScanAt"/>, advanced by <c>AdvanceCompanyWatchScan</c>).
 /// The two consents are INDEPENDENT (a company-follow toggle never touches the background-match
@@ -18,8 +18,13 @@ public class JobSeekerFollowedCompanyConsentTests
     private static readonly FakeDateTimeProvider BaseClock = FakeDateTimeProvider.Default;
     private static readonly Guid ValidUserId = Guid.NewGuid();
 
-    private static JobSeeker NewSeeker() =>
-        JobSeeker.Register(ValidUserId, TermsAcceptance.AcceptCurrent(BaseClock), BaseClock).Value;
+    // With the e-mail consent on, which the consent under test needs.
+    private static JobSeeker NewSeeker()
+    {
+        var seeker = JobSeeker.Register(ValidUserId, TermsAcceptance.AcceptCurrent(BaseClock), BaseClock).Value;
+        seeker.UpdateNotificationMailConsent(enabled: true, BaseClock);
+        return seeker;
+    }
 
     private static FakeDateTimeProvider Later(int hours) =>
         FakeDateTimeProvider.At(BaseClock.UtcNow.AddHours(hours));
@@ -56,7 +61,7 @@ public class JobSeekerFollowedCompanyConsentTests
     [Fact]
     public void UpdateFollowedCompanyConsent_SecondEnable_DoesNotRestampConsentAt()
     {
-        // Art. 7(1) evidence is immutable: the first-ever opt-in time is the consent record.
+        // The stamp is when the consent in force was given, and a repeated yes gives no new one.
         var seeker = NewSeeker();
         var firstEnable = Later(1);
         seeker.UpdateFollowedCompanyNotificationConsent(enabled: true, firstEnable);
@@ -99,17 +104,18 @@ public class JobSeekerFollowedCompanyConsentTests
     }
 
     [Fact]
-    public void UpdateFollowedCompanyConsent_ReEnableAfterWithdrawal_ClearsWithdrawnAt_KeepsOriginalConsentAt()
+    public void UpdateFollowedCompanyConsent_ReEnableAfterWithdrawal_ClearsWithdrawnAt_StampsANewConsentAt()
     {
+        // #1665: the stamp is also the lower bound of what may be mailed, so a new yes mails only what is found after it.
         var seeker = NewSeeker();
-        var firstEnable = Later(1);
-        seeker.UpdateFollowedCompanyNotificationConsent(enabled: true, firstEnable);
+        seeker.UpdateFollowedCompanyNotificationConsent(enabled: true, Later(1));
         seeker.UpdateFollowedCompanyNotificationConsent(enabled: false, Later(4));
+        var secondEnable = Later(8);
 
-        seeker.UpdateFollowedCompanyNotificationConsent(enabled: true, Later(8));
+        seeker.UpdateFollowedCompanyNotificationConsent(enabled: true, secondEnable).IsSuccess.ShouldBeTrue();
 
         seeker.Preferences.FollowedCompanyNotificationsEnabled.ShouldBeTrue();
-        seeker.Preferences.FollowedCompanyNotificationConsentAt.ShouldBe(firstEnable.UtcNow);
+        seeker.Preferences.FollowedCompanyNotificationConsentAt.ShouldBe(secondEnable.UtcNow);
         seeker.Preferences.FollowedCompanyNotificationConsentWithdrawnAt.ShouldBeNull();
     }
 

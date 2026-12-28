@@ -8,14 +8,20 @@ namespace Jobbliggaren.Domain.UnitTests.JobSeekers;
 
 /// <summary>
 /// #1665 (K1, K3) — the Branschbevakning mail consent on <see cref="JobSeeker"/>: off from the start, stamped anew by
-/// every grant after an "off" (the stamp is the lower bound of what may be mailed), and separate from every other control.
+/// every grant after an "off" (the stamp is the lower bound of what may be mailed), and separate from every control but the
+/// e-mail consent and the report, which end it (<see cref="JobSeekerWatchMailConsentsTests"/>).
 /// </summary>
 public class JobSeekerCriterionAdMailConsentTests
 {
     private static readonly FakeDateTimeProvider BaseClock = FakeDateTimeProvider.Default;
 
-    private static JobSeeker NewSeeker() =>
-        JobSeeker.Register(Guid.NewGuid(), TermsAcceptance.AcceptCurrent(BaseClock), BaseClock).Value;
+    // With the e-mail consent on, which the consent under test needs.
+    private static JobSeeker NewSeeker()
+    {
+        var seeker = JobSeeker.Register(Guid.NewGuid(), TermsAcceptance.AcceptCurrent(BaseClock), BaseClock).Value;
+        seeker.UpdateNotificationMailConsent(enabled: true, BaseClock);
+        return seeker;
+    }
 
     private static FakeDateTimeProvider Later(int hours) =>
         FakeDateTimeProvider.At(BaseClock.UtcNow.AddHours(hours));
@@ -47,7 +53,7 @@ public class JobSeekerCriterionAdMailConsentTests
         Apply(before, seeker.UpdateCriterionAdMailConsent, fromHour: 1);
         var act = Later(8);
 
-        seeker.UpdateCriterionAdMailConsent(enabled, act);
+        seeker.UpdateCriterionAdMailConsent(enabled, act).IsSuccess.ShouldBeTrue();
 
         static DateTimeOffset? At(int? hour) => hour is { } h ? Later(h).UtcNow : null;
         var prefs = seeker.Preferences;
@@ -78,7 +84,7 @@ public class JobSeekerCriterionAdMailConsentTests
         Apply(before, seeker.UpdateCriterionAdMailConsent, fromHour: 4);
         var prefsBefore = seeker.Preferences;
 
-        seeker.UpdateCriterionAdMailConsent(enabled, Later(10));
+        seeker.UpdateCriterionAdMailConsent(enabled, Later(10)).IsSuccess.ShouldBeTrue();
 
         var after = seeker.Preferences;
         after.ShouldBe(prefsBefore with
@@ -110,12 +116,10 @@ public class JobSeekerCriterionAdMailConsentTests
     {
         seeker.UpdateNotificationConsent(on, clock);
         seeker.UpdateFollowedCompanyNotificationConsent(on, clock);
-        seeker.UpdateNotificationMailConsent(on, clock);
         seeker.UpdateGoodMatchReportMail(on, clock);
         seeker.UpdateTopMatchReportMail(on, clock);
         seeker.SetTopMatchMail(on, clock);
         seeker.SetMatchSummaryMail(on, clock);
-        seeker.SetPeriodicReportMail(on, clock);
         seeker.SetDigestCadence(on ? DigestCadence.Weekly : DigestCadence.Daily, clock).IsSuccess.ShouldBeTrue();
         seeker.SetNotificationFeed(on, clock);
         seeker.SetNotificationFeedMatches(on, clock);

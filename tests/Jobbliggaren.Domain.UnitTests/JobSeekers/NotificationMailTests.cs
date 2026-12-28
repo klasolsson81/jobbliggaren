@@ -198,9 +198,7 @@ public class NotificationMailTests
     {
         var seeker = JobSeeker.Register(Guid.NewGuid(), TermsAcceptance.AcceptCurrent(BaseClock), BaseClock).Value;
         Apply(matchConsent, seeker.UpdateNotificationConsent, fromHour: 1);
-        Apply(followConsent, seeker.UpdateFollowedCompanyNotificationConsent, fromHour: 4);
-        Apply(mailConsent, seeker.UpdateNotificationMailConsent, fromHour: 7);
-        Apply(criterionConsent, seeker.UpdateCriterionAdMailConsent, fromHour: 7);
+        ApplyMailAndWatchConsents(seeker, mailConsent, followConsent, criterionConsent, fromHour: 1);
         Apply(goodMatches, seeker.UpdateGoodMatchReportMail, fromHour: 7);
         Apply(topMatches, seeker.UpdateTopMatchReportMail, fromHour: 7);
         seeker.SetTopMatchMail(topMatchMailOn, Later(10));

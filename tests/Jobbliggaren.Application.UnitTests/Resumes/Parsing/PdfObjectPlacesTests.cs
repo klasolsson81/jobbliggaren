@@ -53,4 +53,17 @@ public class PdfObjectPlacesTests
     [InlineData("6 0 R 6 0 obj 1", 0, false)]
     public void AnObject_StandsWhereTheTableSays_OrNot(string file, int place, bool stands) =>
         Of(file).StandsAt(new IndirectReference(6, 0), place).ShouldBe(stands);
+
+    [Theory]
+    [InlineData("|6 0 obj 1")]
+    [InlineData("6|0 obj 1")]
+    [InlineData("6 0|obj 1")]
+    public void AnObjectBehindMoreBlanksThanAreSkipped_DoesNotStandThere(string file)
+    {
+        bool StandsBehind(int blanks) =>
+            Of(file.Replace("|", new string(' ', blanks), StringComparison.Ordinal)).StandsAt(new IndirectReference(6, 0), 0);
+
+        StandsBehind(PdfObjectPlaces.MaxBlanks).ShouldBeTrue();
+        StandsBehind(PdfObjectPlaces.MaxBlanks + 1).ShouldBeFalse();
+    }
 }

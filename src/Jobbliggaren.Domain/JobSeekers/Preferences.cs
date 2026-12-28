@@ -27,6 +27,7 @@ namespace Jobbliggaren.Domain.JobSeekers;
 /// gating company-follow notifications — a different processing purpose than background-match
 /// notifications, so it carries its OWN Art. 7(1)/7(3) evidence pair
 /// (<see cref="FollowedCompanyNotificationConsentAt"/> / <see cref="FollowedCompanyNotificationConsentWithdrawnAt"/>).
+/// Every grant after an "off" stamps the first of them anew, since it is also the lower bound of what may be mailed (#1665).
 /// Collapsing the two purposes onto one flag/timestamp would be an Art. 7 consent-granularity
 /// violation (ADR 0087 D5). The digest CADENCE is deliberately SHARED (<see cref="DigestCadence"/>,
 /// ADR 0087 D2) — cadence is one delivery-rhythm preference, not per-source. Mutated only via
@@ -39,7 +40,8 @@ namespace Jobbliggaren.Domain.JobSeekers;
 /// grants it, whatever the two purpose consents above say. It carries its own evidence pair,
 /// <see cref="NotificationMailConsentAt"/> (stamped once on the first grant) and
 /// <see cref="NotificationMailConsentWithdrawnAt"/> (stamped on withdrawal, cleared on a new grant). Mutated only via
-/// <see cref="JobSeeker.UpdateNotificationMailConsent"/>, which writes these three and nothing else, and
+/// <see cref="JobSeeker.UpdateNotificationMailConsent"/>, whose withdrawal also takes back the two consents that work only
+/// through the report, and
 /// <see cref="JobSeeker.GrantNotificationMailConsentCoveringTheReport"/>, a grant that may also turn on the Top and the
 /// Good matches in the report.
 /// <see cref="NotificationMailConsentCarriedOverAt"/> marks a consent that the #2413 migration derived from the
@@ -53,7 +55,7 @@ namespace Jobbliggaren.Domain.JobSeekers;
 /// <see cref="CriterionAdMailConsentAt"/> is both the Art. 7(1) evidence and the lower bound of what may be mailed, so
 /// every grant after an "off" stamps it anew: hits found while the consent was withdrawn are never mailed.
 /// <see cref="CriterionAdMailConsentWithdrawnAt"/> is stamped on withdrawal and cleared on a new grant. Mutated only via
-/// <see cref="JobSeeker.UpdateCriterionAdMailConsent"/>, which writes these three and nothing else.
+/// <see cref="JobSeeker.UpdateCriterionAdMailConsent"/>, and withdrawn with the e-mail consent or the report (ADR 0164).
 /// </para>
 /// <para>
 /// <b>#1665 — Good matches in the report, a choice of its own.</b> <see cref="GoodMatchReportMailEnabled"/> defaults
@@ -75,7 +77,8 @@ namespace Jobbliggaren.Domain.JobSeekers;
 /// <b>ADR 0164 (#2107, #1665) — the pauses.</b> <see cref="TopMatchMailOffAt"/> pauses the Toppmatch mail,
 /// <see cref="PeriodicReportMailOffAt"/> the whole periodic report, and <see cref="MatchSummaryMailOffAt"/> the Strong
 /// matches in it. They are delivery choices inside the consents above,
-/// never a consent or a withdrawal: a pause leaves every consent, the matching and the in-app surfaces untouched. Each
+/// never a consent. A pause leaves the matching and the in-app surfaces untouched, and every consent but two: turning the
+/// report off withdraws the consents that work only through it, for followed companies and for Branschbevakningar. Each
 /// is a stamp whose <c>null</c> means "not paused", because <c>null</c> is the one value that a missing jsonb key, the
 /// CLR default, this record's default and SQL all read alike — a <c>bool</c> defaulting to on would read as off on
 /// every row written before these keys existed. Mutated only via <see cref="JobSeeker.SetTopMatchMail"/>,

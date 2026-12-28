@@ -75,7 +75,8 @@ public class JobSeekerDigestCadenceTests
         var seeker = NewSeeker();
         var followConsentAt = Later(1);
         var followWithdrawnAt = Later(3);
-        seeker.UpdateFollowedCompanyNotificationConsent(enabled: true, followConsentAt);
+        seeker.UpdateNotificationMailConsent(enabled: true, followConsentAt);
+        seeker.UpdateFollowedCompanyNotificationConsent(enabled: true, followConsentAt).IsSuccess.ShouldBeTrue();
         seeker.UpdateFollowedCompanyNotificationConsent(enabled: false, followWithdrawnAt);
 
         seeker.SetDigestCadence(DigestCadence.Daily, Later(5)).IsSuccess.ShouldBeTrue();

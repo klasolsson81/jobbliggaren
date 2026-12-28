@@ -6,10 +6,10 @@ namespace Jobbliggaren.Architecture.Tests;
 
 /// <summary>
 /// #2413 (D11 T7, dotnet-architect F-V5) — which files may name the e-mail consent. The consent's keys are named by its
-/// own record, mutator, specification, command, endpoint and profile read; the carry-over stamp by its record and the
-/// one migration that writes it; the specification by the mail gate alone, which only ever conjoins it. A bell, a
-/// scan, a count or a new sender cannot start reading the consent, and nothing but the migration can write the
-/// carry-over stamp, without this test going red. A source scan over <c>src/</c> with comments stripped, in the form of
+/// own record, mutator, specification, command, endpoint, profile read and two migrations; the carry-over stamp by its
+/// record and the one migration that writes it; the specification by the mail gate, which only ever conjoins it, and by
+/// the aggregate, which refuses a yes that would mail nothing (#1665). A bell, a scan, a count or a new sender cannot
+/// start reading the consent, and nothing but the migration can write the carry-over stamp, without this test going red. A source scan over <c>src/</c> with comments stripped, in the form of
 /// <see cref="NotificationFeedSwitchKeyGuardTests"/>. The model snapshots (<c>*.Designer.cs</c> and
 /// <c>AppDbContextModelSnapshot.cs</c>) spell out every key of the jsonb and read nothing, so they are left out.
 /// </summary>
@@ -19,6 +19,9 @@ public sealed class NotificationMailConsentKeyGuardTests
     private const string Command = "Jobbliggaren.Application/JobSeekers/Commands/UpdateNotificationMailConsent/";
     private const string Migration =
         "Jobbliggaren.Infrastructure/Persistence/Migrations/20261215075944_AddNotificationMailConsentAndRetireMailPause.cs";
+    // Ends the two consents that cannot stand without the e-mail consent; it reads that one and never writes it.
+    private const string WithdrawalMigration =
+        "Jobbliggaren.Infrastructure/Persistence/Migrations/20261227111443_WithdrawWatchMailConsentsWhileTheReportIsOff.cs";
 
     [Fact]
     public void Only_the_consents_own_files_name_the_mail_consent()
@@ -34,6 +37,7 @@ public sealed class NotificationMailConsentKeyGuardTests
                 Domain + "NotificationConsent.cs",
                 Domain + "Preferences.cs",
                 Migration,
+                WithdrawalMigration,
             ]);
     }
 
@@ -52,11 +56,11 @@ public sealed class NotificationMailConsentKeyGuardTests
     [Fact]
     public void Only_the_mail_gate_names_the_mail_consents_specification()
     {
-        FilesMatching(@"\bNotificationConsent\.NotificationMail\b").ShouldBe([Domain + "NotificationMail.cs"]);
+        FilesMatching(@"\bNotificationConsent\.NotificationMail\b").ShouldBe([Domain + "JobSeeker.cs", Domain + "NotificationMail.cs"]);
     }
 
-    // #1665 (K1): the Branschbevakning mail consent is named by its own files alone, so no other command, migration,
-    // backfill or nudge can set it, and nothing but the mail gate and the report's own section and job can read it.
+    // #1665 (K1): the Branschbevakning mail consent is named by its own files and the migration that only ends it, so no
+    // other command, migration, backfill or nudge can set it, and nothing but the mail gate and the report's own section and job can read it.
     [Fact]
     public void Only_the_consents_own_files_name_the_criterion_ad_mail_consent()
     {
@@ -74,6 +78,7 @@ public sealed class NotificationMailConsentKeyGuardTests
                 Domain + "JobSeeker.cs",
                 Domain + "NotificationConsent.cs",
                 Domain + "Preferences.cs",
+                WithdrawalMigration,
             ]);
         FilesMatching(@"\bCriterionAdMailConsent(Enabled|At|WithdrawnAt)\s*=[^=>]")
             .ShouldBe([Domain + "JobSeeker.cs", Domain + "Preferences.cs"]);

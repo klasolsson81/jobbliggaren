@@ -18,8 +18,9 @@ internal static class CvPersonnummerScan
 {
     /// <param name="Matches">The numbers, each as often as it counts.</param>
     /// <param name="AnyOutsideText">One of them was found outside the text of the CV's own pages: in a header, a note, a
-    /// property, or what a tracked change took away. It says where one was found, never that the text holds none. What a
-    /// Word file's SmartArt, chart or old WordArt says counts as outside, for the review does not show it either.</param>
+    /// property, an earlier version of a PDF, or what a tracked change took away. It says where one was found, never that
+    /// the text holds none. What a Word file's SmartArt, chart or old WordArt says counts as outside, for the review does
+    /// not show it either.</param>
     public readonly record struct Findings(IReadOnlyList<PersonnummerMatch> Matches, bool AnyOutsideText);
 
     public static Findings Find(CvExtractionResult extraction, CvFileKind kind)

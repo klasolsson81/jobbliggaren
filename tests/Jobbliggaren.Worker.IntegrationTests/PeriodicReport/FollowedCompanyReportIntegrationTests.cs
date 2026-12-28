@@ -196,37 +196,41 @@ public sealed class FollowedCompanyReportIntegrationTests(WorkerTestFixture fixt
         (await StatusOfAsync(userId, unseenAdId, unseenWatchId, ct)).ShouldBe(FollowedCompanyAdHitStatus.Sent);
     }
 
-    // M-E6 / C-E5 (DPIA Part E): hits exist before the e-mail consent does, because the scan writes them for every
-    // follower. A late opt-in must not mail the ones already opened in the app.
+    // Hits exist before the e-mail consent does, because the scan writes them for every follower. A late opt-in mails
+    // none of them (#1665), and of what is found after it, not what is already opened in the app (M-E6). The bound is
+    // read from the jsonb column in SQL, in the query for the recipients too: the first user has nothing found after it.
     [Fact]
-    public async Task RunAsync_AfterALateOptIn_TheAdsAlreadyOpenedInTheAppAreNotMailed()
+    public async Task RunAsync_AfterALateOptIn_OnlyTheUnopenedAdsFoundAfterItAreMailed()
     {
         var ct = TestContext.Current.CancellationToken;
+        var consentAt = Now.AddHours(-2);
+        var nothingAfter = await SeedWeeklyUserAsync(followConsent: false, ct);
         var userId = await SeedWeeklyUserAsync(followConsent: false, ct);
-        var opened = new List<(JobAdId JobAdId, CompanyWatchId WatchId)>();
-        for (var i = 0; i < 3; i++)
+        var left = new List<(Guid UserId, JobAdId JobAdId, CompanyWatchId WatchId)>();
+        foreach (var (owner, second) in new[] { (nothingAfter, -1), (nothingAfter, 0), (userId, -1), (userId, 0) })
         {
-            var (adId, watchId) = await SeedAdAndWatchAsync(userId, ct);
-            await SeedPendingFollowHitAsync(userId, adId, watchId, ct);
-            await MarkHitSeenAsync(userId, adId, watchId, ct);
-            opened.Add((adId, watchId));
+            var (adId, watchId) = await SeedAdAndWatchAsync(owner, ct);
+            await SeedPendingFollowHitAsync(owner, adId, watchId, ct, consentAt.AddSeconds(second));
+            left.Add((owner, adId, watchId));
         }
 
-        for (var i = 0; i < 2; i++)
-        {
-            var (adId, watchId) = await SeedAdAndWatchAsync(userId, ct);
-            await SeedPendingFollowHitAsync(userId, adId, watchId, ct);
-        }
-
-        await SetFollowedCompanyConsentAsync(userId, enabled: true, ct);
+        var (openedAd, openedWatch) = await SeedAdAndWatchAsync(userId, ct);
+        await SeedPendingFollowHitAsync(userId, openedAd, openedWatch, ct, consentAt.AddSeconds(1));
+        await MarkHitSeenAsync(userId, openedAd, openedWatch, ct);
+        left.Add((userId, openedAd, openedWatch));
+        var (mailedAd, mailedWatch) = await SeedAdAndWatchAsync(userId, ct);
+        await SeedPendingFollowHitAsync(userId, mailedAd, mailedWatch, ct, consentAt.AddSeconds(1));
+        await GrantFollowedCompanyConsentAsync(nothingAfter, consentAt, ct);
+        await GrantFollowedCompanyConsentAsync(userId, consentAt, ct);
         var sender = Substitute.For<IEmailSender>();
 
-        await RunJobAsync(sender, ct);
+        (await RunJobAsync(sender, ct)).ShouldBe(1);
 
         PeriodicReportRig.ReportsTo(sender, await EmailOfAsync(userId, ct)).ShouldHaveSingleItem()
-            .FollowedCompanies.ShouldNotBeNull().Count.Total.ShouldBe(2);
-        foreach (var (adId, watchId) in opened)
-            (await StatusOfAsync(userId, adId, watchId, ct)).ShouldBe(FollowedCompanyAdHitStatus.Pending);
+            .FollowedCompanies.ShouldNotBeNull().Count.Total.ShouldBe(1);
+        (await StatusOfAsync(userId, mailedAd, mailedWatch, ct)).ShouldBe(FollowedCompanyAdHitStatus.Sent);
+        foreach (var (owner, adId, watchId) in left)
+            (await StatusOfAsync(owner, adId, watchId, ct)).ShouldBe(FollowedCompanyAdHitStatus.Pending);
     }
 
     // --------------------------- What can no longer be shown is neither mailed nor claimed
@@ -373,9 +377,11 @@ public sealed class FollowedCompanyReportIntegrationTests(WorkerTestFixture fixt
 
         var jobSeeker = JobSeeker.Register(userId, TermsAcceptance.AcceptCurrent(clock), clock).Value;
         jobSeeker.SetDigestCadence(cadence, clock);
-        if (followConsent)
-            jobSeeker.UpdateFollowedCompanyNotificationConsent(enabled: true, clock);
         jobSeeker.UpdateNotificationMailConsent(enabled: true, clock);
+        // Before the hits, which are stored at Now: only what is found after the consent is mailed.
+        if (followConsent)
+            jobSeeker.UpdateFollowedCompanyNotificationConsent(enabled: true, new FixedClock(Now.AddDays(-1)))
+                .IsSuccess.ShouldBeTrue();
 
         db.JobSeekers.Add(jobSeeker);
         await db.SaveChangesAsync(ct);
@@ -434,23 +440,22 @@ public sealed class FollowedCompanyReportIntegrationTests(WorkerTestFixture fixt
     }
 
     private async Task SeedPendingFollowHitAsync(
-        Guid userId, JobAdId jobAdId, CompanyWatchId watchId, CancellationToken ct)
+        Guid userId, JobAdId jobAdId, CompanyWatchId watchId, CancellationToken ct, DateTimeOffset? foundAt = null)
     {
         using var scope = _fixture.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        var hit = FollowedCompanyAdHit.Create(userId, jobAdId, watchId, new FixedClock(Now)).Value;
+        var hit = FollowedCompanyAdHit.Create(userId, jobAdId, watchId, new FixedClock(foundAt ?? Now)).Value;
         db.FollowedCompanyAdHits.Add(hit);
         await db.SaveChangesAsync(ct);
     }
 
-    // M-E6 — flip the SEPARATE follow-email consent flag (Art. 6(1)(a)) on an existing seeker via the
-    // domain method, so a test can model a LATE opt-in (consent turned ON after hits already exist).
-    private async Task SetFollowedCompanyConsentAsync(Guid userId, bool enabled, CancellationToken ct)
+    // A late opt-in: the consent is given after hits already exist.
+    private async Task GrantFollowedCompanyConsentAsync(Guid userId, DateTimeOffset at, CancellationToken ct)
     {
         using var scope = _fixture.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var seeker = await db.JobSeekers.SingleAsync(js => js.UserId == userId, ct);
-        seeker.UpdateFollowedCompanyNotificationConsent(enabled, new FixedClock(Now));
+        seeker.UpdateFollowedCompanyNotificationConsent(enabled: true, new FixedClock(at)).IsSuccess.ShouldBeTrue();
         await db.SaveChangesAsync(ct);
     }
 

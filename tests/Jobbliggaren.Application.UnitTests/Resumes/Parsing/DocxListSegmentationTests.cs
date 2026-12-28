@@ -176,6 +176,12 @@ public class DocxListSegmentationTests
             ("Säljare", "Prov AB", "2015 - 2018", null),
         ]);
 
+    // The sentence is the section's text (JobRuns), so the job has its names and the list is its text.
+    [Fact]
+    public void ExtractAndSegment_AListUnderAJobBelowASentence_IsThatJobsText() =>
+        Shown(Read("Arbetslivserfarenhet", "Ledde testarbetet.|Testledare|Prov AB|2017 – 2020||*Testade betalflöden|*Byggde testmiljö|Arbetade nära kunden")).ShouldBe(
+            "[Testledare | Prov AB | 2017 – 2020 | Testade betalflöden / Byggde testmiljö / Arbetade nära kunden] {Ledde testarbetet.}");
+
     // No other period that dates no line says that much, and the list is left as it was.
     [Theory]
     [InlineData("Testledare, Exempel AB 2023", "Exempel AB", "2023")]

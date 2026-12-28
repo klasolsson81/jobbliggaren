@@ -337,7 +337,8 @@ public sealed class BackgroundMatchingJobTopMatchMailTests(WorkerTestFixture fix
 
     private async Task FollowedCompanyHitAsync(Recipient user, JobAdId ad, DateTimeOffset at)
     {
-        await SetFollowConsentAsync(user, enabled: true, at);
+        // Only what is found after the consent is mailed.
+        await SetFollowConsentAsync(user, enabled: true, at.AddHours(-1));
         var orgNr = "55" + Random.Shared.Next(100_000_000).ToString("D8", System.Globalization.CultureInfo.InvariantCulture);
         var clock = new FixedClock(at);
         var watch = CompanyWatch.Follow(user.UserId, OrganizationNumber.Create(orgNr).Value, clock).Value;
@@ -353,7 +354,7 @@ public sealed class BackgroundMatchingJobTopMatchMailTests(WorkerTestFixture fix
         using var scope = fixture.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         (await db.JobSeekers.SingleAsync(seeker => seeker.UserId == user.UserId, Ct))
-            .UpdateFollowedCompanyNotificationConsent(enabled, new FixedClock(at));
+            .UpdateFollowedCompanyNotificationConsent(enabled, new FixedClock(at)).IsSuccess.ShouldBeTrue();
         await db.SaveChangesAsync(Ct);
     }
 

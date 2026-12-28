@@ -300,18 +300,18 @@ public class RateLimitingOptionsTests
     }
 
     [Fact]
-    public void Defaults_ConsentWrite_IsABurstOf24_RefilledOneEvery3s()
+    public void Defaults_ConsentWrite_IsABurstOf28_RefilledOneEvery3s()
     {
         // #2413 — the consent writes get their own bucket, apart from me-write, so a withdrawal never meets a 429
         // that browsing caused (Art. 7(3)). RateLimitingOptions.ConsentWrite carries the derivation.
         var options = new RateLimitingOptions().ConsentWrite;
 
-        options.PermitLimit.ShouldBe(24);
-        options.WindowSeconds.ShouldBe(72);
-        options.SegmentsPerWindow.ShouldBe(24);
+        options.PermitLimit.ShouldBe(28);
+        options.WindowSeconds.ShouldBe(84);
+        options.SegmentsPerWindow.ShouldBe(28);
 
         var limiter = RateLimitingExtensions.PerUserTokenBucketOptions(options);
-        limiter.TokenLimit.ShouldBe(24);
+        limiter.TokenLimit.ShouldBe(28);
         limiter.TokensPerPeriod.ShouldBe(1);
         limiter.ReplenishmentPeriod.ShouldBe(TimeSpan.FromSeconds(3));
         limiter.QueueLimit.ShouldBe(0);

@@ -439,6 +439,61 @@ What is stored as text is the line as the user wrote it. No boundary rule knows 
 - Not read: a dotted header below a sentence in the same block where it is the first header there, or in the same block as an entry that can be built.
 - A job with no date and no dot, in the same block below a dotted one, is that job's text, as it is without the dot.
 
+## Amendment 2026-12-27 (#2556) — a sentence above a job's header is not its title, where the vocabularies know the role and the employer
+
+Additive. It replaces one sentence of ADR 0194's amendment of 2026-12-25 (#2358): "A job's run is read as before." Every example is invented.
+
+"Ledde testarbetet." above "Testledare" / "Prov AB" / "2017 – 2020" was saved as the job's title, with "Testledare" as the employer, or held the CV back. The title feeds the occupation proposal and the matching. Under an education heading such sentences were already set aside (#2358).
+
+**The education's rule is not enough for a job.** It takes the sentences off when any readable header stands below them. A job's title can end in a full stop too, and it can stand above an employer, a town or a department and a period. Read by that rule, "Ansvarig för test och kvalitet." above "Prov AB" / "Stockholm" / "2017 – 2020" lost its title, and "Testledare - Exempelskolan." was dropped, with its period given to the next job. Nothing in the first line tells a title from a sentence, so the lines below must say it.
+
+**The rule** (`JobRuns`). The sentences a run opens with, as ADR 0194 defines them, are set aside when no entry can be read with them in place, one can be read directly below them, and:
+
+- the role and the employer of that entry are both known: one is the name of an occupation (`OccupationTitles`, without a leading form of employment or seniority), the other names one organisation or school and nothing else, or an organisation and its town,
+- the field reader gives the entry exactly those two names. "Prov AB - Göteborg" above "Testledare" is an employer and its town, and the field reader splits that line in two. Today's reading has the employer right, so it stays,
+- none of the sentences is a name or a header itself: it does not open with the name of an occupation, whatever follows it ("Personlig assistent.", "Butiksbiträde m.m.", "Testledare med personalansvar.", "Testledare vid Exempelskolan."), it is no school whose first word says so ("Högskolan i Exempelstad.", read as the employer with its mark on), and no header split by a dash or a bar ("Testledare - Exempelskolan.") or with a middle dot,
+- where a period stands directly below them ("2017 – 2020" / "Testledare - Prov AB"), the last of them cannot be split into two fields by any separator, no dated line stands directly below the header, and no job below holds another date the rule sees: a year, a number range, a short date or a period. The period may otherwise be the sentence's, and the date the header's,
+- in the other form no job below holds a second line that is only a period. That is the period of a job which was not cut from it, and it would be in no field and in no text,
+- the line that dates each job below is a period that is stored whole. "2017/08 – 2020/06" is stored as no period (ADR 0136), and "2017 – 2020 (vikariat)" without the words in brackets, and the line is left out of the job's text. Where no job can be read, every line is kept as it is written,
+- the job section is not read for its middle dots, as one that holds a dot is unless every dot of the CV is left. Such a section is read twice, and the dots of the whole CV are read or left together. With the rule on, a CV that is saved today was held back because a job under Erfarenhet kept a dot in its employer and the degree under Utbildning needed its own.
+
+Sentences above the section's first job are the section's text. Above a later one, after a blank line, they are that job's description, as D3's rules 2 and 3 say.
+
+**Measured** (`SentencesAboveAJobMeasurementTests`, every CV, each field on its own). 136,080 CVs, with none, one or two sentences or one without a full stop, seven titles of which one is known and five end in a full stop, nine employers of which five are known, and 30 orders of the lines, some with a second role in the header and some with later jobs in another form. The rule can help only where both names are known, so the numbers show what moves in these layouts, not how common the case is:
+
+| | before | now |
+|---|---|---|
+| titles and employers that are right in a saved CV | 344,117 | 346,035 |
+| CVs with more of them right and none lost | | 924 |
+| CVs where one that was right no longer is | | 45 |
+| CVs with a wrong one more | | 293 |
+| CVs held back that are now saved | | 153 |
+| CVs saved that are now held back | | 0 |
+
+- The 45 are the first limit below. All of them write a second, known role in the header. In 18 the employer of the same job is right instead, in 9 the employers of the other jobs are, and in 18 nothing is won.
+- The 293 are 213 with that second role and 80 where a later job is written in another form (the second limit).
+- Of the 153, 43 are read right in full. In 30 the other jobs name no employer and are kept as the section's text. In 60 all three jobs have the second role as their title, and in 20 the later jobs are false (the first two limits). Without the sentences they are read so too.
+- 260 of the 924 also have a wrong field more. In 180 of them an employer is won and the second role becomes the title.
+- The earlier code was run on the same CVs on 2026-12-28 and gave the same readings as the test's own "before".
+
+The counts say nothing about a layout that is not generated, among others a middle dot elsewhere than in a job's header, an education in another form, a Word list, a year or a number in the text, a unit as the second role, and a later job dated on its own header line below a first job in two lines.
+
+**Known limits.** Each is a row in `JobRunsTests`.
+
+- A title that ends in a full stop is read as before, except one that opens with no known role and stands above a known role and a known employer, in either order: the known role is then the title ("Ansvarig för test och kvalitet." / "Prov AB" / "Testledare" / "2017 – 2020"). A unit the occupation list holds is a known role ("IT-support", "Boendestöd"). The same goes for such a title above a period and a job in one line with no date of its own: that job is then saved with the period of the line above it. "Nuvarande" and "Sommaren 14" are no dates the rule sees. Where every job has a second role in its header, every job gets that role as its title. An employer above a role and a client ("Exempels kommun." / "Testledare" / "Prov AB") is set aside in the same way, and so is a university whose first word does not say that it is one ("Exempels universitet."). The line is kept as text.
+- A later job that is written in another form than the first is read as it is without the sentence, which can be wrong: "Testade system" / "Butiksbiträde" / "2014 – 2017" is a job called "Testade system". A later job dated on its own header line or in brackets ("Butiksbiträde, Butik Exempel AB 2014 – 2017") below a first job in two lines is the text of that first job, with its date.
+- Sentences above a later job may belong to the job above them. Nothing in the text says which, and they become the text of the one below.
+- Only two forms are read: the role and the employer on a line each directly above a range, and a range directly above both on one line. Not read, among others: a period at the end of the role's or the employer's line, or above or between the two, a role or an employer that itself ends in a full stop, a town between the employer and the range, a single year, a job with no period, a sentence that opens with a list mark or holds a dash or a bar, and above a range also a sentence with a comma, " på " or " hos " and a job whose text holds a year or a number range such as "10-15".
+- Not read: a sentence that opens with an occupation ("Testledare med tio års erfarenhet."), nor any sentence beside it.
+- Not read: sentences above jobs where one has a period that is not stored whole.
+- Not read: a sentence that does not end in a full stop, a question mark or an exclamation mark ("Ledde testarbetet i två projekt"), nor any sentence above such a line.
+- Not read: sentences above an employer no vocabulary knows, in either order ("Testledare" / "Exempel Cars", "Exempel Cars" / "Testledare"), or a role none knows ("Dataövningsansvarig" / "Prov AB"). Where the unknown employer stands first, today's reading has the employer right and the sentence as the title. Setting the sentence aside would swap the two names.
+- Not read: sentences above a period, a header and the next period with no text between them.
+- Not read: sentences above jobs where a later one stays in the text of the one above it, below a period or without an employer.
+- Not read: sentences in a job section with a middle dot in it, also where the dot stands in a job's text, unless the dots of the whole CV are left.
+- A Word list with a loose line, under a job whose employer opens in lower case ("eProv AB"), is read as an entry of its own (#2465). So it is with a sentence above the job. Before the rule it was the job's text there, because the role was taken for the employer.
+- "Heltid" is still read as the employer in "Montör, Heltid" above a period. A list of forms of employment was tried and left out: with it, CVs that are saved today were held back.
+
 ## Amendment 2026-12-28 (#2465) — a header is read without its period
 
 Additive. Every example is invented.
@@ -491,5 +546,5 @@ A layout can stand in two of the rows. No layout got a false entry more, one mor
 - **An employer no vocabulary knows, alone with its period over one that a vocabulary knows** (`Provhuset (2020 - 2023)` / `Nordprov AB`), is read as the role there. So it is with its period last. 450 layouts, with those that read so before.
 - **A client under a role** is taken for the employer when nothing but its form says so: `Kund Nordprov AB`, `Startade Exempel AB`. `Kund: Nordprov AB` and `Samarbetade med Nordprov AB` are not, unless they were before. 1 279 layouts, with those.
 - **A Word list is taken as text also below a header whose names are wrong**, when they are read with the period moved (`Ledde testarbetet.` / `Testledare` / `Prov AB` / `(2017 – 2020)`). An undated entry written as that list is then text: limit 1.
-- **Below a sentence** the entry after a job is still not split off, whichever way its header is read.
+- **Below a sentence** the entry after a job is still not split off, whichever way its header is read. A sentence above a job is set aside only where the period stands on a line of its own without brackets (the amendment 2026-12-27). Above `Testledare, Prov AB (2017 – 2020)`, `2017 – 2020 Testledare, Prov AB` or `Testledare` / `Prov AB` / `(2017 – 2020)` it is still the title, so the table above does not hold there.
 - **Read as before:** `Testledare, Exempel AB (2020/01 - 2023/06)`, "sedan 2020", `(2020 - 2023, heltid)`, `Testledare (2020 - 2023) på Exempel AB`, `2023 Testledare, Exempel AB`, a role above `Exempel AB (2020 - 2023)`, `Testledare, Göteborg` over `Exempel AB` over the period, `Säljare, egen firma (2020 - 2023)`, a role no vocabulary knows under `Exempel AB (2020 - 2023)`, `Exempel AB, Kista` under a role with its period, a role no vocabulary knows after a period without spaces at its dash (`2020-2023, Testare, Exempel AB`), a role alone with its period, and a header with a middle dot. A role alone whose period has no spaces at its dash loses the period from its title. It has no employer, so it is not saved either way.

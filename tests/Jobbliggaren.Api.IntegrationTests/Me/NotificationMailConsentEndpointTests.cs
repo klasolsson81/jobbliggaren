@@ -34,6 +34,7 @@ public class NotificationMailConsentEndpointTests(ApiFactory factory)
     private const string CriterionConsentPath = "/api/v1/me/criterion-ad-mail-consent";
     private const string GoodMatchReportMailPath = "/api/v1/me/good-match-report-mail";
     private const string TopMatchReportMailPath = "/api/v1/me/top-match-report-mail";
+    private const string PeriodicReportMailPath = "/api/v1/me/periodic-report-mail";
     private const string TopMatchMailPath = "/api/v1/me/top-match-mail";
     private const string SummaryMailPath = "/api/v1/me/match-summary-mail";
     private const string CadencePath = "/api/v1/me/digest-cadence";
@@ -173,7 +174,12 @@ public class NotificationMailConsentEndpointTests(ApiFactory factory)
         entry.UserId.ShouldBe(userId);
         using var payload = JsonDocument.Parse(entry.Payload.ShouldNotBeNull());
         payload.RootElement.EnumerateObject().Select(property => property.Name)
-            .ShouldBe(["enabled", "textVersion", "goodMatchReportMailTurnedOn", "topMatchReportMailTurnedOn"], ignoreOrder: true);
+            .ShouldBe(
+                [
+                    "enabled", "textVersion", "goodMatchReportMailTurnedOn", "topMatchReportMailTurnedOn",
+                    "followedCompanyConsentWithdrawn", "criterionAdMailConsentWithdrawn",
+                ],
+                ignoreOrder: true);
         payload.RootElement.GetProperty("enabled").ValueKind.ShouldBe(enabled ? JsonValueKind.True : JsonValueKind.False);
         payload.RootElement.GetProperty("textVersion").ValueKind.ShouldBe(JsonValueKind.Null);
         payload.RootElement.GetProperty("goodMatchReportMailTurnedOn").GetBoolean().ShouldBeFalse();
@@ -235,14 +241,14 @@ public class NotificationMailConsentEndpointTests(ApiFactory factory)
         stored.TopMatchReportMailWithdrawnAt.ShouldBe(before.TopMatchReportMailWithdrawnAt);
     }
 
-    // T5: every other control moved off its default first, so a write that touched any of them would show.
+    // T5: every other control moved off its default first, so a write that touched any of them would show. The two consents
+    // that cannot stand without this one have a class of their own, WatchMailConsentsEndpointTests.
     [Fact]
     public async Task PUT_in_either_direction_writes_the_consent_triple_and_nothing_else()
     {
         var userId = await AuthenticateAsync();
         await PutAsync(MatchConsentPath, new { enabled = true });
         await PutAsync(MatchConsentPath, new { enabled = false });
-        await PutAsync(FollowConsentPath, new { enabled = true });
         await PutAsync(TopMatchMailPath, new { enabled = false });
         await PutAsync(CadencePath, new { cadence = "Daily" });
         await PutAsync(BellPath, new { enabled = false });
@@ -297,7 +303,6 @@ public class NotificationMailConsentEndpointTests(ApiFactory factory)
     {
         var userId = await AuthenticateAsync();
         await PutAsync(ConsentPath, new { enabled = true });
-        await PutAsync(ConsentPath, new { enabled = false });
         var before = (await ReadSeekerAsync(userId)).Preferences;
 
         foreach (var enabled in new[] { true, false })
@@ -332,10 +337,13 @@ public class NotificationMailConsentEndpointTests(ApiFactory factory)
     // ── T8: the consent bucket's wiring ─────────────────────────────────────────────────────────
 
     private static readonly string[] ConsentRoutes =
-        [MatchConsentPath, FollowConsentPath, ConsentPath, CriterionConsentPath, GoodMatchReportMailPath, TopMatchReportMailPath];
+    [
+        MatchConsentPath, FollowConsentPath, ConsentPath, CriterionConsentPath, GoodMatchReportMailPath,
+        TopMatchReportMailPath, PeriodicReportMailPath,
+    ];
 
     [Fact]
-    public void Exactly_the_six_consent_routes_carry_the_consent_bucket()
+    public void Exactly_the_seven_consent_routes_carry_the_consent_bucket()
     {
         var onConsentWrite = Endpoints()
             .Where(endpoint => endpoint.Metadata.GetMetadata<EnableRateLimitingAttribute>()?.PolicyName
@@ -365,7 +373,7 @@ public class NotificationMailConsentEndpointTests(ApiFactory factory)
         Endpoints().ShouldNotContain(endpoint => endpoint.RoutePattern.RawText == "/api/v1/me/notification-mail");
 
     // A spent bucket refuses the next consent write with the bucket's own Retry-After. The shared factory leaves the
-    // production numbers on this policy.
+    // production numbers on this policy. Every write is an "off", which goes through whatever the other controls say.
     [Fact]
     public async Task A_spent_consent_bucket_answers_429_with_one_replenishment_period_as_Retry_After()
     {
@@ -375,7 +383,7 @@ public class NotificationMailConsentEndpointTests(ApiFactory factory)
         HttpResponseMessage? rejected = null;
         for (var n = 0; n < options.PermitLimit + 10 && rejected is null; n++)
         {
-            var response = await _client.PutAsJsonAsync(ConsentRoutes[n % ConsentRoutes.Length], new { enabled = n % 2 == 0 }, Ct);
+            var response = await _client.PutAsJsonAsync(ConsentRoutes[n % ConsentRoutes.Length], new { enabled = false }, Ct);
             codes.Add(response.StatusCode);
             if (response.StatusCode == HttpStatusCode.TooManyRequests)
                 rejected = response;

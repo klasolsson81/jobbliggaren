@@ -116,9 +116,12 @@ internal sealed partial class PdfTextBesidePages
     /// <summary>The numbers that may be a personnummer, each on a line of its own.</summary>
     public string Numbers => _numbers.Text;
 
-    /// <summary>Those among the text that the pages' own content gives for what it shows (/ActualText). They stand on
-    /// the page, so the user is not told to look beside it.</summary>
+    /// <summary>Those among the text that the pages' own content or a tag of the document gives for what the page shows
+    /// (/ActualText). They stand on the page, so the user is not told to look beside it.</summary>
     public string ShownNumbers => _shownNumbers.Text;
+
+    /// <summary>How much text was looked through for them, packed streams included.</summary>
+    public int ReadChars => _readChars + _decodedBytes;
 
     /// <summary>What the document leads to. Not before its pages have been read, see <see cref="Fetch"/>.</summary>
     public void ReadDocument()

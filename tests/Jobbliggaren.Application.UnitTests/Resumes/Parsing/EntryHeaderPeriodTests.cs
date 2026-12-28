@@ -152,6 +152,18 @@ public class EntryHeaderPeriodTests
     public void Segment_ADottedEntryBelowAPeriodInBrackets_IsStillRead(string heading, string body, string expected) =>
         Show(Read(heading, body)).ShouldBe(expected);
 
+    // A sentence above a job is set aside only where the period stands on a line of its own without brackets (JobRuns).
+    [Theory]
+    [InlineData("Ledde testarbetet.\nTestledare\nProv AB\n(2017 – 2020)", "[Ledde testarbetet. | Testledare | 2017 – 2020 | Prov AB]")]
+    [InlineData("Ledde testarbetet.\nTestledare, Prov AB (2017 – 2020)", "[Ledde testarbetet. | Testledare, Prov AB (2017 – 2020) | 2017 – 2020 | -]")]
+    [InlineData("Ledde testarbetet.\nTestledare (2017 – 2020)\nProv AB", "[Ledde testarbetet. | Testledare (2017 – 2020) | 2017 – 2020 | Prov AB]")]
+    [InlineData("Ledde testarbetet.\n2017 – 2020 Testledare, Prov AB", "[Ledde testarbetet. | 2017 – 2020 Testledare, Prov AB | 2017 – 2020 | -]")]
+    [InlineData("Ledde testarbetet (2015 - 2017).\nTestledare\nProv AB\n2017 – 2020", "[Ledde testarbetet (2015 | 2017). | 2015 - 2017 | Testledare / Prov AB]")]
+    [InlineData("Ledde testarbetet (2015-2017).\nTestledare\nProv AB\n2017 – 2020", "[Testledare | Prov AB | 2017 – 2020 | -]")]
+    [InlineData("Ledde testarbetet.\nTestledare\nProv AB\n2017 – 2020\nButiksbiträde\nButik Exempel AB\n(2014 – 2017)", "[Testledare | Prov AB | 2017 – 2020 | Butiksbiträde / Butik Exempel AB / (2014 – 2017)]")]
+    public void Segment_ASentenceAboveAHeaderWithItsPeriod_IsReadAsBeforeUnlessThePeriodStandsAlone(string body, string expected) =>
+        Show(Read("Arbetslivserfarenhet", body)).ShouldBe(expected);
+
     // The employer would be longer than one that can be saved, so the entry is read as it is written.
     [Fact]
     public void Segment_ANameTooLongToBeSavedWithThePeriodMoved_IsReadAsItIsWritten()

@@ -187,6 +187,19 @@ internal readonly partial struct DottedHeader(CvParsingLexiconData lexicon, CvPl
     internal bool OpensWithAKnownRole(string line) =>
         line.Length <= MaxLineLength && Names(line) is [var first, ..] && NamesARole(first, ParsedSectionKind.Experience);
 
+    /// <summary>
+    /// The first name in the line opens with the name of an occupation, whatever follows it: "Butiksbiträde m.m.",
+    /// "Testledare och kassör". A sentence can open with one too ("Testledare med tio års erfarenhet.").
+    /// </summary>
+    internal bool OpensWithAnOccupation(string line) =>
+        line.Length <= MaxLineLength
+        && CanBeNormalized(line)
+        && Names(line) is [var first, ..]
+        && (NamesARole(first, ParsedSectionKind.Experience)
+            || OpensWithAnOccupation(
+                OccupationTitles.WithoutLeadingModifiers(first).Split([' ', '/'], StringSplitOptions.RemoveEmptyEntries),
+                LongestTitleInFront));
+
     /// <summary>The line says something besides a date.</summary>
     internal bool NamesAnything(string line) => line.Length > MaxLineLength || Names(line).Count > 0;
 
@@ -282,9 +295,12 @@ internal readonly partial struct DottedHeader(CvParsingLexiconData lexicon, CvPl
         return char.IsLower(side[0])
             || JoinsToAWorkplace(words[0])
             || OccupationTitles.WithoutLeadingModifiers(side).Length < side.Length
-            || Enumerable.Range(1, Math.Min(LongestTitleInFront, words.Length - 1))
-                .Any(count => OccupationTitles.Contains(string.Join(' ', words[..count])));
+            || OpensWithAnOccupation(words, Math.Min(LongestTitleInFront, words.Length - 1));
     }
+
+    private static bool OpensWithAnOccupation(string[] words, int longest) =>
+        Enumerable.Range(1, Math.Min(longest, words.Length))
+            .Any(count => OccupationTitles.Contains(string.Join(' ', words[..count])));
 
     private const int LongestTitleInFront = 3;
 

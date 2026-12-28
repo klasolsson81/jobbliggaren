@@ -177,8 +177,9 @@ public class JobSeekerNotificationMailConsentTests
     }
 
     // T5 (#2413 D11): the e-mail consent writes its own triple and nothing else, in either direction, from every
-    // lifecycle state, with every other control in either state. The one exception is the grant under the text that names
-    // the report's matches (#1665), a method of its own in JobSeekerGoodMatchReportMailTests and its Top twin.
+    // lifecycle state, with every other control in either state. The two exceptions are of #1665: the grant under the text
+    // that names the report's matches, a method of its own in JobSeekerGoodMatchReportMailTests and its Top twin, and the
+    // two consents that end with it, which are off here and in JobSeekerWatchMailConsentsTests.
     [Theory]
     [MemberData(nameof(EveryDirectionMailLifecycleAndOtherState))]
     public void UpdateNotificationMailConsent_InEitherDirection_WritesItsOwnTripleAndNothingElse(
@@ -187,7 +188,6 @@ public class JobSeekerNotificationMailConsentTests
         var seeker = NewSeeker();
         var others = otherStateOff ? Lifecycle.Withdrawn : Lifecycle.Granted;
         Apply(others, seeker.UpdateNotificationConsent, fromHour: 1);
-        Apply(others, seeker.UpdateFollowedCompanyNotificationConsent, fromHour: 1);
         Apply(before, seeker.UpdateNotificationMailConsent, fromHour: 4);
         foreach (var control in Enum.GetValues<OtherControl>().Where(IsSwitch))
             SetOther(seeker, control, on: !otherStateOff, Later(7));
@@ -239,14 +239,15 @@ public class JobSeekerNotificationMailConsentTests
         after.NotificationMailConsentCarriedOverAt.ShouldBeNull();
     }
 
-    // T4: each purpose consent keeps its own stamps through the helper the three consents share. They differ in one: a
-    // new grant after a withdrawal is stamped anew for the background match (ADR 0208), not for the followed companies.
+    // T4: each purpose consent keeps its own stamps through the helper the consents share. A new grant after a withdrawal
+    // is stamped anew for both (ADR 0208, #1665).
     [Theory]
     [MemberData(nameof(EveryLifecycleStateAndDirectionWithItsStamps))]
     public void EitherPurposeConsent_ThroughTheSharedStampHelper_KeepsItsOwnArt7Semantics(
-        Lifecycle before, bool enabled, int? matchConsentAtHour, int? followConsentAtHour, int? withdrawnAtHour)
+        Lifecycle before, bool enabled, int? consentAtHour, int? withdrawnAtHour)
     {
         var seeker = NewSeeker();
+        seeker.UpdateNotificationMailConsent(enabled: true, BaseClock);
         Apply(before, seeker.UpdateNotificationConsent, fromHour: 1);
         Apply(before, seeker.UpdateFollowedCompanyNotificationConsent, fromHour: 1);
         var act = Later(8);
@@ -258,23 +259,23 @@ public class JobSeekerNotificationMailConsentTests
         var prefs = seeker.Preferences;
         prefs.BackgroundMatchNotificationsEnabled.ShouldBe(enabled);
         prefs.FollowedCompanyNotificationsEnabled.ShouldBe(enabled);
-        prefs.NotificationConsentAt.ShouldBe(At(matchConsentAtHour));
-        prefs.FollowedCompanyNotificationConsentAt.ShouldBe(At(followConsentAtHour));
+        prefs.NotificationConsentAt.ShouldBe(At(consentAtHour));
+        prefs.FollowedCompanyNotificationConsentAt.ShouldBe(At(consentAtHour));
         prefs.NotificationConsentWithdrawnAt.ShouldBe(At(withdrawnAtHour));
         prefs.FollowedCompanyNotificationConsentWithdrawnAt.ShouldBe(At(withdrawnAtHour));
     }
 
     // The lifecycle runs from hour 1 (grant 1, withdrawal 2, second grant 3) and the act is at hour 8.
-    public static TheoryData<Lifecycle, bool, int?, int?, int?> EveryLifecycleStateAndDirectionWithItsStamps() => new()
+    public static TheoryData<Lifecycle, bool, int?, int?> EveryLifecycleStateAndDirectionWithItsStamps() => new()
     {
-        { Lifecycle.NeverGranted, false, null, null, null },
-        { Lifecycle.NeverGranted, true, 8, 8, null },
-        { Lifecycle.Granted, false, 1, 1, 8 },
-        { Lifecycle.Granted, true, 1, 1, null },
-        { Lifecycle.Withdrawn, false, 1, 1, 2 },
-        { Lifecycle.Withdrawn, true, 8, 1, null },
-        { Lifecycle.GrantedAgain, false, 3, 1, 8 },
-        { Lifecycle.GrantedAgain, true, 3, 1, null },
+        { Lifecycle.NeverGranted, false, null, null },
+        { Lifecycle.NeverGranted, true, 8, null },
+        { Lifecycle.Granted, false, 1, 8 },
+        { Lifecycle.Granted, true, 1, null },
+        { Lifecycle.Withdrawn, false, 1, 2 },
+        { Lifecycle.Withdrawn, true, 8, null },
+        { Lifecycle.GrantedAgain, false, 3, 8 },
+        { Lifecycle.GrantedAgain, true, 3, null },
     };
 
     // D6: a withdrawal keeps every delivery choice, so a later grant brings the mail types back as the user left them.
@@ -294,7 +295,8 @@ public class JobSeekerNotificationMailConsentTests
     }
 
     private static bool IsSwitch(OtherControl control) =>
-        control is not (OtherControl.MatchConsent or OtherControl.FollowedCompanyConsent or OtherControl.DigestCadence);
+        control is not (OtherControl.MatchConsent or OtherControl.FollowedCompanyConsent or OtherControl.CriterionAdMailConsent
+            or OtherControl.DigestCadence);
 
     private static void SetOther(JobSeeker seeker, OtherControl control, bool on, IDateTimeProvider clock)
     {

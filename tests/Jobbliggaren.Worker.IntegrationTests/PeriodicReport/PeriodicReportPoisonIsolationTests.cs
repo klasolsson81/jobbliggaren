@@ -176,7 +176,8 @@ $fn$ LANGUAGE plpgsql;";
         }
         else
         {
-            seeker.UpdateFollowedCompanyNotificationConsent(enabled: true, clock);
+            seeker.UpdateFollowedCompanyNotificationConsent(enabled: true, new FixedClock(clock.UtcNow.AddHours(-1)))
+                .IsSuccess.ShouldBeTrue();
             var watch = CompanyWatch.Follow(user.Id, OrganizationNumber.Create(orgNr).Value, clock).Value;
             db.CompanyWatches.Add(watch);
             db.FollowedCompanyAdHits.Add(FollowedCompanyAdHit.Create(user.Id, jobAd.Id, watch.Id, clock).Value);

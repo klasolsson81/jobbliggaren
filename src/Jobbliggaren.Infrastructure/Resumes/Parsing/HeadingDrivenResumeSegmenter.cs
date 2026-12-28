@@ -738,9 +738,8 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
 
             var leadingLines = LeadingLabelLines(run);
             var rest = run.GetRange(leadingLines, run.Count - leadingLines);
-            if (kind == ParsedSectionKind.Education
-                && EntryBoundaries.FirstEntryStart(rest, excludedName, vocabulary) is null
-                && EducationRuns.SentencesAboveTheHeader(rest, excludedName, vocabulary) is { } sentences)
+            if (EntryBoundaries.FirstEntryStart(rest, excludedName, vocabulary) is null
+                && SentencesAboveTheHeader(rest, kind, excludedName, vocabulary, isCut: true) is { } sentences)
             {
                 leadingLines += sentences;
                 rest = rest.GetRange(sentences, rest.Count - sentences);
@@ -793,10 +792,22 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
         List<CvLine> run, ParsedSectionKind kind, string? excludedName, EntryVocabulary vocabulary)
     {
         var start = EntryBoundaries.FirstEntryStart(run, excludedName, vocabulary)
-            ?? (kind == ParsedSectionKind.Education
-                ? EducationRuns.SentencesAboveTheHeader(run, excludedName, vocabulary)
-                : null);
+            ?? SentencesAboveTheHeader(run, kind, excludedName, vocabulary, isCut: false);
         return Math.Max(start ?? 0, LeadingLabelLines(run));
+    }
+
+    private static int? SentencesAboveTheHeader(
+        List<CvLine> run, ParsedSectionKind kind, string? excludedName, EntryVocabulary vocabulary, bool isCut) =>
+        kind == ParsedSectionKind.Education
+            ? EducationRuns.SentencesAboveTheHeader(run, excludedName, vocabulary)
+            : JobRuns.SentencesAboveTheHeader(run, excludedName, vocabulary, isCut);
+
+    /// <summary>The title and the employer that the entry these lines are is read with (#2556).</summary>
+    internal static (string? Title, string? Organization) NamesOfTheEntry(
+        IReadOnlyList<CvLine> lines, EntryVocabulary vocabulary)
+    {
+        var fields = ReadFields(ToEntry(lines), ParsedSectionKind.Experience, vocabulary).Fields;
+        return (fields.Title, fields.Organization);
     }
 
     // The lines a run opens with that lie in a label's scope (#2345, ADR 0195 D6).

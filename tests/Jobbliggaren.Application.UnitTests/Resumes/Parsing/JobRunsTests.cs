@@ -53,6 +53,20 @@ public class JobRunsTests
     public void Segment_ASentenceAboveAJob_LeavesTheTwoNamesAsWritten(string names, string title, string employer) =>
         Jobs($"Ledde testarbetet. / {names} / 2017 – 2020").ShouldBe($"{title} | {employer} | 2017 – 2020 | -");
 
+    [Theory]
+    [InlineData("2017 - nu")]
+    [InlineData("2017 – pågående")]
+    [InlineData("jan 2017 – dec 2020")]
+    [InlineData("Januari 2017 - December 2020")]
+    [InlineData("01/2017 – 12/2020")]
+    [InlineData("2017-01 – 2020-12")]
+    [InlineData("  2017–2020  ")]
+    public void Segment_ASentenceAboveAJob_LeavesAPeriodThatIsStoredWhole(string period)
+    {
+        Jobs($"Ledde testarbetet. / Testledare / Prov AB / {period}").ShouldBe($"Testledare | Prov AB | {period.Trim()} | -");
+        Jobs($"Ledde testarbetet. / {period} / Testledare - Prov AB").ShouldBe($"Testledare | Prov AB | {period.Trim()} | -");
+    }
+
     [Fact]
     public void Segment_AYearInTheTextOfAJobBelowASentence_IsNoSecondPeriod() =>
         Jobs("Ledde testarbetet. / Testledare / Prov AB / 2017 – 2020 / Testade system sedan 2018.")
@@ -99,6 +113,26 @@ public class JobRunsTests
     [InlineData("Avsynare, betongvaror. / Prov AB / Testledare / 2017 – 2020")]
     public void Segment_ATitleOrAHeaderThatEndsInAFullStop_IsReadAsBefore(string body) => ShouldReadAsBefore(body);
 
+    // The last one is a sentence, and accepted: nothing in the line tells it from a title that opens with the role.
+    [Theory]
+    [InlineData("Butiksbiträde m.m. / Prov AB / Customer support / 2017 – 2020")]
+    [InlineData("Testledare med personalansvar. / Prov AB / Customer support / 2017 – 2020")]
+    [InlineData("Testledare och kassör m.m. / Prov AB / Säljare / 2017 – 2020")]
+    [InlineData("Säljare/kassör m.m. / Prov AB / Customer support / 2017 – 2020")]
+    [InlineData("Vikarierande butiksbiträde m.m. / Prov AB / Customer support / 2017 – 2020")]
+    [InlineData("SQE Supplier Quality Engineer, test m.m. / Prov AB / Customer support / 2017 – 2020")]
+    [InlineData("Testledare med tio års erfarenhet. / Testledare / Prov AB / 2017 – 2020")]
+    public void Segment_ALineThatOpensWithAnOccupationAndEndsInAFullStop_IsReadAsBefore(string body) => ShouldReadAsBefore(body);
+
+    // The job would lose the period or the words in brackets, which no field holds.
+    [Theory]
+    [InlineData("Butiksbiträde - Butik Exempel AB / 2020 – 2023 // Ledde testarbetet. / 2017/08 – 2020/06 / Testledare - Prov AB")]
+    [InlineData("Butiksbiträde - Butik Exempel AB / 2020 – 2023 // Ledde testarbetet. / 2017 – 2020 (vikariat) / Testledare - Prov AB")]
+    [InlineData("Ledde testarbetet. / Skrev rapporter varje vecka. / Testledare / Prov AB / 2017/08 – 2020/06")]
+    [InlineData("Ledde testarbetet. / Skrev rapporter varje vecka. / Testledare / Prov AB / 2017 – 2020 (vikariat)")]
+    [InlineData("Ledde testarbetet. / Testledare / Prov AB / 2017 – 2020 / Butiksbiträde / Butik Exempel AB / 2014 – 2017 (vikariat)")]
+    public void Segment_ASentenceAboveAJobWhosePeriodIsNotKeptWhole_IsReadAsBefore(string body) => ShouldReadAsBefore(body);
+
     // The names JobRuns finds are not the ones the field reader gives the job, which has its employer right today.
     [Theory]
     [InlineData("Prov AB - Göteborg / Testledare / 2017 – 2020")]
@@ -127,7 +161,7 @@ public class JobRunsTests
         Jobs("Ledde testarbetet. / 2017 – 2020 / Testledare - Prov AB / Testade system. / 2014 – 2017 / Butiksbiträde - Butik Exempel AB")
             .ShouldBe(Job + " ## Butiksbiträde | Butik Exempel AB | 2014 – 2017 | -");
 
-    // A middle dot anywhere in the job section leaves it as it is. The first two CVs would lose the dotted job or be held
+    // A middle dot anywhere in the job section leaves it as it is, unless the dots of the whole CV are left. The first two CVs would lose the dotted job or be held
     // back, because the dots of the whole CV are read or left together.
     [Theory]
     [InlineData("Ledde testarbetet. / Säljare / Prov AB / 2017 – 2020 // Testledare · Exempel AB / 2014 – 2017")]
@@ -137,6 +171,14 @@ public class JobRunsTests
     [InlineData("Testledare · Exempel AB / 2020 – 2023 // Montör / Nordprov · Göteborg / 2018 – 2020 // "
         + "Dataövningsansvarig · Exempelskolan. / Butiksbiträde / Butik Exempel AB / 2014 – 2017")]
     public void Segment_ASentenceAboveAJobInASectionWithAMiddleDot_IsReadAsBefore(string body) => ShouldReadAsBefore(body);
+
+    // The dot in the second job's employer cannot be read, so the dots of the whole CV are left.
+    [Fact]
+    public void Segment_ASentenceAboveAJobInACvWhoseMiddleDotsAreAllLeft_IsThatJobsText() =>
+        Jobs("Testledare · Exempel AB / 2020 – 2023 // Montör / Nordprov · Göteborg / 2018 – 2020 // "
+            + "Ledde testarbetet. / Butiksbiträde / Butik Exempel AB / 2014 – 2017")
+            .ShouldEndWith("Montör | Nordprov · Göteborg | 2018 – 2020 | - ## "
+                + "Butiksbiträde | Butik Exempel AB | 2014 – 2017 | Ledde testarbetet.");
 
     // This sentence names an organisation, so its reading before the rule is written out.
     [Fact]
@@ -155,6 +197,9 @@ public class JobRunsTests
     [InlineData("Ledde testarbetet. / Testledare. / Prov AB / 2017 – 2020")]
     [InlineData("Ledde testarbetet. / Testledare / Prov AB. / 2017 – 2020")]
     [InlineData("Ledde testarbetet. / Testledare / Prov AB / Göteborg / 2017 – 2020")]
+    [InlineData("Ledde testarbetet. / Testledare / Prov AB 2017 – 2020")]
+    [InlineData("Ledde testarbetet. / Testledare 2017 – 2020 / Prov AB")]
+    [InlineData("Ledde testarbetet. / 2017 – 2020 / Testledare / Prov AB")]
     [InlineData("Ledde testarbetet. / Testledare / Prov AB / 2017")]
     [InlineData("Ledde testarbetet. / Testledare / Prov AB")]
     [InlineData("- Ledde testarbetet. / Testledare / Prov AB / 2017 – 2020")]
@@ -163,9 +208,15 @@ public class JobRunsTests
     [InlineData("Montör, Heltid. / Testledare / Prov AB / 2017 – 2020")]
     [InlineData("Ledde testarbetet, skrev rapporter. / 2017 – 2020 / Testledare - Prov AB")]
     [InlineData("Arbetade på lagret. / 2017 – 2020 / Testledare - Prov AB")]
+    [InlineData("Skötte kassan hos kunder. / 2017 – 2020 / Testledare - Prov AB")]
     [InlineData("Ledde testarbetet. / 2017 – 2020 / Testledare - Prov AB.")]
+    [InlineData("Ledde testarbetet. / 2017 – 2020 / Testledare - Prov AB / Ledde 10-15 personer.")]
     [InlineData("Ledde testarbetet. / 2017 – 2020 / Testledare - Prov AB / Testade system sedan 2018.")]
     public void Segment_ASentenceAboveAJobInAnotherForm_IsReadAsBefore_AcceptedAndKnown(string body) => ShouldReadAsBefore(body);
+
+    [Fact]
+    public void Segment_AFormOfEmploymentAfterACommaAboveAPeriod_IsReadAsTheEmployer_AcceptedAndKnown() =>
+        Jobs("Montör, Heltid / 2017 – 2020").ShouldBe("Montör | Heltid | 2017 – 2020 | -");
 
     // Accepted and known (ADR 0193): the first job is won, and a later one that is written in another form is read as it
     // is without the sentence.
@@ -176,6 +227,10 @@ public class JobRunsTests
         "Testledare | Prov AB | 2017 – 2020 | Butiksbiträde ## Butik Exempel AB | Stockholm | 2014 – 2017 | -")]
     [InlineData("Testledare / Prov AB / 2017 – 2020 / Testade system / Föräldraledig / 2014 – 2017",
         "Testledare | Prov AB | 2017 – 2020 | - ## Testade system | Föräldraledig | 2014 – 2017 | -")]
+    [InlineData("Testledare / Prov AB / 2017 – 2020 / Butiksbiträde, Butik Exempel AB 2014 – 2017 / Tog betalt.",
+        "Testledare | Prov AB | 2017 – 2020 | Butiksbiträde, Butik Exempel AB 2014 – 2017 / Tog betalt.")]
+    [InlineData("Testledare / Prov AB / 2017 – 2020 / Butiksbiträde, Butik Exempel AB / (2014 – 2017)",
+        "Testledare | Prov AB | 2017 – 2020 | Butiksbiträde, Butik Exempel AB / (2014 – 2017)")]
     public void Segment_ASentenceAboveJobsInTwoForms_ReadsTheLaterOneAsWithoutTheSentence_AcceptedAndKnown(string jobs, string read)
     {
         Jobs($"Ledde testarbetet. / {jobs}").ShouldBe(read);
@@ -224,6 +279,23 @@ public class JobRunsTests
     [InlineData("Exempels universitet. / Testledare / Prov AB / 2017 – 2020", "Testledare | Prov AB")]
     public void Segment_AnUnknownTitleOrAnEmployerWithAFullStopAboveAKnownRoleAndEmployer_IsTakenOff_AcceptedAndKnown(
         string body, string names) => Jobs(body).ShouldBe($"{names} | 2017 – 2020 | -");
+
+    // Accepted and known (ADR 0193): the period was that of the line above it, and "Nuvarande" and "Sommaren 14" are no dates
+    // the rule sees.
+    [Theory]
+    [InlineData("Tog betalt.")]
+    [InlineData("Nuvarande")]
+    [InlineData("Sommaren 14")]
+    public void Segment_ATitleWithAFullStopAboveItsPeriodAndAJob_GivesThePeriodToThatJob_AcceptedAndKnown(string last) =>
+        Jobs($"Ansvarig för test och kvalitet. / 2017 – 2020 / Butiksbiträde, Butik Exempel AB / {last}")
+            .ShouldBe($"Butiksbiträde | Butik Exempel AB | 2017 – 2020 | {last}");
+
+    // Accepted and known (ADR 0193): every job has a second role in its header, which is then the title of each.
+    [Fact]
+    public void Segment_ATitleWithAFullStopAboveJobsWithASecondRole_GivesEveryJobThatRole_AcceptedAndKnown() =>
+        Jobs("Ledde testarbetet. / Ansvarig för test och kvalitet. / Prov AB / Säljare / 2017 – 2020 / "
+            + "Butiksbiträde / Butik Exempel AB / Säljare / 2014 – 2017")
+            .ShouldBe("Säljare | Prov AB | 2017 – 2020 | Butiksbiträde ## Säljare | Butik Exempel AB | 2014 – 2017 | -");
 
     [Fact]
     public void Segment_LinesNoVocabularyCanRead_DoNotThrow()

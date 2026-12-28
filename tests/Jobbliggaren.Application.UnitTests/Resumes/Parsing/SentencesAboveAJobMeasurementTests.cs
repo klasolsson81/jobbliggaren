@@ -16,12 +16,12 @@ namespace Jobbliggaren.Application.UnitTests.Resumes.Parsing;
 /// reading and not the earlier code's. On 2026-12-28 the two were compared for every CV here and were the same. That does not
 /// hold for a line that names an organisation and ends in a full stop. A field counts on its own: a title or an employer that
 /// stood right beside its period and no longer does is worse, whatever else is won. The counts say nothing about a layout that
-/// is not generated here, as a middle dot elsewhere than in a job's header, an education in another form or a Word list.
+/// is not generated here, among others a middle dot elsewhere than in a job's header, an education in another form or a Word list.
 /// </summary>
 public class SentencesAboveAJobMeasurementTests
 {
-    // Every CV, for the numbers in the ADR: 1. Here every 13th of the 116 640. Both answers stand below.
-    private const int Every = 13;
+    // Every CV, for the numbers in the ADR: 1. Here every 17th of the 136 080. Both answers stand below.
+    private const int Every = 17;
 
     private readonly HeadingDrivenResumeSegmenter _segmenter = CvParsingLexiconFixture.Segmenter();
 
@@ -35,11 +35,11 @@ public class SentencesAboveAJobMeasurementTests
         ["Ledde testarbetet i två projekt"],
     ];
 
-    // Two plain titles, of which the vocabulary knows the first, and four that end in a full stop themselves.
+    // Two plain titles, of which the vocabulary knows the first, and five that end in a full stop themselves.
     private static readonly string[] Titles =
     [
         "Testledare", "Dataövningsansvarig", "Personlig assistent.", "Ansvarig för test och kvalitet.", "Butiksbiträde, kassa m.m.",
-        "Testledare vid Exempelskolan.",
+        "Testledare vid Exempelskolan.", "Butiksbiträde m.m.",
     ];
 
     // Five the vocabularies know, two of them with a town the field reader does not keep, and four they do not.
@@ -79,9 +79,9 @@ public class SentencesAboveAJobMeasurementTests
     public void Promote_ACvWithSentencesAboveAJob_IsSavedAsCounted()
     {
         string[] every = [
-            "CVs: 116640",
-            "right fields before: 295432",
-            "right fields now: 297350",
+            "CVs: 136080",
+            "right fields before: 344117",
+            "right fields now: 346035",
             "CVs with more right fields: 924",
             "CVs with a right field lost: 45",
             "CVs with a wrong field more: 293",
@@ -90,20 +90,20 @@ public class SentencesAboveAJobMeasurementTests
             "saved before, held back now: 0",
             "held back before, saved now: 153",
         ];
-        string[] every13th = [
-            "CVs: 8973",
-            "right fields before: 22722",
-            "right fields now: 22871",
-            "CVs with more right fields: 75",
+        string[] every17th = [
+            "CVs: 8005",
+            "right fields before: 20229",
+            "right fields now: 20340",
+            "CVs with more right fields: 50",
             "CVs with a right field lost: 3",
-            "CVs with a wrong field more: 24",
+            "CVs with a wrong field more: 10",
             "CVs with a word lost: 0",
-            "CVs with a period lost: 2",
+            "CVs with a period lost: 3",
             "saved before, held back now: 0",
-            "held back before, saved now: 12",
+            "held back before, saved now: 9",
         ];
 
-        Measure(Cvs().Where((_, i) => i % Every == 0)).ShouldBe(Every == 1 ? every : every13th);
+        Measure(Cvs().Where((_, i) => i % Every == 0)).ShouldBe(Every == 1 ? every : every17th);
     }
 
     private List<string> Measure(IEnumerable<Cv> cvs)

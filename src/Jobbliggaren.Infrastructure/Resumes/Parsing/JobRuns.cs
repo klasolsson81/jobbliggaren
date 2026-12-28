@@ -41,11 +41,11 @@ internal static class JobRuns
     }
 
     // "Personlig assistent." and "Testledare - Exempelskolan." are a title and a header with a stray mark, and so is a
-    // line that opens with a role: "Butiksbiträde, kassa m.m.", "Testledare vid Exempelskolan.". A school is read as the
-    // employer with its mark ("Högskolan i Exempelstad."), and stays one. A middle dot is asked for because a CV whose dots
-    // cannot be read is read once more as it stands.
+    // line that opens with a role: "Butiksbiträde m.m.", "Testledare vid Exempelskolan.". So may a sentence, which then stays
+    // where it is. A school is read as the employer with its mark ("Högskolan i Exempelstad."), and stays one. A middle dot
+    // is asked for because a CV whose dots cannot be read is read once more as it stands.
     private static bool IsANameOrAHeader(string line, EntryVocabulary vocabulary) =>
-        vocabulary.Dotted.OpensWithAKnownRole(WithoutItsMark(line))
+        vocabulary.Dotted.OpensWithAnOccupation(WithoutItsMark(line))
         || vocabulary.Dotted.NamesARole(WithoutItsMark(line), ParsedSectionKind.Experience)
         || IsAnEmployer(line, vocabulary)
         || DottedHeader.HoldsADot(line)
@@ -57,7 +57,7 @@ internal static class JobRuns
         [NotNullWhen(true)] out string? role, [NotNullWhen(true)] out string? employer)
     {
         role = employer = null;
-        if (jobs[0] is not [var top, var below, ..])
+        if (jobs[0] is not [var top, var below, ..] || !jobs.All(HoldsItsPeriodWhole))
             return false;
 
         if (!DatePatterns.IsDateOnlyLine(top.Text))
@@ -88,6 +88,12 @@ internal static class JobRuns
         (role, employer) = IsAnEmployer(second, vocabulary) ? (first, second) : (second, first);
         return vocabulary.Dotted.NamesARole(role, ParsedSectionKind.Experience) && IsAnEmployer(employer, vocabulary);
     }
+
+    // The line that dates a job is left out of its text, also when the stored period is only a part of it ("2017 – 2020
+    // (vikariat)") or none of it ("2017/08 – 2020/06"). The rest would be in no field.
+    private static bool HoldsItsPeriodWhole(IReadOnlyList<CvLine> job) =>
+        job.Select(line => line.Text.Trim()).FirstOrDefault(DatePatterns.IsDateOnlyLine) is not { } line
+        || DatePatterns.DateRange().Match(line).Length == line.Length;
 
     // The lines EntryDescription leaves out of a job's text ("2014 – 2017", "2014 till 2017").
     private static bool IsAPeriod(string line) =>

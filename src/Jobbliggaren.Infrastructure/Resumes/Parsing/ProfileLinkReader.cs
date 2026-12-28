@@ -343,7 +343,8 @@ internal static partial class ProfileLinkReader
         && PartsOf(line, lexicon).Skip(1).Any(part => !lexicon.IsOrganisation(part) && !new EmployerFirstHeader(lexicon, places).IsPlace(part)
             && ContactPatterns.TryPersonName(part, lexicon.NameParticles, out _));
 
-    private static List<string> PartsOf(string line, CvParsingLexiconData lexicon) =>
+    /// <summary>The parts of a header line, cut at the marks that can stand between them.</summary>
+    internal static List<string> PartsOf(string line, CvParsingLexiconData lexicon) =>
         [.. DashOrBracket().Split(line).SelectMany(InlineSeparators.Split).SelectMany(part => WithoutJoiners(part, lexicon))
             .Select(part => part.Trim()).Where(part => part.Length > 0)];
 

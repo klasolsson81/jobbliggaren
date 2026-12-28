@@ -97,12 +97,31 @@ internal sealed class AnothersNumber(
         }
 
         return false;
+    }
 
-        bool Names(string text) => IsAnothersName(text) && !ProfileLinkReader.IsARole(text, lexicon, places)
-            && text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries) is var words
-            && !words.Any(ProfileLinkReader.IsAContactWord)
-            && !ProfileLinkVocabulary.Shipped.WordsBeforeAPlace.Contains(words[0].ToLowerInvariant())
-            && !new EmployerFirstHeader(lexicon, places).IsPlace(text);
+    // Written like a name, and neither the user's nor a title, a contact word or a place that the import knows.
+    private bool Names(string text) => IsAnothersName(text) && !ProfileLinkReader.IsARole(text, lexicon, places)
+        && text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries) is var words
+        && !words.Any(ProfileLinkReader.IsAContactWord)
+        && !ProfileLinkVocabulary.Shipped.WordsBeforeAPlace.Contains(words[0].ToLowerInvariant())
+        && !new EmployerFirstHeader(lexicon, places).IsPlace(text);
+
+    // "Chef Chefsson, Platschef", "Platschef: Chef Chefsson", or the name on the line above the title.
+    private bool IsBelowAnothersTitle(int line)
+    {
+        var above = LineAbove(line);
+
+        // After a title and a comma it may be a town or a company that the import does not know ("Säljare, Västra Frölunda").
+        if (above.Split(':') is [var title, var after] && IsARole(title) && NamesAPerson(after))
+            return true;
+
+        var parts = ProfileLinkReader.PartsOf(above, lexicon);
+        return parts is [var only]
+            ? IsARole(only) && line > 1 && NamesAPerson(lines[line - 2])
+            : parts.Count > 1 && NamesAPerson(parts[0]) && parts.Skip(1).Any(IsARole);
+
+        bool IsARole(string text) => ProfileLinkReader.IsARole(text, lexicon, places);
+        bool NamesAPerson(string text) => Names(text) && !lexicon.IsOrganisation(text.Trim());
     }
 
     // What can stand between a number and a name beside it.
@@ -113,7 +132,8 @@ internal sealed class AnothersNumber(
     private bool BelongsToTheLinesAround(int line)
     {
         var above = LineAbove(line);
-        if (ProfileLinkReader.IsOnlyACompany(above, lexicon, places) || ProfileLinkReader.NamesAnotherBesideARole(above, lexicon, places))
+        if (ProfileLinkReader.IsOnlyACompany(above, lexicon, places) || ProfileLinkReader.NamesAnotherBesideARole(above, lexicon, places)
+            || IsBelowAnothersTitle(line))
             return true;
 
         var (first, last) = (line, line);

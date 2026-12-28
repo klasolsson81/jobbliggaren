@@ -141,7 +141,7 @@ public class PhoneBelowTheFirstJobTests
                 "unknown heading, number above another address: 2809 × none, 41 × the user's own",
                 "no other number, its address: 1404 × none, 1446 × the user's own",
                 "no other number, another address: 2850 × none",
-                "no other number, name under the heading: 1652 × none, 1198 × the user's own",
+                "no other number, name under the heading: 1769 × none, 1081 × the user's own",
                 "no other number, name and another address under the heading: 2850 × none",
                 "last under references, below its address: 2850 × none",
                 "last under references, above its address: 2850 × none",
@@ -217,6 +217,14 @@ public class PhoneBelowTheFirstJobTests
     [InlineData("Säljare\nStora Exempelgatan, 070-000 00 00", "070-000 00 00")]
     [InlineData("Säljare\nTestas Exempelgata 5, 412 58 Göteborg, 070-000 00 00", "070-000 00 00")]
     [InlineData("Säljare\n08-465 004 05 | Chef Chefsson, VD", null)]
+    [InlineData("Säljare\nChef Chefsson, Platschef\n08-465 004 05", null)]
+    [InlineData("Säljare\nPlatschef: Chef Chefsson\n08-465 004 05", null)]
+    [InlineData("Säljare\nChef Chefsson\nPlatschef\n08-465 004 05", null)]
+    [InlineData("Testa Testsson, Säljare\n070-000 00 00", "070-000 00 00")]
+    [InlineData("Säljare\nTesta Testsson, Säljare\n070-000 00 00", "070-000 00 00")]
+    [InlineData("Exempel AB, Säljare\n070-000 00 00", "070-000 00 00")]
+    [InlineData("Säljare på Exempel AB\n070-000 00 00", "070-000 00 00")]
+    [InlineData("Säljare\n070-000 00 00", "070-000 00 00")]
     [InlineData("Säljare\nFru Testa Testsson 070-000 00 00", "070-000 00 00")]
     [InlineData("Kontakt\nTesta Testsson\n070-000 00 00", "070-000 00 00")]
     public void Segment_ANumberAtTheTopBesideOrBelowAWord_IsReadUnlessItIsAnothers(string lines, string? expected) =>
@@ -237,6 +245,22 @@ public class PhoneBelowTheFirstJobTests
     [InlineData("", "Närmast anhörig\nAnna Andersson\n08-465 004 05", null)]
     [InlineData("", "Referens: Anna Andersson\n08-465 004 05", null)]
     [InlineData("", "Kontaktperson\n08-465 004 05", null)]
+    [InlineData("", "Chef Chefsson\n08-465 004 05", null)]
+    [InlineData("", "Chef Chefsson\nPlatschef\n08-465 004 05", null)]
+    [InlineData("", "Chef Chefsson\nExempelgatan 5, 412 58 Göteborg\n08-465 004 05", null)]
+    [InlineData("", "Chef Chefsson, Platschef\n08-465 004 05", null)]
+    [InlineData("", "Platschef Chef Chefsson\n08-465 004 05", null)]
+    [InlineData("", "Handledare\n08-465 004 05", null)]
+    [InlineData("", "Växel 08-465 004 05", null)]
+    [InlineData("", "Växel\n08-465 004 05", null)]
+    [InlineData("", "Referens\n08-465 004 05", null)]
+    [InlineData("", "Närmast anhörig\nTelefon: 08-465 004 05", null)]
+    [InlineData("", "08-465 004 05 Växel", null)]
+    [InlineData("", "Telefon (växel): 08-465 004 05", null)]
+    [InlineData("", "08-465 004 05\nChef Chefsson", "08-465 004 05")]
+    [InlineData("", "Exempelgatan 5, 412 58 Göteborg\n070-000 00 00", "070-000 00 00")]
+    [InlineData("", "Exempelgatan 5\n412 58 Göteborg\nMobil: 070-000 00 00", "070-000 00 00")]
+    [InlineData("", "linkedin.com/in/testa-testsson | 070-000 00 00", "070-000 00 00")]
     [InlineData("", "02031985", null)]
     [InlineData("", "Mobil: 070-111 11", null)]
     [InlineData("Referens\n\n", "070-000 00 00", null)]
@@ -274,6 +298,11 @@ public class PhoneBelowTheFirstJobTests
                 "Testa Testsson/Projektledare, IT, Exempel AB/.../kattis85@example.org: 6 × none, 34 × the user's own",
                 "Testa Testsson/Säljare, Exempel AB, Göteborg/.../kattis85@example.org: 6 × none, 34 × the user's own",
             ]);
+
+    [Fact]
+    public void Segment_TheUsersNameInAnotherFormOnTheFirstLine_IsNotAnothers() =>
+        Phone("Testa Testsson, Säljare\n070-000 00 00\n\nKontakt\nTesta Maria Testsson\ntesta@example.org\n\nErfarenhet\nTestare, Exempel AB")
+            .ShouldBe("070-000 00 00");
 
     private string? Phone(string cv) => _sut.Segment(cv).Content.Contact.Phone;
 }

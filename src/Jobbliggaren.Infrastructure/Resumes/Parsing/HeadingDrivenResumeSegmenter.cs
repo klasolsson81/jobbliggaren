@@ -79,7 +79,9 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
                 email, nameAtTheTop, _lexicon, _places),
             new AnothersNumber(lines, headings, nameAtTheTop, _lexicon, _places).MayStandOn)
             ?? (nameAtTheTop is null && UsersNameInTheFirstContactBlock(lines, contactBlocks, headings, email) is { } name
-                ? PhoneNumberReader.FirstUnder([.. contactBlocks[0]], new AnothersNumber([.. contactBlocks[0]], [], name, _lexicon, _places).MayStandOn)
+                ? PhoneNumberReader.FirstAndOwn(
+                    [.. contactBlocks[0]], ProfileLinkReader.OwnLines([[], contactBlocks[0]], [], email, name, _lexicon, _places),
+                    new AnothersNumber([.. contactBlocks[0]], [], name, _lexicon, _places).MayStandOn)
                 : null);
 
         // #2356 (ADR 0215): the profile links are copied. Nothing below reads the text without them, so no

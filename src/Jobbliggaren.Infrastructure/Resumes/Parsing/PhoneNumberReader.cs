@@ -110,9 +110,9 @@ internal static partial class PhoneNumberReader
             ownParts.Where(part => part.Title is null || text.Contains(part.Title, StringComparison.Ordinal));
     }
 
-    /// <summary>The first number in contact lines that stand alone, when it is surely one and nothing says that it is another's.</summary>
-    internal static string? FirstUnder(string[] lines, Func<int, bool> mayBeAnothers) =>
-        First(lines, lines.Length, [], mayBeAnothers) is { } number && IsWholeByItself(number) ? number : null;
+    /// <summary>The number in contact lines that stand alone, when it is both the first there and one in the user's own part of them.</summary>
+    internal static string? FirstAndOwn(string[] lines, IEnumerable<ProfileLinkReader.OwnPart> ownParts, Func<int, bool> mayBeAnothers) =>
+        First(lines, 0, ownParts) is { } number && First(lines, lines.Length, [], mayBeAnothers) == number && IsWholeByItself(number) ? number : null;
 
     // Whether digits and a slash, a full stop or a comma stand in front of the run, on its line, and it is too short or too
     // long to be a number of its own: "070/000 00 00", "(070) / 000 00 00". "1990/070-000 00 00" holds a whole one.
@@ -486,6 +486,13 @@ internal static partial class PhoneNumberReader
                 covered[i] = covered[i] == Cover ? Cover : PersonnummerCover;
         }
 
+        // Two digits and eight more, in any groups, are asked together.
+        foreach (var ten in TenDigits().Matches(line).Where(ten => PersonnummerScanner.ScanWithGaps(Digits(ten.Value)).Count > 0))
+        {
+            for (var i = ten.Index; i < ten.Index + ten.Length; i++)
+                covered[i] = covered[i] == Cover ? Cover : PersonnummerCover;
+        }
+
         foreach (Match flat in FlatNumber().Matches(line))
             Hide(covered, flat.Index, flat.Length);
 
@@ -560,6 +567,9 @@ internal static partial class PhoneNumberReader
     // "Lgh 0903" in a postal address.
     [GeneratedRegex(@"\b(?:lgh|lägenhet)\.?\s*(?:nr\.?\s*)?\d{4}(?!\d)", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
     private static partial Regex FlatNumber();
+
+    [GeneratedRegex(@"(?<![\d+])\d{2}[ \t\u00a0./\-\u2010-\u2015]{1,3}\d(?:[ \t\u00a0./\-\u2010-\u2015]{0,3}\d){7}(?!\d)", RegexOptions.CultureInvariant)]
+    private static partial Regex TenDigits();
 
     // "+47 40 11 11 11 412 58 Göteborg", "+47 40 11 11 11 0150 Oslo". "+358 40 123 4567 Testa" ends with the number's own digits.
     [GeneratedRegex(

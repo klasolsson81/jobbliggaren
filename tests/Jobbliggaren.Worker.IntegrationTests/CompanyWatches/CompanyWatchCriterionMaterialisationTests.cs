@@ -2,6 +2,7 @@ using Jobbliggaren.Application.CompanyRegister.Abstractions;
 using Jobbliggaren.Application.CompanyWatches.Abstractions;
 using Jobbliggaren.Domain.Common;
 using Jobbliggaren.Domain.CompanyWatches;
+using Jobbliggaren.Domain.JobAds;
 using Jobbliggaren.Infrastructure.CompanyRegister;
 using Jobbliggaren.Infrastructure.Persistence;
 using Jobbliggaren.Worker.IntegrationTests.Common;
@@ -31,9 +32,16 @@ namespace Jobbliggaren.Worker.IntegrationTests.CompanyWatches;
 /// </summary>
 [Collection("Worker")]
 [Trait("Category", "SmokeTest")]
-public class CompanyWatchCriterionMaterialisationTests(WorkerTestFixture fixture)
+public class CompanyWatchCriterionMaterialisationTests(WorkerTestFixture fixture) : IAsyncDisposable
 {
     private readonly WorkerTestFixture _fixture = fixture;
+
+    // The ads the seeds below add. The collection shares one database.
+    public async ValueTask DisposeAsync()
+    {
+        await MemberAds.DeleteAsync(_fixture.Services, CancellationToken.None);
+        GC.SuppressFinalize(this);
+    }
 
     private static readonly DateTimeOffset T0 = new(2026, 9, 6, 5, 30, 0, TimeSpan.Zero);
 
@@ -732,6 +740,67 @@ public class CompanyWatchCriterionMaterialisationTests(WorkerTestFixture fixture
                 CompanyWatchCriteriaSpec.Create([SniIt], [KommunStockholm]).Value).Value);
     }
 
+    // ----- ADR 0216 (#2643): a member is a matching company WITH an Active ad ----------------------
+
+    [Fact]
+    public async Task Materialise_StoresOnlyTheMatchingCompaniesThatHaveAnActiveAd()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await ResetAsync(ct);
+        await SeedRegisterAsync(ct,
+            ("5560000001", KommunStockholm, [SniIt], CompanyRegisterStatus.Active),
+            ("5560000002", KommunStockholm, [SniIt], CompanyRegisterStatus.Active));
+        await SetAdStatusAsync("5560000002", JobAdStatus.Archived, ct);
+        await SeedRegisterWithoutAdsAsync(ct,
+            ("5560000003", KommunStockholm, [SniIt], CompanyRegisterStatus.Active));
+        var id = await SeedCriterionAsync(Guid.NewGuid(), [SniIt], [KommunStockholm], ct);
+
+        await RunAsync(ct);
+
+        (await ReadMembersAsync(id, ct)).ShouldBe(["5560000001"],
+            "ett bolag vars enda annons är avslutad, och ett som aldrig annonserat, är inte medlemmar");
+        (await ReadStateAsync(id, ct))!.MemberCount.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task Materialise_AcceptsACriterionWithMoreMatchesThanTheGate_WhenFewOfThemAdvertise()
+    {
+        // The defect of #2643: one industry in one municipality was refused on companies that never advertise.
+        var ct = TestContext.Current.CancellationToken;
+        await ResetAsync(ct);
+        await SeedRegisterRangeAsync(
+            CompanyWatchCriterionMember.MaxPerCriterion + 1, KommunStockholm, SniIt, ct, withAds: false);
+        await SeedRegisterAsync(ct, ("5560000001", KommunStockholm, [SniIt], CompanyRegisterStatus.Active));
+        var id = await SeedCriterionAsync(Guid.NewGuid(), [SniIt], [KommunStockholm], ct);
+
+        await RunAsync(ct);
+
+        (await ReadStateAsync(id, ct))!.Parsed.ShouldBe(MaterialisationState.Materialised);
+        (await ReadMembersAsync(id, ct)).ShouldBe(["5560000001"]);
+    }
+
+    [Fact]
+    public async Task Materialise_FollowsTheAds_AcrossRuns()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await ResetAsync(ct);
+        await SeedRegisterWithoutAdsAsync(ct,
+            ("5560000001", KommunStockholm, [SniIt], CompanyRegisterStatus.Active));
+        var id = await SeedCriterionAsync(Guid.NewGuid(), [SniIt], [KommunStockholm], ct);
+
+        await RunAsync(ct);
+        (await ReadMembersAsync(id, ct)).ShouldBeEmpty();
+        (await ReadStateAsync(id, ct))!.Parsed.ShouldBe(MaterialisationState.Materialised);
+
+        await MemberAds.SeedOnePerCompanyAsync(_fixture.Services, ct, "5560000001");
+        await RunAsync(ct);
+        (await ReadMembersAsync(id, ct)).ShouldBe(["5560000001"]);
+
+        await SetAdStatusAsync("5560000001", JobAdStatus.Archived, ct);
+        await RunAsync(ct);
+        (await ReadMembersAsync(id, ct)).ShouldBeEmpty();
+    }
+
     // ----- helpers -------------------------------------------------------------------------------
 
     private async Task<CompanyWatchCriterionMaterialisationResult> RunAsync(CancellationToken ct)
@@ -793,9 +862,20 @@ public class CompanyWatchCriterionMaterialisationTests(WorkerTestFixture fixture
         // every test rather than only in the one that asserts it.
         await db.Database.ExecuteSqlRawAsync("DELETE FROM company_watch_criteria;", ct);
         await db.Database.ExecuteSqlRawAsync("DELETE FROM company_register;", ct);
+        await MemberAds.DeleteAsync(_fixture.Services, ct);
     }
 
+    /// <summary>Register companies, each with one Active ad.</summary>
     private async Task SeedRegisterAsync(
+        CancellationToken ct,
+        params (string OrgNr, string Kommun, string[] Sni, CompanyRegisterStatus Status)[] rows)
+    {
+        await SeedRegisterWithoutAdsAsync(ct, rows);
+        foreach (var row in rows)
+            await MemberAds.SeedOnePerCompanyAsync(_fixture.Services, ct, row.OrgNr);
+    }
+
+    private async Task SeedRegisterWithoutAdsAsync(
         CancellationToken ct,
         params (string OrgNr, string Kommun, string[] Sni, CompanyRegisterStatus Status)[] rows)
     {
@@ -815,8 +895,16 @@ public class CompanyWatchCriterionMaterialisationTests(WorkerTestFixture fixture
         }
     }
 
+    private async Task SetAdStatusAsync(string orgNr, JobAdStatus status, CancellationToken ct)
+    {
+        using var scope = _fixture.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        await db.Database.ExecuteSqlRawAsync(
+            "UPDATE job_ads SET status = {0} WHERE organization_number = {1};", [status.Value, orgNr], ct);
+    }
+
     private async Task SeedRegisterRangeAsync(
-        int count, string kommun, string sni, CancellationToken ct)
+        int count, string kommun, string sni, CancellationToken ct, bool withAds = true)
     {
         using var scope = _fixture.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -837,6 +925,9 @@ public class CompanyWatchCriterionMaterialisationTests(WorkerTestFixture fixture
             FROM generate_series(1, {0}) i;
             """,
             [count, kommun, sni], ct);
+
+        if (withAds)
+            await MemberAds.SeedOnePerCompanyAsync(_fixture.Services, ct, "557");
     }
 
     private async Task DeregisterAsync(string orgNr, CancellationToken ct)

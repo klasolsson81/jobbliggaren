@@ -2,12 +2,13 @@ namespace Jobbliggaren.Application.CompanyRegister.Abstractions;
 
 /// <summary>
 /// #1681 (ADR 0139) — the use-case port for resolving every saved smart watch (a PREDICATE) into the
-/// set of register companies it matches (an org.nr SET), out of the request path.
+/// set of register companies it matches that have an Active ad (an org.nr SET, ADR 0216), out of the
+/// request path.
 ///
 /// <para>
 /// <b>Two run methods, because there are two reasons a membership goes out of date</b>
 /// (senior-cto-advisor, 2026-09-07). <see cref="MaterialiseAsync"/> exists because the REGISTER
-/// moved — external input, weekly, and it is M-D6's accuracy enforcement point.
+/// or the ADS moved — external input, and it is M-D6's accuracy enforcement point.
 /// <see cref="MaterialiseChangedAsync"/> exists because a PREDICATE moved — user input, continuous.
 /// Two actors, two reasons to change, so two methods; a single method with a selection flag would
 /// hide both inside one. Both are invoked by the Worker's own recurring Hangfire jobs, under ONE

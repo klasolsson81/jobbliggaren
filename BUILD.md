@@ -956,7 +956,7 @@ där innehållskriterierna delas. Rubriken är **versionerad** (`rubric@major.mi
 - **Kategori-score är primär UX**, totalscore sekundär — motverkar
   Goodhart-effekten.
 - **Personnummer-guard** (regex, GDPR + civic-utility) är **högst prioriterat**:
-  ett CV som innehåller svenskt personnummer (helt eller fyra sista) flaggas
+  ett CV som innehåller ett svenskt personnummer eller samordningsnummer flaggas
   och användaren uppmanas stryka det före submit. Motorn uppmanar **aldrig**
   användaren att lägga in personnummer eller andra känsliga uppgifter (IMY).
 - **Reducerad precision dokumenteras, ej missrapporteras:** kriterier som utan
@@ -2015,7 +2015,7 @@ AI-provider-anrop, inga icke-deterministiska evals):
 
 - **Granskningsmotor:** golden-set av svenska CV med förväntad per-kriterium-verdict
   (PASS/WARN/FAIL); samma input → samma output, assertas exakt
-- **Personnummer-guard:** regex-tester (helt personnummer + fyra sista, positiva/negativa)
+- **Personnummer-guard:** regex-tester (positiva och negativa)
 - **Matchningsmotor ("Fast mode"):** kända "bra fit"/"dålig fit"-par med förväntad
   score + att matchade/saknade nyckelord surfas korrekt (förklarbarhet)
 - **Mall-rendering:** ATS-plain + visuell från samma JSON → snapshot/struktur-assertion

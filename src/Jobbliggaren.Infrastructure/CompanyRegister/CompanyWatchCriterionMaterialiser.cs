@@ -11,7 +11,7 @@ namespace Jobbliggaren.Infrastructure.CompanyRegister;
 
 /// <summary>
 /// #1681 (ADR 0139) — the materialisation orchestrator: resolve every saved criterion against the
-/// register, gate it on breadth, filter it at the write boundary, and replace its member set.
+/// register and the Active ads (ADR 0216), gate it on breadth, filter it at the write boundary, and replace its member set.
 /// Hangfire-agnostic (ADR 0023 delbeslut 2; the Worker wrapper carries the attributes), pinned by
 /// <c>ScbCompanyRegisterLayerTests.CompanyRegister_infrastructure_does_not_depend_on_Hangfire</c>.
 ///
@@ -34,8 +34,8 @@ namespace Jobbliggaren.Infrastructure.CompanyRegister;
 /// is never swallowed (§5 forbids a catch-all without action). But if NOTHING succeeded
 /// <see cref="MaterialiseAsync"/> THROWS, and that asymmetry is the point (dotnet-architect,
 /// 2026-09-06): the Worker wrapper
-/// deliberately keeps Hangfire's default retry, justified by "a transient DB blip must not turn into a
-/// full day of stale membership" — and a broken connection fails every remaining criterion
+/// deliberately keeps Hangfire's default retry, so that a transient DB blip does not cost the nightly scan
+/// an hour of ads — and a broken connection fails every remaining criterion
 /// identically, so without the throw no exception would ever leave <c>RunAsync</c> and that retry
 /// could never fire for the one scenario it was retained for. A mitigation that cannot trigger is not
 /// a mitigation.
@@ -76,7 +76,7 @@ internal sealed partial class CompanyWatchCriterionMaterialiser(
         // background job's paging is the wrong direction for that dependency. The deep-OFFSET hazard
         // CompanyBrowseCriteria.MaxPage guards against does not apply the same way here: that is a
         // user-facing surface where the caller chooses the offset, whereas this walks its own table
-        // once per night with offsets bounded by the corpus itself. ORDER BY the PK makes the walk
+        // once per run with offsets bounded by the corpus itself. ORDER BY the PK makes the walk
         // total and the run deterministic.
         var pageSize = options.Value.CriterionPageSize;
         for (var offset = 0; ; offset += pageSize)
@@ -126,9 +126,9 @@ internal sealed partial class CompanyWatchCriterionMaterialiser(
         // Fail-loud, which is the placement §3.6 prescribes for a retry-bounded job.
         await store.AnalyzeAsync(cancellationToken).ConfigureAwait(false);
 
-        var nightly = CompleteRun(tally, seen, startedAt);
-        LogRun(nightly, tally);
-        return nightly;
+        var completed = CompleteRun(tally, seen, startedAt);
+        LogRun(completed, tally);
+        return completed;
     }
 
     /// <summary>
@@ -143,17 +143,17 @@ internal sealed partial class CompanyWatchCriterionMaterialiser(
 
         if (!options.Value.Enabled)
         {
-            // Silent on THIS run, unlike the nightly one directly above. Same reason the idle tick is
+            // Silent on THIS run, unlike the full one directly above. Same reason the idle tick is
             // silent: at a minute's cadence an unconditional line here is ~1 440 identical rows a day
             // for as long as the kill-switch is off, which buries the counters that carry meaning.
-            // The nightly run says it once a day, which is where that notice belongs.
+            // The full run says it once an hour, which is where that notice belongs.
             return new CompanyWatchCriterionMaterialisationResult(
                 0, 0, 0, 0, 0, 0, 0, startedAt, clock.UtcNow);
         }
 
         // ONE capped list per tick, and deliberately NOT the paging loop above. Every criterion this
         // query returns drops OUT of its own predicate once resolved, so an advancing OFFSET would
-        // skip rows; the nightly walk's loop is safe only because its predicate is not mutated by its
+        // skip rows; the full walk's loop is safe only because its predicate is not mutated by its
         // own work. The next tick re-derives instead — see SelectStaleCriterionIdsAsync.
         var candidates = await store
             .SelectStaleCriterionIdsAsync(options.Value.SweepBatchSize, cancellationToken)
@@ -214,7 +214,7 @@ internal sealed partial class CompanyWatchCriterionMaterialiser(
 
         // NO ThrowIfWhollyFailed here, and its absence is the decision (senior-cto-advisor
         // 2026-09-07, reversing his own earlier bind on new evidence). The throw exists on the
-        // nightly run SO HANGFIRE'S RETRY CAN FIRE — that is its whole stated mechanism. This run
+        // full run SO HANGFIRE'S RETRY CAN FIRE — that is its whole stated mechanism. This run
         // carries AutomaticRetry(Attempts = 0), so there is no retry to fire and the throw would add
         // no information: CriteriaSeen, CriteriaFailed and LogCriterionFailed already distinguish
         // "nothing to do" from "everything failed". What it WOULD add is a manufactured fault — a
@@ -232,7 +232,7 @@ internal sealed partial class CompanyWatchCriterionMaterialiser(
             await store.AnalyzeAsync(cancellationToken).ConfigureAwait(false);
 
         // A tick whose every candidate was dismissed by the fingerprint also stays quiet: it did no
-        // work, and a renamed criterion stays a candidate until the nightly run, so it would otherwise
+        // work, and a renamed criterion stays a candidate until the full run, so it would otherwise
         // log every minute for as long as the rename is the newest edit.
         var swept = CompleteRun(tally, seen, startedAt);
         if (seen > 0 || tally.Failed > 0)
@@ -246,7 +246,7 @@ internal sealed partial class CompanyWatchCriterionMaterialiser(
 
     /// <summary>
     /// A run in which EVERY criterion failed must not report success — see the class docblock for why
-    /// the nightly wrapper's retained Hangfire retry depends on this throw existing. That wrapper is
+    /// the full run's wrapper's retained Hangfire retry depends on this throw existing. That wrapper is
     /// its only caller; see <see cref="MaterialiseChangedAsync"/> for why the sweep does not use it.
     /// </summary>
     private static void ThrowIfWhollyFailed(RunTally tally)
@@ -261,7 +261,7 @@ internal sealed partial class CompanyWatchCriterionMaterialiser(
     }
 
     /// <summary>
-    /// Assembles the run result. It does NOT log: the nightly run always reports, while the sweep
+    /// Assembles the run result. It does NOT log: the full run always reports, while the sweep
     /// reports only on a tick that did something. A shared method with a "should I log" flag would be
     /// the flag argument that hides two behaviours in one, so the decision stays with each caller.
     /// </summary>
@@ -349,8 +349,9 @@ internal sealed partial class CompanyWatchCriterionMaterialiser(
     /// between the load and the write then leaves <c>updated_at &gt; materialised_at</c>, the row stays
     /// a sweep candidate, and the next tick re-resolves it. Reading the clock at write time inverted
     /// that: the row got an OLD fingerprint with a NEW timestamp, dropped out of the candidate set,
-    /// and the surface said "vet inte" until the nightly run. The direction is deliberately
-    /// conservative — an earlier stamp ages a row out of <c>MaxReadAgeHours</c> sooner, never later —
+    /// and the surface said "vet inte" until the full run. The direction is deliberately
+    /// conservative — an earlier stamp ages a row out of <c>MaxReadAgeHours</c> sooner, never later, and
+    /// the nightly scan, which reads ads only up to the stamp (ADR 0216), never past what this run saw —
     /// the same anchor discipline <c>StrandedMatchReaperJob</c> already carries. One criterion must
     /// not be able to read the clock twice, which is why this is threaded rather than re-read.
     ///
@@ -360,14 +361,14 @@ internal sealed partial class CompanyWatchCriterionMaterialiser(
     /// committed after it is invisible under READ COMMITTED, and we then stamp a later
     /// <c>materialised_at</c> anyway. No stamp can close that — it turns on a timestamp we cannot
     /// see. It stays acceptable because the failure is honest: the read path answers "vet inte", never
-    /// a number, and the nightly run repairs it inside 24 h.
+    /// a number, and the full run repairs it within the hour.
     /// </para>
     ///
     /// <para>
     /// One criterion: select under the gate, filter at the write boundary, replace. The order is
     /// load-bearing — the gate fires on the RAW candidate count, before the personnummer filter, so a
     /// criterion cannot slip under the bound by having candidates dropped. Were it the other way
-    /// round, the bound would silently count SURVIVORS rather than MATCHES, and the
+    /// round, the bound would silently count SURVIVORS rather than CANDIDATES, and the
     /// storage argument (Art. 5(1)(c)) would be measured against a number the register can move.
     /// </para>
     /// </summary>

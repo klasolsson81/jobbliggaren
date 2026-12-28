@@ -24,7 +24,8 @@ namespace Jobbliggaren.Application.CompanyWatches.Jobs.CompanyWatchCriterionScan
 /// an owner who follows a company, never later than that owner's follow watermark (ADR 0175 D3): the follow scan
 /// reads with no upper bound, so a followed company's ad then always gets its follow hit first, and the bell keeps
 /// it out of this source from its first night. An owner who follows a company but has no follow watermark yet is
-/// held. Scanned and TooBroad advance the criterion; NotMaterialised holds it.
+/// held. The read itself may stop earlier, where the criterion's member set was computed (ADR 0216), and a
+/// scanned criterion advances only that far. TooBroad advances to the window's own end; NotMaterialised holds.
 /// </para>
 ///
 /// <para>
@@ -175,6 +176,15 @@ public sealed partial class CompanyWatchCriterionScanJob(
             switch (answer.State)
             {
                 case CriterionMaterialisationState.Materialised:
+                    var readThrough = answer.ReadThrough!.Value;
+                    if (readThrough <= since)
+                    {
+                        // The member set is older than the window (the recompute has not run since the last scan
+                        // or edit): no ad in the window was read, so, as above, nothing is recorded.
+                        unit.EmptyWindow++;
+                        break;
+                    }
+
                     if (answer.Ids is { Count: > 0 } ids)
                     {
                         existing ??= await LoadExistingHitKeysAsync(db, userId, ct);
@@ -189,7 +199,7 @@ public sealed partial class CompanyWatchCriterionScanJob(
                         }
                     }
 
-                    criterion.RecordScan(CompanyWatchCriterionScanOutcome.Scanned, until, clock);
+                    criterion.RecordScan(CompanyWatchCriterionScanOutcome.Scanned, readThrough, clock);
                     unit.Scanned++;
                     break;
                 case CriterionMaterialisationState.TooBroad:

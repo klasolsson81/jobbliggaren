@@ -38,7 +38,6 @@ public class MatchPreferencesTests
         IEnumerable<string>? preferredEmploymentTypes = null,
         IEnumerable<string>? preferredMunicipalities = null,
         IEnumerable<string>? preferredSkills = null,
-        int? experienceYears = null,
         IEnumerable<OccupationExperience>? preferredOccupationExperience = null,
         bool preferredRemote = false) =>
         MatchPreferences.Create(
@@ -47,7 +46,6 @@ public class MatchPreferencesTests
             preferredEmploymentTypes: preferredEmploymentTypes,
             preferredMunicipalities: preferredMunicipalities,
             preferredSkills: preferredSkills,
-            experienceYears: experienceYears,
             preferredOccupationExperience: preferredOccupationExperience,
             preferredRemote: preferredRemote);
 
@@ -723,82 +721,11 @@ public class MatchPreferencesTests
         skill.ShouldNotBe(muni);
     }
 
-    // ===============================================================
-    // STEG 3 (ADR 0079; Klas product decision 2026-06-22) — ExperienceYears:
-    // a single nullable scalar. null = not stated; 0 = stated zero (distinct);
-    // 0..70 believed range (mirrors Resume Skill.YearsExperience).
-    // ===============================================================
-
     [Fact]
-    public void Create_WithExperienceYears_ReturnsSuccess()
-    {
-        var result = Create(experienceYears: 5);
-
-        result.IsSuccess.ShouldBeTrue();
-        result.Value.ExperienceYears.ShouldBe(5);
-    }
-
-    [Fact]
-    public void Create_WithZeroExperienceYears_IsValid_AndDistinctFromNull()
-    {
-        var zero = Create(experienceYears: 0).Value;
-        var notStated = Create().Value;
-
-        zero.ExperienceYears.ShouldBe(0);
-        notStated.ExperienceYears.ShouldBeNull();
-        zero.ShouldNotBe(notStated); // 0 ≠ "not stated"
-    }
-
-    [Fact]
-    public void Create_WithNoExperienceYears_DefaultsToNull_NotStated()
-    {
-        Create().Value.ExperienceYears.ShouldBeNull();
-        MatchPreferences.Empty.ExperienceYears.ShouldBeNull();
-    }
-
-    [Fact]
-    public void Create_WithMaxExperienceYears_ReturnsSuccess()
-    {
-        Create(experienceYears: 70).IsSuccess.ShouldBeTrue();
-    }
-
-    [Theory]
-    [InlineData(-1)]
-    [InlineData(71)]
-    [InlineData(1000)]
-    public void Create_WithOutOfRangeExperienceYears_ReturnsFailure(int bad)
-    {
-        var result = Create(experienceYears: bad);
-
-        result.IsFailure.ShouldBeTrue();
-        result.Error.Code.ShouldBe("MatchPreferences.ExperienceYearsOutOfRange");
-    }
-
-    [Fact]
-    public void TwoPreferences_DifferentExperienceYears_AreNotValueEqual()
-    {
-        var a = Create(experienceYears: 5).Value;
-        var b = Create(experienceYears: 6).Value;
-
-        a.ShouldNotBe(b);
-        a.GetHashCode().ShouldNotBe(b.GetHashCode());
-    }
-
-    [Fact]
-    public void TwoPreferences_SameExperienceYears_AreValueEqual()
-    {
-        var a = Create(preferredOccupationGroups: ["grp1"], experienceYears: 5).Value;
-        var b = Create(preferredOccupationGroups: ["grp1"], experienceYears: 5).Value;
-
-        a.ShouldBe(b);
-        a.GetHashCode().ShouldBe(b.GetHashCode());
-    }
-
-    [Fact]
-    public void Empty_HasEmptySkills_AndNullExperience()
+    public void Empty_HasEmptySkills_AndNoOccupationExperience()
     {
         MatchPreferences.Empty.PreferredSkills.ShouldBeEmpty();
-        MatchPreferences.Empty.ExperienceYears.ShouldBeNull();
+        MatchPreferences.Empty.PreferredOccupationExperience.ShouldBeEmpty();
     }
 
     // ---------------------------------------------------------------
@@ -1017,7 +944,7 @@ public class MatchPreferencesTests
     // moves nothing outside it; normalisation and the caps still apply.
     // ===============================================================
 
-    public enum Part { Occupations, Skills, Locations, EmploymentTypes, Experience }
+    public enum Part { Occupations, Skills, Locations, EmploymentTypes }
 
     public enum ConceptList { OccupationGroups, Skills, Regions, Municipalities, EmploymentTypes }
 
@@ -1036,10 +963,9 @@ public class MatchPreferencesTests
             nameof(MatchPreferences.PreferredRemote),
         ],
         [Part.EmploymentTypes] = [nameof(MatchPreferences.PreferredEmploymentTypes)],
-        [Part.Experience] = [nameof(MatchPreferences.ExperienceYears)],
     };
 
-    // What ReplacePart writes. Every value differs from AllEightSet's, so a With* that hands back
+    // What ReplacePart writes. Every value differs from AllDimensionsSet's, so a With* that hands back
     // its receiver fails on the dimension it owns.
     private static readonly Dictionary<string, object?[]> Written = new()
     {
@@ -1050,19 +976,17 @@ public class MatchPreferencesTests
         [nameof(MatchPreferences.PreferredMunicipalities)] = ["kn_z"],
         [nameof(MatchPreferences.PreferredRemote)] = [false],
         [nameof(MatchPreferences.PreferredEmploymentTypes)] = ["et_z"],
-        [nameof(MatchPreferences.ExperienceYears)] = [12],
     };
 
     // Every field away from its default: a With* that hands Create a default instead of the
     // receiver's value for a dimension it does not own shows up as that dimension moving.
-    private static MatchPreferences AllEightSet() =>
+    private static MatchPreferences AllDimensionsSet() =>
         Create(
             preferredOccupationGroups: ["grp_a", "grp_b"],
             preferredRegions: ["reg_a"],
             preferredEmploymentTypes: ["et_a"],
             preferredMunicipalities: ["kn_a"],
             preferredSkills: ["sk_a", "sk_b"],
-            experienceYears: 7,
             preferredOccupationExperience:
             [
                 new OccupationExperience("grp_a", 4),
@@ -1076,7 +1000,6 @@ public class MatchPreferencesTests
         Part.Skills => prefs.WithSkills(["sk_z"]),
         Part.Locations => prefs.WithLocations(["reg_z"], ["kn_z"], false),
         Part.EmploymentTypes => prefs.WithEmploymentTypes(["et_z"]),
-        Part.Experience => prefs.WithExperienceYears(12),
         _ => throw new ArgumentOutOfRangeException(nameof(part), part, null),
     };
 
@@ -1112,10 +1035,9 @@ public class MatchPreferencesTests
     [InlineData(Part.Skills)]
     [InlineData(Part.Locations)]
     [InlineData(Part.EmploymentTypes)]
-    [InlineData(Part.Experience)]
     public void With_ReplacesOnlyItsOwnPart_AndEveryOtherDimensionIsSequenceEqual(Part part)
     {
-        var before = AllEightSet();
+        var before = AllDimensionsSet();
 
         var result = ReplacePart(before, part);
 
@@ -1137,7 +1059,7 @@ public class MatchPreferencesTests
     [Fact]
     public void WithOccupations_WithoutYears_KeepsTheYearsOfGroupsStillChosen_AndDropsTheRemovedOnes()
     {
-        var result = AllEightSet().WithOccupations(["grp_a", "grp_c"]);
+        var result = AllDimensionsSet().WithOccupations(["grp_a", "grp_c"]);
 
         result.IsSuccess.ShouldBeTrue();
         result.Value.PreferredOccupationGroups.ShouldBe(["grp_a", "grp_c"]);
@@ -1149,7 +1071,7 @@ public class MatchPreferencesTests
     [Fact]
     public void WithOccupations_WithoutYears_KeepsTheYears_WhenAKeptGroupArrivesUnnormalised()
     {
-        var result = AllEightSet().WithOccupations(["  grp_b ", " grp_b"]);
+        var result = AllDimensionsSet().WithOccupations(["  grp_b ", " grp_b"]);
 
         result.IsSuccess.ShouldBeTrue();
         result.Value.PreferredOccupationGroups.ShouldBe(["grp_b"]);
@@ -1159,7 +1081,7 @@ public class MatchPreferencesTests
     [Fact]
     public void WithOccupations_WithoutYears_DropsEveryYear_WhenNoGroupIsLeft()
     {
-        var result = AllEightSet().WithOccupations([]);
+        var result = AllDimensionsSet().WithOccupations([]);
 
         result.IsSuccess.ShouldBeTrue();
         result.Value.PreferredOccupationGroups.ShouldBeEmpty();
@@ -1169,7 +1091,7 @@ public class MatchPreferencesTests
     [Fact]
     public void WithOccupations_WithAnEmptyYearsList_ClearsTheYears_AndKeepsTheGroups()
     {
-        var result = AllEightSet().WithOccupations(["grp_a", "grp_b"], []);
+        var result = AllDimensionsSet().WithOccupations(["grp_a", "grp_b"], []);
 
         result.IsSuccess.ShouldBeTrue();
         result.Value.PreferredOccupationGroups.ShouldBe(["grp_a", "grp_b"]);
@@ -1180,7 +1102,7 @@ public class MatchPreferencesTests
     [Fact]
     public void WithOccupations_WithYears_ReplacesTheYears_EvenForAGroupThatStays()
     {
-        var result = AllEightSet().WithOccupations(["grp_a", "grp_c"], [new OccupationExperience("grp_c", 2)]);
+        var result = AllDimensionsSet().WithOccupations(["grp_a", "grp_c"], [new OccupationExperience("grp_c", 2)]);
 
         result.IsSuccess.ShouldBeTrue();
         result.Value.PreferredOccupationExperience.ShouldBe([new OccupationExperience("grp_c", 2)]);
@@ -1190,7 +1112,7 @@ public class MatchPreferencesTests
     [Fact]
     public void WithOccupations_WithYearsForAGroupNotChosen_FailsOrphan()
     {
-        var result = AllEightSet().WithOccupations(["grp_a"], [new OccupationExperience("grp_b", 3)]);
+        var result = AllDimensionsSet().WithOccupations(["grp_a"], [new OccupationExperience("grp_b", 3)]);
 
         result.IsFailure.ShouldBeTrue();
         result.Error.Code.ShouldBe("MatchPreferences.OrphanOccupationExperience");
@@ -1209,37 +1131,6 @@ public class MatchPreferencesTests
         result.Value.PreferredRemote.ShouldBeTrue();
     }
 
-    [Fact]
-    public void WithExperienceYears_WithNull_ClearsTheYears()
-    {
-        var result = AllEightSet().WithExperienceYears(null);
-
-        result.IsSuccess.ShouldBeTrue();
-        result.Value.ExperienceYears.ShouldBeNull();
-    }
-
-    [Theory]
-    [InlineData(0)]
-    [InlineData(MatchPreferences.MaxExperienceYears)]
-    public void WithExperienceYears_AtAnInclusiveBound_Succeeds(int years)
-    {
-        var result = AllEightSet().WithExperienceYears(years);
-
-        result.IsSuccess.ShouldBeTrue();
-        result.Value.ExperienceYears.ShouldBe(years);
-    }
-
-    [Theory]
-    [InlineData(-1)]
-    [InlineData(MatchPreferences.MaxExperienceYears + 1)]
-    public void WithExperienceYears_OutsideTheRange_FailsOutOfRange(int years)
-    {
-        var result = AllEightSet().WithExperienceYears(years);
-
-        result.IsFailure.ShouldBeTrue();
-        result.Error.Code.ShouldBe("MatchPreferences.ExperienceYearsOutOfRange");
-    }
-
     [Theory]
     [InlineData(ConceptList.OccupationGroups)]
     [InlineData(ConceptList.Skills)]
@@ -1248,7 +1139,7 @@ public class MatchPreferencesTests
     [InlineData(ConceptList.EmploymentTypes)]
     public void With_NormalisesTheList_TrimmedDistinctAndOrdinalSorted(ConceptList list)
     {
-        var result = WithList(AllEightSet(), list, [" id_b ", "id_a", "id_b", "  "]);
+        var result = WithList(AllDimensionsSet(), list, [" id_b ", "id_a", "id_b", "  "]);
 
         result.IsSuccess.ShouldBeTrue();
         Read(result.Value, list).ShouldBe(["id_a", "id_b"]);
@@ -1264,7 +1155,7 @@ public class MatchPreferencesTests
     {
         var overCap = Enumerable.Range(1, SearchCriteria.MaxConceptIds + 1).Select(i => $"id{i}");
 
-        var result = WithList(AllEightSet(), list, overCap);
+        var result = WithList(AllDimensionsSet(), list, overCap);
 
         result.IsFailure.ShouldBeTrue();
         result.Error.Code.ShouldBe(code);
@@ -1278,7 +1169,7 @@ public class MatchPreferencesTests
     [InlineData(ConceptList.EmploymentTypes, "MatchPreferences.InvalidEmploymentType")]
     public void With_AnIdOutsideTheConceptIdFormat_FailsWithTheListsOwnCode(ConceptList list, string code)
     {
-        var result = WithList(AllEightSet(), list, ["id_ok", "bad id!"]);
+        var result = WithList(AllDimensionsSet(), list, ["id_ok", "bad id!"]);
 
         result.IsFailure.ShouldBeTrue();
         result.Error.Code.ShouldBe(code);

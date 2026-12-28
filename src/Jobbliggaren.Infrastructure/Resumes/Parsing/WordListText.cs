@@ -19,7 +19,7 @@ internal static partial class WordListText
     /// run of their own when they belong to the entry before. A section without a Word list is not touched.
     /// </summary>
     internal static List<List<CvLine>> Read(
-        List<List<CvLine>> runs, ParsedSectionKind kind, EntryVocabulary vocabulary)
+        List<List<CvLine>> runs, ParsedSectionKind kind, string? excludedName, EntryVocabulary vocabulary)
     {
         ArgumentNullException.ThrowIfNull(runs);
 
@@ -28,19 +28,29 @@ internal static partial class WordListText
 
         var result = new List<List<CvLine>>(runs.Count);
         var entryTakesText = false;
+        var entryIsAJob = false;
         var headerAbove = false;
         var periodFirst = false;
         foreach (var run in runs)
         {
             if (entryTakesText && IsText(run, kind, vocabulary))
             {
-                result.Add([.. run.Select(line => line.IsListItem ? AsText(line) : line)]);
+                result.Add([.. run.Select(AsText)]);
                 continue;
             }
 
+            // Sentences alone are the entry's already, and say nothing about the list after them.
             if (EntryBoundaries.IsProseRun(run))
             {
                 result.Add(run);
+                continue;
+            }
+
+            // A list set apart below this one can be the next entry, as it can below an undated one.
+            if (entryTakesText && entryIsAJob && IsATaskListOverALine(run, kind, vocabulary))
+            {
+                result.Add([.. run.Select(AsText)]);
+                entryTakesText = false;
                 continue;
             }
 
@@ -57,23 +67,65 @@ internal static partial class WordListText
             }
 
             entryTakesText = TakesText(run);
+            entryIsAJob = !CanBeReadTwice(run)
+                && IsAJobThatIsSaved(run.GetRange(opening, run.Count - opening), kind, excludedName, vocabulary);
             headerAbove = entryTakesText || run.Exists(line => !line.IsListItem);
         }
 
         return result;
     }
 
-    // Items, alone or, in a job, under a label or a sentence. A run in a label's scope is prose already and needs no
-    // answer here. Items over a sentence can be a role and its employer, and items under one in an education a school:
-    // "Gymnasium:" over "Provgymnasiet".
+    // Items, alone or, in a job, below a label or a sentence. A run in a label's scope is prose already and needs no answer
+    // here. In an education the other line can be a degree or its school: "Gymnasium:" over "Provgymnasiet".
     private static bool IsText(List<CvLine> run, ParsedSectionKind kind, EntryVocabulary vocabulary) =>
-        run.All(line => !EntryBoundaries.IsDated(line.Text)
-            && (line.IsListItem || (EntryBoundaries.IsProseLine(line.Text) && !CanHeadAnEntry(line, vocabulary))))
-        && (!run[0].IsListItem || run.All(line => line.IsListItem))
+        UndatedItems(run, vocabulary) is { } items
+        && (items.Count == run.Count
+            || (kind != ParsedSectionKind.Education
+                && !run[0].IsListItem
+                && !NamesAnOrganisation(items[0], vocabulary)
+                && run.TrueForAll(line => line.IsListItem || (EntryBoundaries.IsProseLine(line.Text) && !CanHeadAnEntry(line, vocabulary)))));
+
+    // A job's tasks with a line among or below them that is no item, whatever it says. An undated job as items can stand
+    // over any line, so the first item and the line below it must both open as a task does: a role or an employer that
+    // happens to look so has the other one below it, and that is a name. A line above the items can be an undated job's
+    // header whatever mark ends it, "Kock - egen firma.", so the run opens with an item. That item can be such a header
+    // too, "Blandade uppdrag - egen firma", so it is one field.
+    private static bool IsATaskListOverALine(List<CvLine> run, ParsedSectionKind kind, EntryVocabulary vocabulary) =>
+        kind != ParsedSectionKind.Education
+        && run is [{ IsListItem: true } first, var second, ..]
+        && UndatedItems(run, vocabulary) is not null
+        && OpensAsATask(first, vocabulary)
+        && OpensAsATask(second, vocabulary)
+        && !SplitsIntoFields(first)
+        && !NamesAnOrganisation(first, vocabulary)
+        && run.TrueForAll(line => line.IsListItem || !(CanHeadAnEntry(line, vocabulary) || NamesAnOrganisation(line, vocabulary)))
+        && !HoldsARoleOverItsEmployer(run);
+
+    // The items of a run where no line is dated and the items open no entry, or null.
+    private static List<CvLine>? UndatedItems(List<CvLine> run, EntryVocabulary vocabulary) =>
+        run.TrueForAll(line => !EntryBoundaries.IsDated(line.Text))
         && run.FindAll(line => line.IsListItem) is { Count: > 0 } items
         && !OpensAnEntry(items, vocabulary)
-        && (run[0].IsListItem
-            || (kind != ParsedSectionKind.Education && !NamesAnOrganisation(items[0], vocabulary)));
+            ? items
+            : null;
+
+    // "Säljare" over "Provhuset", which no vocabulary has to know.
+    private static bool HoldsARoleOverItsEmployer(List<CvLine> run) =>
+        run.Zip(run.Skip(1)).Any(pair => IsOneField(pair.First) && IsOneField(pair.Second));
+
+    private static bool IsOneField(CvLine line) => !line.IsListItem && !EntryBoundaries.IsProseLine(line.Text);
+
+    // "Skövde bostäder" is an employer, and "Arbetade som vårdbiträde" a role.
+    private static bool OpensAsATask(CvLine line, EntryVocabulary vocabulary) =>
+        TaskVerb().Match(line.Text) is { Success: true } verb && !vocabulary.IsPlace(verb.Groups[1].Value);
+
+    // Some of the endings a past tense has, before a word in small letters: "Testade", "Byggde", "Sålde", "Körde", "Köpte"
+    // and "Skötte", and not "Skrev" or "Löste". Some roles and names end so too. The commonest are left out: "Kronofogde i",
+    // "Kyrkoherde i", "Garde manger", "Trade marketing manager", "Arcade manager", "Upgrade manager".
+    [GeneratedRegex(
+        @"^(\p{L}{3,}(?<![cç]|gr)ade|\p{L}+(?:[djlv]de|(?<![Ff]o)gde|(?<![Hh]e|[Gg]a)rde|[kp]te|ötte))(?! som\b) \p{Ll}",
+        RegexOptions.CultureInvariant)]
+    private static partial Regex TaskVerb();
 
     // A header that reads as a sentence by its last mark: "Säljare - Provhuset:", "Säljare, Provhuset 2015 - 2018:" and
     // the role "Vik. adj.".
@@ -253,6 +305,24 @@ internal static partial class WordListText
     private static bool TakesText(List<CvLine> run) =>
         run.Exists(line => EntryBoundaries.IsDated(line.Text))
         && !run.TrueForAll(line => DatePatterns.IsDateOnlyLine(line.Text));
+
+    // A section that holds a middle dot anywhere can be read a second time with a dash for it (#2574), and the second reading
+    // is kept only when nothing else has moved. A rule that asks for the two names could answer differently then, so it is
+    // not asked in such a section, read twice or not. A CV whose dotted names cannot be read so is read once more as it
+    // stands, and there it is asked.
+    private static bool CanBeReadTwice(List<CvLine> run) => run[0].Row >= 0;
+
+    // The entry the run gives has both names and can be saved, and a line above that entry is none of them: "Konsultuppdrag:"
+    // over "Exempel AB, Göteborg". "Frilansfotograf" over "2018 - 2023" has one, and "Göteborg" or "heltid" after a comma
+    // is no employer. A job that cannot be saved leaves the list, which can be all that is.
+    private static bool IsAJobThatIsSaved(
+        List<CvLine> run, ParsedSectionKind kind, string? excludedName, EntryVocabulary vocabulary)
+    {
+        var above = HeadingDrivenResumeSegmenter.LinesAboveTheEntry(run, kind, excludedName, vocabulary);
+        return HeadingDrivenResumeSegmenter.EmployerOfASavedEntry(run.GetRange(above, run.Count - above), kind, vocabulary) is { } employer
+            && !char.IsLower(employer[0])
+            && !vocabulary.IsPlace(employer);
+    }
 
     // "Testare, Prov AB", or "Testare" over "Prov AB" in either order, or the degree "Fil. kand.", or a period in any item:
     // "2015 - 2018, Malmö", "(2015 - 2018)", "Sommaren 2019" and "HT09 - VT12". A year alone shows one only in an item that

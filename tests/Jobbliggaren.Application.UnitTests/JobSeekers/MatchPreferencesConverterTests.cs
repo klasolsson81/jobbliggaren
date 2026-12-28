@@ -106,7 +106,7 @@ public class MatchPreferencesConverterTests
         // An old job_seekers row written before the amendment has no PreferredOccupationExperience
         // key → empty overlay, never a crash (forward-compatible, parity with the other dimensions).
         const string oldRow =
-            """{"PreferredOccupationGroups":["grp1"],"PreferredRegions":[],"PreferredEmploymentTypes":[],"PreferredMunicipalities":[],"PreferredSkills":[],"ExperienceYears":null}""";
+            """{"PreferredOccupationGroups":["grp1"],"PreferredRegions":[],"PreferredEmploymentTypes":[],"PreferredMunicipalities":[],"PreferredSkills":[]}""";
 
         var restored = FromJson(oldRow);
 
@@ -164,7 +164,7 @@ public class MatchPreferencesConverterTests
         // A job_seekers row written before #551 has no PreferredRemote key → false (back-compat,
         // re-validated green in Create), never a crash.
         const string oldRow =
-            """{"PreferredOccupationGroups":["grp1"],"PreferredRegions":[],"PreferredEmploymentTypes":[],"PreferredMunicipalities":[],"PreferredSkills":[],"ExperienceYears":null,"PreferredOccupationExperience":[]}""";
+            """{"PreferredOccupationGroups":["grp1"],"PreferredRegions":[],"PreferredEmploymentTypes":[],"PreferredMunicipalities":[],"PreferredSkills":[],"PreferredOccupationExperience":[]}""";
 
         var restored = FromJson(oldRow);
 

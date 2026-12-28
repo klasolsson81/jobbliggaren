@@ -1,6 +1,9 @@
 using System.Globalization;
+using System.Text;
+using System.Text.Json;
 using Jobbliggaren.Application.Resumes.Abstractions;
 using Jobbliggaren.Domain.Privacy;
+using Jobbliggaren.Domain.Resumes;
 
 namespace Jobbliggaren.Application.Resumes.Import;
 
@@ -48,6 +51,50 @@ internal static class CvPersonnummerScan
         }
 
         return new Findings(counted, anyOutsideText);
+    }
+
+    /// <summary>
+    /// The personnummer in the sections themselves. One that stands in several strings counts once, and once more for
+    /// each link that holds it. The reader returns them beside the text, and nothing but
+    /// the reader ties the two together, so what is stored and shown is scanned and not only the text it should come
+    /// from (#2556). It reads every string there is, a new field's too, and a link the way
+    /// <see cref="Common.ResumeContentPersonnummerGuard"/> reads one.
+    /// </summary>
+    public static IReadOnlyList<PersonnummerMatch> FindInSections(ResumeSegmentationResult segmentation)
+    {
+        var content = segmentation.Content;
+        var text = new StringBuilder();
+        AppendStrings(
+            JsonSerializer.SerializeToElement(content with { Contact = content.Contact with { Links = [] } }), text);
+        AppendStrings(JsonSerializer.SerializeToElement(segmentation.Confidence), text);
+
+        var scanCopy = Normalize(text.ToString());
+        var found = new HashSet<string>(StringComparer.Ordinal);
+        return
+        [
+            .. PersonnummerScanner.Scan(scanCopy)
+                .Where(match => found.Add(Number(scanCopy.AsSpan(match.StartOffset, match.Length)))),
+            .. content.Contact.Links.SelectMany(ProfileLinkScan.FindPersonnummer),
+        ];
+    }
+
+    // Each on a line of its own, and nothing is bridged across a line end.
+    private static void AppendStrings(JsonElement value, StringBuilder text)
+    {
+        switch (value.ValueKind)
+        {
+            case JsonValueKind.String:
+                text.Append(value.GetString()).Append('\n');
+                break;
+            case JsonValueKind.Array:
+                foreach (var item in value.EnumerateArray())
+                    AppendStrings(item, text);
+                break;
+            case JsonValueKind.Object:
+                foreach (var property in value.EnumerateObject())
+                    AppendStrings(property.Value, text);
+                break;
+        }
     }
 
     private static string Normalize(string text) =>

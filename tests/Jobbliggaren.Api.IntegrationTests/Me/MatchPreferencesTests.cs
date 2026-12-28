@@ -33,14 +33,12 @@ public class MatchPreferencesTests(ApiFactory factory)
     private static object Body(
         string[]? occupationGroups = null,
         string[]? skills = null,
-        int? experienceYears = null,
         object[]? occupationExperience = null) => new
         {
             occupations = new { preferredOccupationGroups = occupationGroups ?? [], preferredOccupationExperience = occupationExperience ?? [] },
             skills = new { preferredSkills = skills ?? [] },
             locations = new { preferredRegions = Array.Empty<string>(), preferredMunicipalities = Array.Empty<string>(), preferredRemote = false },
             employmentTypes = new { preferredEmploymentTypes = Array.Empty<string>() },
-            experience = new { experienceYears },
         };
 
     private async Task<JsonElement> GetProfileAsync(CancellationToken ct)
@@ -84,14 +82,16 @@ public class MatchPreferencesTests(ApiFactory factory)
     }
 
     [Fact]
-    public async Task PATCH_match_preferences_with_out_of_range_experience_returns_400()
+    public async Task PATCH_match_preferences_with_out_of_range_occupation_years_returns_400()
     {
         var ct = TestContext.Current.CancellationToken;
         await AuthenticateAsync(ct);
 
         var response = await _client.PatchAsJsonAsync(
             "/api/v1/me/match-preferences",
-            Body(experienceYears: 999),
+            Body(
+                occupationGroups: ["grp_a"],
+                occupationExperience: [new { conceptId = "grp_a", years = 999 }]),
             ct);
 
         response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
@@ -154,11 +154,10 @@ public class MatchPreferencesTests(ApiFactory factory)
         "preferredMunicipalities",
         "preferredRemote",
         "preferredEmploymentTypes",
-        "experienceYears",
     ];
 
     // Every field away from its default, written through the endpoint under test in one request.
-    private const string AllFiveParts = """
+    private const string AllFourParts = """
         {
           "occupations": {
             "preferredOccupationGroups": ["grp_a", "grp_b"],
@@ -166,8 +165,7 @@ public class MatchPreferencesTests(ApiFactory factory)
           },
           "skills": {"preferredSkills": ["sk_a", "sk_b"]},
           "locations": {"preferredRegions": ["reg_a"], "preferredMunicipalities": ["kn_a"], "preferredRemote": true},
-          "employmentTypes": {"preferredEmploymentTypes": ["et_a"]},
-          "experience": {"experienceYears": 7}
+          "employmentTypes": {"preferredEmploymentTypes": ["et_a"]}
         }
         """;
 
@@ -180,7 +178,6 @@ public class MatchPreferencesTests(ApiFactory factory)
         ["preferredMunicipalities"] = """["kn_a"]""",
         ["preferredRemote"] = "true",
         ["preferredEmploymentTypes"] = """["et_a"]""",
-        ["experienceYears"] = "7",
     };
 
     private static readonly Dictionary<string, string> NothingWritten = new();
@@ -207,9 +204,9 @@ public class MatchPreferencesTests(ApiFactory factory)
         }
     }
 
-    private async Task SeedAllFivePartsAsync(CancellationToken ct)
+    private async Task SeedAllFourPartsAsync(CancellationToken ct)
     {
-        (await PatchAsync(AllFiveParts, ct)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await PatchAsync(AllFourParts, ct)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
         await ShouldHoldAsync(NothingWritten, ct);
     }
 
@@ -236,9 +233,6 @@ public class MatchPreferencesTests(ApiFactory factory)
         "employmentTypes" => (
             """{"employmentTypes":{"preferredEmploymentTypes":["et_z"]}}""",
             new() { ["preferredEmploymentTypes"] = """["et_z"]""" }),
-        "experience" => (
-            """{"experience":{"experienceYears":12}}""",
-            new() { ["experienceYears"] = "12" }),
         _ => throw new ArgumentOutOfRangeException(nameof(part), part, null),
     };
 
@@ -247,7 +241,7 @@ public class MatchPreferencesTests(ApiFactory factory)
     {
         var ct = TestContext.Current.CancellationToken;
         await AuthenticateAsync(ct);
-        await SeedAllFivePartsAsync(ct);
+        await SeedAllFourPartsAsync(ct);
 
         var response = await _client.PutAsJsonAsync(PatchPath, Body(occupationGroups: ["grp_c"]), ct);
 
@@ -260,7 +254,7 @@ public class MatchPreferencesTests(ApiFactory factory)
     {
         var ct = TestContext.Current.CancellationToken;
         await AuthenticateAsync(ct);
-        await SeedAllFivePartsAsync(ct);
+        await SeedAllFourPartsAsync(ct);
         (await GetProfileAsync(ct)).GetProperty("hasStatedDesiredOccupation").GetBoolean().ShouldBeTrue();
 
         var response = await _client.PatchAsJsonAsync(PatchPath, Body(), ct);
@@ -275,7 +269,6 @@ public class MatchPreferencesTests(ApiFactory factory)
             ["preferredMunicipalities"] = "[]",
             ["preferredRemote"] = "false",
             ["preferredEmploymentTypes"] = "[]",
-            ["experienceYears"] = "null",
         }, ct);
         (await GetProfileAsync(ct)).GetProperty("hasStatedDesiredOccupation").GetBoolean().ShouldBeFalse();
     }
@@ -285,13 +278,12 @@ public class MatchPreferencesTests(ApiFactory factory)
     [InlineData("""{"skills":{"preferredSkills":["sk_z"],"preferredSkill":[]}}""")]
     [InlineData("""{"locations":{"preferredRegions":[],"preferredMunicipalities":[],"preferredRemote":false,"preferedRemote":true}}""")]
     [InlineData("""{"employmentTypes":{"preferredEmploymentTypes":[],"preferredEmploymentType":[]}}""")]
-    [InlineData("""{"experience":{"experienceYears":12,"experianceYears":3}}""")]
     [InlineData("""{"occupations":{"preferredOccupationGroups":["grp_a"],"preferredOccupationExperience":[{"conceptId":"grp_a","yeers":2}]}}""")]
     public async Task PATCH_match_preferences_with_a_misspelled_nested_member_returns_400_and_writes_nothing(string body)
     {
         var ct = TestContext.Current.CancellationToken;
         await AuthenticateAsync(ct);
-        await SeedAllFivePartsAsync(ct);
+        await SeedAllFourPartsAsync(ct);
 
         var response = await PatchAsync(body, ct);
 
@@ -314,12 +306,11 @@ public class MatchPreferencesTests(ApiFactory factory)
     [InlineData("skills")]
     [InlineData("locations")]
     [InlineData("employmentTypes")]
-    [InlineData("experience")]
     public async Task PATCH_match_preferences_with_one_part_returns_204_and_changes_only_that_part(string part)
     {
         var ct = TestContext.Current.CancellationToken;
         await AuthenticateAsync(ct);
-        await SeedAllFivePartsAsync(ct);
+        await SeedAllFourPartsAsync(ct);
         var (body, written) = OnePart(part);
 
         var response = await PatchAsync(body, ct);
@@ -333,7 +324,7 @@ public class MatchPreferencesTests(ApiFactory factory)
     {
         var ct = TestContext.Current.CancellationToken;
         await AuthenticateAsync(ct);
-        await SeedAllFivePartsAsync(ct);
+        await SeedAllFourPartsAsync(ct);
 
         var response = await PatchAsync("{}", ct);
 
@@ -346,10 +337,10 @@ public class MatchPreferencesTests(ApiFactory factory)
     {
         var ct = TestContext.Current.CancellationToken;
         await AuthenticateAsync(ct);
-        await SeedAllFivePartsAsync(ct);
+        await SeedAllFourPartsAsync(ct);
 
         var response = await PatchAsync(
-            """{"preferredOccupationGroups":["grp_c"],"preferredRegions":["reg_z"],"preferredEmploymentTypes":["et_z"],"preferredMunicipalities":["kn_z"],"preferredSkills":["sk_z"],"experienceYears":12,"preferredOccupationExperience":[],"preferredRemote":false}""",
+            """{"preferredOccupationGroups":["grp_c"],"preferredRegions":["reg_z"],"preferredEmploymentTypes":["et_z"],"preferredMunicipalities":["kn_z"],"preferredSkills":["sk_z"],"preferredOccupationExperience":[],"preferredRemote":false}""",
             ct);
 
         response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
@@ -362,10 +353,10 @@ public class MatchPreferencesTests(ApiFactory factory)
     {
         var ct = TestContext.Current.CancellationToken;
         await AuthenticateAsync(ct);
-        await SeedAllFivePartsAsync(ct);
+        await SeedAllFourPartsAsync(ct);
 
         var response = await PatchAsync(
-            """{"skills":{"preferredSkills":["sk_z"]},"experienceYears":12}""",
+            """{"skills":{"preferredSkills":["sk_z"]},"preferredRegions":["reg_z"]}""",
             ct);
 
         response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
@@ -378,7 +369,7 @@ public class MatchPreferencesTests(ApiFactory factory)
     {
         var ct = TestContext.Current.CancellationToken;
         await AuthenticateAsync(ct);
-        await SeedAllFivePartsAsync(ct);
+        await SeedAllFourPartsAsync(ct);
 
         var response = await PatchAsync(
             """{"locations":{"preferredRegions":["reg_z"],"preferredMunicipalities":["kn_z"]}}""", ct);
@@ -387,30 +378,22 @@ public class MatchPreferencesTests(ApiFactory factory)
         await ShouldHoldAsync(NothingWritten, ct);
     }
 
-    [Fact]
-    public async Task PATCH_match_preferences_with_an_empty_experience_part_returns_400_and_keeps_the_years()
+    // #2516 — the general years are retired: the profile does not carry them, and a client that still
+    // sends the part is refused as a whole, so the valid part beside it is not written either.
+    [Theory]
+    [InlineData("""{"experience":{"experienceYears":12}}""")]
+    [InlineData("""{"skills":{"preferredSkills":["sk_z"]},"experience":{"experienceYears":12}}""")]
+    public async Task PATCH_match_preferences_with_the_retired_experience_part_returns_400_and_writes_nothing(string body)
     {
         var ct = TestContext.Current.CancellationToken;
         await AuthenticateAsync(ct);
-        await SeedAllFivePartsAsync(ct);
+        await SeedAllFourPartsAsync(ct);
 
-        var response = await PatchAsync("""{"experience":{}}""", ct);
+        var response = await PatchAsync(body, ct);
 
         response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         await ShouldHoldAsync(NothingWritten, ct);
-    }
-
-    [Fact]
-    public async Task PATCH_match_preferences_with_experienceYears_null_returns_204_and_clears_the_years()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        await AuthenticateAsync(ct);
-        await SeedAllFivePartsAsync(ct);
-
-        var response = await PatchAsync("""{"experience":{"experienceYears":null}}""", ct);
-
-        response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
-        await ShouldHoldAsync(new Dictionary<string, string> { ["experienceYears"] = "null" }, ct);
+        (await GetProfileAsync(ct)).TryGetProperty("experienceYears", out _).ShouldBeFalse();
     }
 
     [Fact]
@@ -418,7 +401,7 @@ public class MatchPreferencesTests(ApiFactory factory)
     {
         var ct = TestContext.Current.CancellationToken;
         await AuthenticateAsync(ct);
-        await SeedAllFivePartsAsync(ct);
+        await SeedAllFourPartsAsync(ct);
 
         var response = await PatchAsync("""{"skills":{}}""", ct);
 
@@ -432,7 +415,7 @@ public class MatchPreferencesTests(ApiFactory factory)
     {
         var ct = TestContext.Current.CancellationToken;
         await AuthenticateAsync(ct);
-        await SeedAllFivePartsAsync(ct);
+        await SeedAllFourPartsAsync(ct);
 
         var response = await PatchAsync("""{"skills":{"preferredSkills":null}}""", ct);
 
@@ -446,7 +429,7 @@ public class MatchPreferencesTests(ApiFactory factory)
     {
         var ct = TestContext.Current.CancellationToken;
         await AuthenticateAsync(ct);
-        await SeedAllFivePartsAsync(ct);
+        await SeedAllFourPartsAsync(ct);
 
         var response = await PatchAsync(
             """{"occupations":{"preferredOccupationGroups":["grp_a","grp_c"]}}""", ct);
@@ -461,40 +444,6 @@ public class MatchPreferencesTests(ApiFactory factory)
             ct);
     }
 
-    // The setup rail's four parts, with no experience part, must keep the stated years.
-    [Fact]
-    public async Task PATCH_match_preferences_with_the_rails_four_parts_leaves_experienceYears_untouched()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        await AuthenticateAsync(ct);
-        await SeedAllFivePartsAsync(ct);
-
-        var response = await PatchAsync(
-            """
-            {
-              "occupations": {"preferredOccupationGroups": ["grp_c"], "preferredOccupationExperience": [{"conceptId": "grp_c", "years": 2}]},
-              "skills": {"preferredSkills": ["sk_z"]},
-              "locations": {"preferredRegions": ["reg_z"], "preferredMunicipalities": ["kn_z"], "preferredRemote": false},
-              "employmentTypes": {"preferredEmploymentTypes": ["et_z"]}
-            }
-            """,
-            ct);
-
-        response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
-        await ShouldHoldAsync(
-            new Dictionary<string, string>
-            {
-                ["preferredOccupationGroups"] = """["grp_c"]""",
-                ["preferredOccupationExperience"] = """[{"conceptId":"grp_c","years":2}]""",
-                ["preferredSkills"] = """["sk_z"]""",
-                ["preferredRegions"] = """["reg_z"]""",
-                ["preferredMunicipalities"] = """["kn_z"]""",
-                ["preferredRemote"] = "false",
-                ["preferredEmploymentTypes"] = """["et_z"]""",
-            },
-            ct);
-    }
-
     // The validator checks each years entry on its own and leaves the subset rule to the domain, so this
     // 400 is the handler's failure through ToProblemResult, and the valid skills part beside it lands
     // nowhere.
@@ -503,7 +452,7 @@ public class MatchPreferencesTests(ApiFactory factory)
     {
         var ct = TestContext.Current.CancellationToken;
         await AuthenticateAsync(ct);
-        await SeedAllFivePartsAsync(ct);
+        await SeedAllFourPartsAsync(ct);
 
         var response = await PatchAsync(
             """{"skills":{"preferredSkills":["sk_z"]},"occupations":{"preferredOccupationGroups":["grp_c"],"preferredOccupationExperience":[{"conceptId":"grp_not_chosen","years":3}]}}""",
@@ -521,7 +470,7 @@ public class MatchPreferencesTests(ApiFactory factory)
     {
         var ct = TestContext.Current.CancellationToken;
         await AuthenticateAsync(ct);
-        await SeedAllFivePartsAsync(ct);
+        await SeedAllFourPartsAsync(ct);
 
         var response = await PatchAsync(
             """{"occupations":{"preferredOccupationGroups":["grp_a"],"preferredOccupationExperience":[null,{"conceptId":"grp_a","years":4}]}}""",

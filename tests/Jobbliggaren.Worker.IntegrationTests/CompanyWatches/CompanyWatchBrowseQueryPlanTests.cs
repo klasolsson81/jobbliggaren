@@ -2,6 +2,7 @@ using System.Text.RegularExpressions;
 using Jobbliggaren.Application.CompanyRegister.Abstractions;
 using Jobbliggaren.Application.CompanyWatches.Abstractions;
 using Jobbliggaren.Application.CompanyWatches.Queries;
+using Jobbliggaren.Application.Matching.Jobs.BackgroundMatching;
 using Jobbliggaren.Domain.Common;
 using Jobbliggaren.Domain.CompanyWatches;
 using Jobbliggaren.Domain.JobAds;
@@ -764,6 +765,31 @@ public class CompanyWatchBrowseQueryPlanTests(WorkerTestFixture fixture)
     }
 
     [Fact]
+    public async Task NewAdIdScan_ReadsNoFurtherThanTheMemberSetReaches_AndSaysHowFar()
+    {
+        // ADR 0216: the run saw the ads committed when it started, so the read ends the settle window before it.
+        var ct = TestContext.Current.CancellationToken;
+        await using var ctx = await SeededContextWithAdsAsync(ct);
+        var at = await SpreadProbeAdCreatedAtAsync(ctx, ct);
+        var settle = BackgroundMatchingJob.IngestSettleWindow;
+        var port = PortFor(ctx.Db);
+
+        // The set reaches exactly to the 3rd ad's instant, inside a window that ends at the 5th's.
+        await RunMaterialiserAsAtAsync(at[2] + settle, ct);
+        var cut = await port.ScanNewActiveAdIdsAsync(ctx.CriterionId, ctx.Fingerprint, at[0], at[4], ct);
+
+        cut.Ids.ShouldBe([await ProbeAdIdAsync(ctx, 2, ct), await ProbeAdIdAsync(ctx, 3, ct)]);
+        cut.ReadThrough.ShouldBe(at[2]);
+
+        // A set that reaches past the window leaves the window's own end.
+        await RunMaterialiserAsAtAsync(at[4] + settle, ct);
+        var whole = await port.ScanNewActiveAdIdsAsync(ctx.CriterionId, ctx.Fingerprint, at[0], at[3], ct);
+
+        whole.Ids!.Count.ShouldBe(3);
+        whole.ReadThrough.ShouldBe(at[3]);
+    }
+
+    [Fact]
     public async Task NewAdIdScan_ReturnsAnHonestEmptySet_WhenTheWindowHoldsNoAd()
     {
         var ct = TestContext.Current.CancellationToken;
@@ -819,6 +845,7 @@ public class CompanyWatchBrowseQueryPlanTests(WorkerTestFixture fixture)
         var ct = TestContext.Current.CancellationToken;
         await using var ctx = await SeededContextWithAdsAsync(ct);
         var broadSpec = CompanyWatchCriteriaSpec.Create([ProbeSni, FillerSni], [SeededKommun]).Value;
+        await MemberAds.SeedOnePerCompanyAsync(_fixture.Services, ct);
         var broad = await SeedCriterionAsync([ProbeSni, FillerSni], [SeededKommun], ct);
         await RunMaterialiserAsync(ct);
         var now = DateTimeOffset.UtcNow;
@@ -1196,6 +1223,7 @@ public class CompanyWatchBrowseQueryPlanTests(WorkerTestFixture fixture)
         SeededRows.ShouldBeGreaterThan(CompanyWatchCriterionMember.MaxPerCriterion,
             "fixturen måste vara bredare än grinden, annars mäter testet ingen vägran");
 
+        await MemberAds.SeedOnePerCompanyAsync(_fixture.Services, ct);
         var broad = await SeedCriterionAsync([ProbeSni, FillerSni], [SeededKommun], ct);
         await RunMaterialiserAsync(ct);
 
@@ -1388,6 +1416,7 @@ public class CompanyWatchBrowseQueryPlanTests(WorkerTestFixture fixture)
 
         var broadSpec = CompanyWatchCriteriaSpec.Create([ProbeSni, FillerSni], [SeededKommun]).Value;
         var broadFingerprint = CriteriaFingerprint.Of(broadSpec);
+        await MemberAds.SeedOnePerCompanyAsync(_fixture.Services, ct);
         var broad = await SeedCriterionAsync([ProbeSni, FillerSni], [SeededKommun], ct);
 
         var port = PortFor(ctx.Db);
@@ -1447,6 +1476,7 @@ public class CompanyWatchBrowseQueryPlanTests(WorkerTestFixture fixture)
 
         var broadSpec = CompanyWatchCriteriaSpec.Create([ProbeSni, FillerSni], [SeededKommun]).Value;
         var broadFingerprint = CriteriaFingerprint.Of(broadSpec);
+        await MemberAds.SeedOnePerCompanyAsync(_fixture.Services, ct);
         var criterionId = await SeedCriterionAsync([ProbeSni, FillerSni], [SeededKommun], ct);
         await RunMaterialiserAsync(ct);
 
@@ -1487,7 +1517,7 @@ public class CompanyWatchBrowseQueryPlanTests(WorkerTestFixture fixture)
         await RunMaterialiserAsync(ct);
         var healed = await port.CountActiveAdsAsync(criterionId, narrowedFingerprint, 10_000, ct);
         healed.State.ShouldBe(CriterionMaterialisationState.Materialised);
-        healed.Count.ShouldBe(AdRows);
+        healed.Count.ShouldBe(AdRows + ProbeMatches - 1, "the other probe company has the one ad given to it above");
     }
 
     /// <summary>
@@ -1549,7 +1579,8 @@ public class CompanyWatchBrowseQueryPlanTests(WorkerTestFixture fixture)
             + "'https://example.com/jobs/' || i, 'Platsbanken', 'Platsbanken', 'ext-' || i, "
             + "jsonb_build_object(), 'Active', now() - (i || ' days')::interval, "
             + "now() + interval '60 days', "
-            + "now(), false, '" + AdOrgNr + "' "
+            // Ingested before the run below by more than the settle window, so the scan may read them.
+            + "now() - interval '10 minutes', false, '" + AdOrgNr + "' "
             + "FROM generate_series(1, " + probeAds + ") AS i;";
         await ctx.Db.Database.ExecuteSqlRawAsync(seed, ct);
 

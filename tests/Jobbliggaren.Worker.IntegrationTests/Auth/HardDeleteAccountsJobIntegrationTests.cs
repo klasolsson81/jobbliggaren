@@ -22,6 +22,7 @@ using Jobbliggaren.Infrastructure.Auth.ExternalLogins;
 using Jobbliggaren.Infrastructure.Identity;
 using Jobbliggaren.Infrastructure.Persistence;
 using Jobbliggaren.Worker.IntegrationTests.Common;
+using Jobbliggaren.Worker.IntegrationTests.CompanyWatches;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -868,6 +869,9 @@ $fn$ LANGUAGE plpgsql;";
                         ARRAY['62010'], false, '1', 'Active', now(), now());
                 """, ct);
         }
+
+        // Only a company with an Active ad is a member (ADR 0216).
+        await MemberAds.SeedOnePerCompanyAsync(_fixture.Services, ct, "5560000001");
 
         // #1681 — the ids THIS test owns. The counts below are scoped to them rather than
         // taken over the whole table: the Worker fixture shares one database across the collection,

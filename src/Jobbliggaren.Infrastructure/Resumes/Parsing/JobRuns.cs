@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Jobbliggaren.Domain.Resumes.Parsing;
 
 namespace Jobbliggaren.Infrastructure.Resumes.Parsing;
@@ -5,47 +6,92 @@ namespace Jobbliggaren.Infrastructure.Resumes.Parsing;
 /// <summary>
 /// The sentences a run of lines opens with above a job's header (#2556). A job's title may end in a full stop too, and
 /// nothing in the text tells the two apart, so the lines below must say it: they are taken off only when what is left
-/// opens with a role and an employer the vocabularies know.
+/// opens with a role and an employer the vocabularies know, and the field reader gives the job those two names.
 /// </summary>
 internal static class JobRuns
 {
+    // The role, the employer and the period.
+    private const int LinesOfAHeader = 3;
+
     /// <summary>
     /// How many sentences the run opens with above its first job, or null when it opens with none or when one of them
-    /// may be that job's own title or header.
+    /// may be that job's own title or header. <paramref name="isCut"/> says that the jobs below are cut apart, as in a
+    /// section of one run; elsewhere the run is one job. A section that is read for its middle dots is left as it is: it
+    /// is read twice, and the two readings are weighed against each other for the whole CV.
     /// </summary>
     internal static int? SentencesAboveTheHeader(
-        IReadOnlyList<CvLine> run, string? excludedName, EntryVocabulary vocabulary)
+        IReadOnlyList<CvLine> run, string? excludedName, EntryVocabulary vocabulary, bool isCut)
     {
         ArgumentNullException.ThrowIfNull(run);
 
-        return EducationRuns.SentencesAboveTheHeader(run, excludedName, vocabulary) is { } sentences
-            && !run.Take(sentences).Any(line => IsANameOrAHeader(line.Text, vocabulary))
-            && (DatePatterns.IsDateOnlyLine(run[sentences].Text)
-                ? OpensWithAPeriodAndItsJob(run, sentences, vocabulary)
-                : AreARoleAndItsEmployer(run[sentences].Text, run[sentences + 1].Text, vocabulary))
-                    ? sentences
-                    : null;
+        if (run is [{ Row: >= 0 }, ..]
+            || EducationRuns.SentencesAboveTheHeader(run, excludedName, vocabulary) is not { } sentences
+            || run.Take(sentences).Any(line => IsANameOrAHeader(line.Text, vocabulary)))
+        {
+            return null;
+        }
+
+        CvLine[] below = [.. run.Skip(sentences)];
+        IReadOnlyList<IReadOnlyList<CvLine>> jobs =
+            isCut && EntryBoundaries.Split(below, excludedName, vocabulary) is { } split ? split.Entries : [below];
+        return TryReadNames(run[sentences - 1].Text, jobs, vocabulary, out var role, out var employer)
+            && HeadingDrivenResumeSegmenter.NamesOfTheEntry(jobs[0], vocabulary) == (role, employer)
+                ? sentences
+                : null;
     }
 
-    // "Personlig assistent." and "Testledare - Exempelskolan." are a title and a header with a stray mark. A school is
-    // read as the employer with its mark ("Högskolan i Exempelstad."), and stays one.
+    // "Personlig assistent." and "Testledare - Exempelskolan." are a title and a header with a stray mark, and so is a
+    // line that opens with a role: "Butiksbiträde, kassa m.m.", "Testledare vid Exempelskolan.". A school is read as the
+    // employer with its mark ("Högskolan i Exempelstad."), and stays one. A middle dot is asked for because a CV whose dots
+    // cannot be read is read once more as it stands.
     private static bool IsANameOrAHeader(string line, EntryVocabulary vocabulary) =>
-        vocabulary.Dotted.NamesARole(WithoutItsMark(line), ParsedSectionKind.Experience)
+        vocabulary.Dotted.OpensWithAKnownRole(WithoutItsMark(line))
+        || vocabulary.Dotted.NamesARole(WithoutItsMark(line), ParsedSectionKind.Experience)
         || IsAnEmployer(line, vocabulary)
         || DottedHeader.HoldsADot(line)
         || CvLineShapes.TryReadEntryFields(line, out _, out _, out _);
 
-    // "2020 – 2023" over "Testledare - Prov AB". A line that can be split may be the header of the period below it
-    // ("Testare, Exempelskolan."), and a header with a date below it has that one.
-    private static bool OpensWithAPeriodAndItsJob(IReadOnlyList<CvLine> run, int period, EntryVocabulary vocabulary) =>
-        !CvLineShapes.TryReadHeaderFields(WithoutItsMark(run[period - 1].Text), out _, out _, out _)
-        && CvLineShapes.TryReadHeaderFields(run[period + 1].Text, out var first, out var second, out _)
-        && AreARoleAndItsEmployer(first, second, vocabulary)
-        && (period + 2 == run.Count || !EntryBoundaries.IsDated(run[period + 2].Text));
+    // The first job's role and employer, on a line each or, below a period, on one line.
+    private static bool TryReadNames(
+        string sentence, IReadOnlyList<IReadOnlyList<CvLine>> jobs, EntryVocabulary vocabulary,
+        [NotNullWhen(true)] out string? role, [NotNullWhen(true)] out string? employer)
+    {
+        role = employer = null;
+        if (jobs[0] is not [var top, var below, ..])
+            return false;
 
-    private static bool AreARoleAndItsEmployer(string first, string second, EntryVocabulary vocabulary) =>
-        (vocabulary.Dotted.NamesARole(first, ParsedSectionKind.Experience) && IsAnEmployer(second, vocabulary))
-        || (IsAnEmployer(first, vocabulary) && vocabulary.Dotted.NamesARole(second, ParsedSectionKind.Experience));
+        if (!DatePatterns.IsDateOnlyLine(top.Text))
+        {
+            // A second period in a job is that of a job which was not cut from it, and would be in no field and no text.
+            return !jobs.Any(job => job.Skip(LinesOfAHeader).Any(line => IsAPeriod(line.Text)))
+                && AreARoleAndItsEmployer(top.Text, below.Text, vocabulary, out role, out employer);
+        }
+
+        return PeriodsStandAboveTheirJobs(sentence, jobs)
+            && CvLineShapes.TryReadHeaderFields(below.Text, out var first, out var second, out _)
+            && AreARoleAndItsEmployer(first, second, vocabulary, out role, out employer);
+    }
+
+    // "2020 – 2023" over "Testledare - Prov AB". The sentence may be the header of the period below it ("Testare,
+    // Exempelskolan."), and then each job's date is the one below it. So the sentence must not split into two fields, the
+    // next period must not stand directly below the first header, and no job may hold a second date, of any kind: it is
+    // that job's own, or that of a job which was not cut from it.
+    private static bool PeriodsStandAboveTheirJobs(string sentence, IReadOnlyList<IReadOnlyList<CvLine>> jobs) =>
+        !CvLineShapes.TryReadHeaderFields(WithoutItsMark(sentence), out _, out _, out _)
+        && (jobs.Count == 1 || jobs[0].Count > 2)
+        && !jobs.Any(job => job.Skip(1).Any(line => DottedHeader.HoldsADate(line.Text)));
+
+    private static bool AreARoleAndItsEmployer(
+        string first, string second, EntryVocabulary vocabulary,
+        [NotNullWhen(true)] out string? role, [NotNullWhen(true)] out string? employer)
+    {
+        (role, employer) = IsAnEmployer(second, vocabulary) ? (first, second) : (second, first);
+        return vocabulary.Dotted.NamesARole(role, ParsedSectionKind.Experience) && IsAnEmployer(employer, vocabulary);
+    }
+
+    // The lines EntryDescription leaves out of a job's text ("2014 – 2017", "2014 till 2017").
+    private static bool IsAPeriod(string line) =>
+        DatePatterns.IsDateOnlyLine(line) || PeriodParser.TryParse(line, out _, out _, out _);
 
     // The name alone or with its town.
     private static bool IsAnEmployer(string text, EntryVocabulary vocabulary) =>

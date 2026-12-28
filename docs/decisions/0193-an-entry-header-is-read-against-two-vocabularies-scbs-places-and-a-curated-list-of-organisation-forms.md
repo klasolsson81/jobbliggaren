@@ -450,26 +450,42 @@ Additive. It replaces one sentence of ADR 0194's amendment of 2026-12-25 (#2358)
 **The rule** (`JobRuns`). The sentences a run opens with, as ADR 0194 defines them, are set aside when no entry can be read with them in place, one can be read directly below them, and:
 
 - the role and the employer of that entry are both known: one is the name of an occupation (`OccupationTitles`, without a leading form of employment or seniority), the other names one organisation or school and nothing else, or an organisation and its town,
-- none of the sentences is itself the name of an occupation ("Personlig assistent."), a university or a högskola ("Högskolan i Exempelstad.", read as the employer with its mark), a header split by a dash or a bar ("Testledare - Exempelskolan."), or a line with a middle dot,
-- where a period stands directly below them ("2017 – 2020" / "Testledare - Prov AB"), the last of them cannot be split into two fields by any separator, and no dated line stands directly below the header, because the period may then be the sentence's and the header the next job's.
+- the field reader gives the entry exactly those two names. "Prov AB - Göteborg" above "Testledare" is an employer and its town, and the field reader splits that line in two. Today's reading has the employer right, so it stays,
+- none of the sentences is a name or a header itself: it does not open with the name of an occupation ("Personlig assistent.", "Butiksbiträde, kassa m.m.", "Testledare vid Exempelskolan."), it is no school whose first word says so ("Högskolan i Exempelstad.", read as the employer with its mark on), and no header split by a dash or a bar ("Testledare - Exempelskolan.") or with a middle dot,
+- where a period stands directly below them ("2017 – 2020" / "Testledare - Prov AB"), the last of them cannot be split into two fields by any separator, no dated line stands directly below the header, and no job below holds a date of any kind besides its own. The period may otherwise be the sentence's, and the date the header's,
+- in the other form no job below holds a second line that is only a period. That is the period of a job which was not cut from it, and it would be in no field and in no text,
+- the job section is not read for its middle dots, as one that holds a dot is unless every dot of the CV is left. Such a section is read twice, and the dots of the whole CV are read or left together. With the rule on, a CV that is saved today was held back because a job under Erfarenhet kept a dot in its employer and the degree under Utbildning needed its own.
 
 Sentences above the section's first job are the section's text. Above a later one, after a blank line, they are that job's description, as D3's rules 2 and 3 say.
 
-**Measured** (`SentencesAboveAJobMeasurementTests`, every CV, each field on its own). 47,880 CVs, with none, one or two sentences or one without a full stop, five titles of which one is known and three end in a full stop, seven employers of which three are known, and 19 orders of the lines. The rule can help only where both names are known, so the numbers show that nothing else moves, not how common the case is:
+**Measured** (`SentencesAboveAJobMeasurementTests`, every CV, each field on its own). 116,640 CVs, with none, one or two sentences or one without a full stop, six titles of which one is known and four end in a full stop, nine employers of which five are known, and 30 orders of the lines, some with a second role in the header and some with later jobs in another form. The rule can help only where both names are known, so the numbers show what moves in these layouts, not how common the case is:
 
 | | before | now |
 |---|---|---|
-| titles and employers that are right in a saved CV | 122,649 | 123,408 |
-| CVs with more of them right | | 276 |
-| CVs where one that was right no longer is | | 0 |
-| CVs with a wrong one more | | 0 |
-| CVs held back that are now saved | | 39 |
+| titles and employers that are right in a saved CV | 295,432 | 297,350 |
+| CVs with more of them right and none lost | | 924 |
+| CVs where one that was right no longer is | | 45 |
+| CVs with a wrong one more | | 293 |
+| CVs held back that are now saved | | 153 |
 | CVs saved that are now held back | | 0 |
+
+- The 45 are the first limit below. All of them write a second, known role in the header. In 27 the employer is right instead.
+- The 293 are 213 with that second role and 80 where a later job is written in another form (the second limit).
+- In 30 of the 153, later jobs that name no employer are kept as the section's text and are no jobs. Without the sentence they are read so too.
+- The earlier code was run on the same CVs on 2026-12-28 and gave the same readings as the test's own "before".
+
+The counts say nothing about a layout that is not generated: a middle dot elsewhere than in a job's header, an education in another form, a Word list or a year in the text.
 
 **Known limits.** Each is a row in `JobRunsTests`.
 
+- A title that ends in a full stop is read as before, except one that opens with no known role and stands above a known role and a known employer, in either order: the known role is then the title ("Ansvarig för test och kvalitet." / "Prov AB" / "Testledare" / "2017 – 2020"). A unit the occupation list holds is a known role ("IT-support", "Boendestöd"). The same goes for such a title above a period and a job in one line with no date of its own. An employer above a role and a client ("Exempels kommun." / "Testledare" / "Prov AB") is set aside in the same way, and so is a university whose first word does not say that it is one ("Exempels universitet."). The line is kept as text.
+- A later job that is written in another form than the first is read as it is without the sentence, which can be wrong: "Testade system" / "Butiksbiträde" / "2014 – 2017" is a job called "Testade system".
+- Sentences above a later job may belong to the job above them. Nothing in the text says which, and they become the text of the one below.
+- Only two forms are read: the role and the employer on a line each directly above a range, and a range directly above both on one line. Not read, among others: a role or an employer that itself ends in a full stop, a town between the employer and the range, a single year, a job with no period, a sentence that opens with a list mark or holds a dash or a bar, and above a range also a sentence with a comma, " på " or " hos " and a job whose text holds a year.
 - Not read: a sentence that does not end in a full stop, a question mark or an exclamation mark ("Ledde testarbetet i två projekt"), nor any sentence above such a line.
 - Not read: sentences above an employer no vocabulary knows, in either order ("Testledare" / "Exempel Cars", "Exempel Cars" / "Testledare"), or a role none knows ("Dataövningsansvarig" / "Prov AB"). Where the unknown employer stands first, today's reading has the employer right and the sentence as the title. Setting the sentence aside would swap the two names.
-- A title that ends in a full stop is read as before. The exception is one no vocabulary knows above a known employer and a known role ("Ansvarig för test och kvalitet." / "Prov AB" / "Testledare" / "2017 – 2020"): the known role is then the title. So is an employer above a role and a client ("Exempels kommun." / "Testledare" / "Prov AB"), which was read as the title before.
 - Not read: sentences above a period, a header and the next period with no text between them.
-- "Heltid" is still read as the employer in "Montör · Heltid" above a period. A list of forms of employment was tried and left out: with it, CVs that are saved today were held back.
+- Not read: sentences above jobs where a later one stays in the text of the one above it, below a period or without an employer.
+- Not read: sentences in a job section with a middle dot in it, also where the dot stands in a job's text.
+- A Word list with a loose line, under a job whose employer opens in lower case ("eProv AB"), is read as an entry of its own (#2465). So it is with a sentence above the job. Before the rule it was the job's text there, because the role was taken for the employer.
+- "Heltid" is still read as the employer in "Montör, Heltid" above a period. A list of forms of employment was tried and left out: with it, CVs that are saved today were held back.

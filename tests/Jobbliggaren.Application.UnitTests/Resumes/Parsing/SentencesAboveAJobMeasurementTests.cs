@@ -12,13 +12,16 @@ namespace Jobbliggaren.Application.UnitTests.Resumes.Parsing;
 /// <summary>
 /// #2556, ADR 0193: how many invented CVs with sentences above a job's title are saved better and worse than before
 /// <see cref="JobRuns"/>. Each CV is read twice, as it is and with a semicolon for the full stop at the end of a line. A
-/// semicolon ends no sentence, so the second reading is the one the CV had before the rule. A field counts on its own: a
-/// title or an employer that stood right beside its period and no longer does is worse, whatever else is won.
+/// semicolon ends no sentence, so the second reading stands for the one the CV had before the rule. It is this code's own
+/// reading and not the earlier code's. On 2026-12-28 the two were compared for every CV here and were the same. That does not
+/// hold for a line that names an organisation and ends in a full stop. A field counts on its own: a title or an employer that
+/// stood right beside its period and no longer does is worse, whatever else is won. The counts say nothing about a layout that
+/// is not generated here, as a middle dot elsewhere than in a job's header, an education in another form or a Word list.
 /// </summary>
 public class SentencesAboveAJobMeasurementTests
 {
-    // Every CV, for the numbers in the ADR: 1. Here every 5th of the 47 880. Both answers stand below.
-    private const int Every = 5;
+    // Every CV, for the numbers in the ADR: 1. Here every 13th of the 116 640. Both answers stand below.
+    private const int Every = 13;
 
     private readonly HeadingDrivenResumeSegmenter _segmenter = CvParsingLexiconFixture.Segmenter();
 
@@ -32,13 +35,19 @@ public class SentencesAboveAJobMeasurementTests
         ["Ledde testarbetet i två projekt"],
     ];
 
-    // Two plain titles, of which the vocabulary knows the first, and three that end in a full stop themselves.
+    // Two plain titles, of which the vocabulary knows the first, and four that end in a full stop themselves.
     private static readonly string[] Titles =
-        ["Testledare", "Dataövningsansvarig", "Personlig assistent.", "Ansvarig för test och kvalitet.", "Butiksbiträde, kassa m.m."];
+    [
+        "Testledare", "Dataövningsansvarig", "Personlig assistent.", "Ansvarig för test och kvalitet.", "Butiksbiträde, kassa m.m.",
+        "Testledare vid Exempelskolan.",
+    ];
 
-    // Three the vocabularies know and four they do not.
+    // Five the vocabularies know, two of them with a town the field reader does not keep, and four they do not.
     private static readonly string[] Employers =
-        ["Prov AB", "Prov AB, Göteborg", "Exempels kommun", "Exempel Cars", "Nordprov, Malmö", "Kommunen", "Exempelskolan."];
+    [
+        "Prov AB", "Prov AB, Göteborg", "Exempels kommun", "Exempel Cars", "Nordprov, Malmö", "Kommunen", "Exempelskolan.",
+        "Prov AB - Göteborg", "Prov AB | Göteborg",
+    ];
 
     // A job's lines, "T" for its title, "O" for its employer and "P" for its period. The first is the job with the sentences
     // above it, the second the other jobs when they are written in another way.
@@ -48,6 +57,11 @@ public class SentencesAboveAJobMeasurementTests
         ("T, O/P", ""), ("T - O/P", ""), ("T - O P", ""), ("T · O/P", ""), ("P/T - O", ""), ("P/T, O", ""),
         ("T/O/Stockholm/P", ""), ("T/Stockholm/O/P", ""), ("T/O/Hemtjänsten/P", ""), ("T/Hemtjänsten/O/P", ""),
         ("T/P", ""), ("T/P", "T, O/P"),
+
+        // A town below a header under its period, a second role, and jobs that are not all written in the same way.
+        ("P/T - O/Stockholm", ""), ("T/O/Säljare/P", ""), ("T/Säljare/O/P", ""),
+        ("T/P", "T, O P"), ("T/P", "T, O/Stockholm/P"), ("T/P", "T, O/(P)"),
+        ("T/O/P", "T/P"), ("O/T/P", "T/P"), ("T/O/P", "T/O/Stockholm/P"), ("O/T/P", "T/O/Stockholm/P"), ("T/O/P", "T, O/P"),
     ];
 
     // The first job, and one with a job above it.
@@ -65,29 +79,31 @@ public class SentencesAboveAJobMeasurementTests
     public void Promote_ACvWithSentencesAboveAJob_IsSavedAsCounted()
     {
         string[] every = [
-            "CVs: 47880",
-            "right fields before: 122649",
-            "right fields now: 123408",
-            "CVs with more right fields: 276",
-            "CVs with a right field lost: 0",
-            "CVs with a wrong field more: 0",
+            "CVs: 116640",
+            "right fields before: 295432",
+            "right fields now: 297350",
+            "CVs with more right fields: 924",
+            "CVs with a right field lost: 45",
+            "CVs with a wrong field more: 293",
             "CVs with a word lost: 0",
+            "CVs with a period lost: 30",
             "saved before, held back now: 0",
-            "held back before, saved now: 39",
+            "held back before, saved now: 153",
         ];
-        string[] every5th = [
-            "CVs: 9576",
-            "right fields before: 24572",
-            "right fields now: 24725",
-            "CVs with more right fields: 52",
-            "CVs with a right field lost: 0",
-            "CVs with a wrong field more: 0",
+        string[] every13th = [
+            "CVs: 8973",
+            "right fields before: 22722",
+            "right fields now: 22871",
+            "CVs with more right fields: 75",
+            "CVs with a right field lost: 3",
+            "CVs with a wrong field more: 24",
             "CVs with a word lost: 0",
+            "CVs with a period lost: 2",
             "saved before, held back now: 0",
-            "held back before, saved now: 8",
+            "held back before, saved now: 12",
         ];
 
-        Measure(Cvs().Where((_, i) => i % Every == 0)).ShouldBe(Every == 1 ? every : every5th);
+        Measure(Cvs().Where((_, i) => i % Every == 0)).ShouldBe(Every == 1 ? every : every13th);
     }
 
     private List<string> Measure(IEnumerable<Cv> cvs)
@@ -110,6 +126,7 @@ public class SentencesAboveAJobMeasurementTests
             $"CVs with a right field lost: {fields.Count(f => f.Lost > 0)}",
             $"CVs with a wrong field more: {read.Count(r => WrongFields(r.Cv, r.Now) > WrongFields(r.Cv, r.Was))}",
             $"CVs with a word lost: {read.Count(r => LosesAWord(r.Cv, r.Was, r.Now))}",
+            $"CVs with a period lost: {read.Count(r => PeriodsLost(r.Cv, r.Now) > (r.Was is null ? 0 : PeriodsLost(r.Cv, r.Was)))}",
             $"saved before, held back now: {read.Count(r => r.Was is not null && r.Now is null)}",
             $"held back before, saved now: {read.Count(r => r.Was is null && r.Now is not null)}",
         ];
@@ -207,6 +224,10 @@ public class SentencesAboveAJobMeasurementTests
         return cv.Lines.SelectMany(line => line.Split(' ', ',')).Where(word => word is not ("-" or "·")).Distinct()
             .Any(word => before.Contains(word, StringComparison.Ordinal) && !after.Contains(word, StringComparison.Ordinal));
     }
+
+    // The jobs of a saved CV whose period stands in no job. One that was held back had lost none.
+    private static int PeriodsLost(Cv cv, ResumeContent? saved) =>
+        saved is null ? 0 : cv.Jobs.Count(job => saved.Experiences.All(e => e.RawPeriod != job.Period));
 
     private static string AllText(ResumeContent content) => AsWritten(string.Join('\n',
     [

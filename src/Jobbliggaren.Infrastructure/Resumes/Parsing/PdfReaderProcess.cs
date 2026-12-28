@@ -27,10 +27,16 @@ public static class PdfReaderProcess
     public static int Run(CvFileKind kind, Func<IResumeSegmenter> segmenter)
     {
         // PdfPig and the extractor catch exceptions broadly and go on with what they have, running out of memory
-        // included. What they then return is a part of the document, so one such exception anywhere refuses the file.
+        // included. What they then return is a part of the document, so one such exception refuses the file, wherever it is
+        // thrown but in the earlier versions of a PDF: those are then reported as not read.
         var ranOutOfMemory = false;
+        PdfEarlierVersions.NoteOutOfMemory();
         AppDomain.CurrentDomain.FirstChanceException += (_, thrown) =>
-            ranOutOfMemory |= thrown.Exception is OutOfMemoryException;
+        {
+            // Never written back as false: two threads may be here at once.
+            if (thrown.Exception is OutOfMemoryException && !PdfEarlierVersions.NoteOutOfMemory())
+                Volatile.Write(ref ranOutOfMemory, true);
+        };
 
         OfferToBeKilledFirst();
         EndWithoutTheHost();

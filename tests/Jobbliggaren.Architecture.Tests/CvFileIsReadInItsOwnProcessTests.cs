@@ -12,9 +12,22 @@ public class CvFileIsReadInItsOwnProcessTests
     private const string Parsing = "Jobbliggaren.Infrastructure.Resumes.Parsing.";
 
     [Fact]
-    public void Only_the_extractor_and_the_layout_analyser_open_a_PDF() =>
+    public void Only_the_extractor_its_versions_and_the_layout_analyser_open_a_PDF() =>
         Users(method => method.DeclaringType.FullName == "UglyToad.PdfPig.PdfDocument" && method.Name == "Open")
-            .ShouldBe([Parsing + "PdfPigCvLayoutAnalyzer", Parsing + "PdfPigOpenXmlCvTextExtractor"], ignoreOrder: true);
+            .ShouldBe(
+                [Parsing + "PdfPigCvLayoutAnalyzer", Parsing + "PdfPigOpenXmlCvTextExtractor", Parsing + "PdfEarlierVersions"],
+                ignoreOrder: true);
+
+    [Fact]
+    public void Only_the_extractor_reads_the_versions_of_a_PDF() =>
+        Users(called => called.DeclaringType.FullName == Parsing + "PdfEarlierVersions" && called.Name != "NoteOutOfMemory")
+            .Except([Parsing + "PdfEarlierVersions"], StringComparer.Ordinal)
+            .ShouldBe([Parsing + "PdfPigOpenXmlCvTextExtractor"]);
+
+    [Fact]
+    public void Only_the_reader_process_asks_where_memory_ran_out() =>
+        Users(called => called.DeclaringType.FullName == Parsing + "PdfEarlierVersions" && called.Name == "NoteOutOfMemory")
+            .ShouldBe([Parsing + "PdfReaderProcess"]);
 
     [Fact]
     public void The_Word_SDK_never_opens_a_file() =>

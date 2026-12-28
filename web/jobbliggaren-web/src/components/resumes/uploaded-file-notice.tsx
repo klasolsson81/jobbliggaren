@@ -29,12 +29,14 @@ export function UploadedFileNotice({
 }) {
   const t = useTranslations("resumes.upload");
   const tPersonnummer = useTranslations("resumes.personnummer");
+  const tUnread = useTranslations("resumes.unreadParts");
   const locale = useLocale();
   const { pages, hasOtherPart } = file.unread;
 
   if (file.canStoreOriginal) return null;
 
   const found = file.personnummerCount ?? 0;
+  const isOutsideText = found > 0 && file.personnummerOutsideText === true;
   return (
     <p className={className}>
       {pages.length > 0
@@ -45,9 +47,10 @@ export function UploadedFileNotice({
             hasOtherPart: String(hasOtherPart),
           })
         : t(found > 0 ? "personnummerAndUnreadPart" : "fileNotSavedPart", { found })}
-      {found > 0 &&
-        file.personnummerOutsideText &&
-        ` ${personnummerPlace(tPersonnummer, found, file.isPdf === true)}`}
+      {/* For a PDF, both sentences tell the user to export a new one. */}
+      {isOutsideText
+        ? ` ${personnummerPlace(tPersonnummer, found, file.isPdf === true)}`
+        : file.isPdf && hasOtherPart && ` ${tUnread("newPdfMayHelp")}`}
     </p>
   );
 }

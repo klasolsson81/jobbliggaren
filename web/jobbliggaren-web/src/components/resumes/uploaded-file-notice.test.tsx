@@ -29,6 +29,9 @@ const outsideText = (subject: string) =>
   `${subject} utanför CV:ts huvudtext. Det kan till exempel stå i sidhuvudet eller sidfoten, i ett formulärfält, i en kommentar, i en spårad ändring eller i filens egenskaper.`;
 const FOUND = "Vi hittade ett personnummer i filen. Ta bort det och ladda upp filen igen.";
 
+const NEW_PDF =
+  "Det kan hjälpa att exportera CV:t som en ny PDF från programmet du skrev det i och ladda upp den.";
+
 describe("UploadedFileNotice", () => {
   it.each([
     [saved(PAGE), "Filen är inte sparad, eftersom vi inte kunde läsa sida 2 i den."],
@@ -69,6 +72,26 @@ describe("UploadedFileNotice", () => {
       `Vi hittade 2 personnummer i filen. Ta bort dem och ladda upp filen igen. Vi kunde inte läsa hela filen, så den sparas inte. ${outsideText("Minst ett av personnumren står")}`,
     ],
     [waiting(PART, 1), `${FOUND} Vi kunde inte läsa hela filen, så den sparas inte.`],
+    // A PDF with a part that was not read. The advice is not given for a page, a scan or a Word file.
+    [
+      { ...saved(PART), isPdf: true },
+      `Filen är inte sparad, eftersom vi inte kunde läsa hela filen. ${NEW_PDF}`,
+    ],
+    [
+      { ...saved(PAGE_AND_PART), isPdf: true },
+      `Filen är inte sparad, eftersom vi inte kunde läsa sida 2 och en annan del av filen. ${NEW_PDF}`,
+    ],
+    [
+      { ...waiting(PART, 1), isPdf: true },
+      `${FOUND} Vi kunde inte läsa hela filen, så den sparas inte. ${NEW_PDF}`,
+    ],
+    [{ ...saved(PAGE), isPdf: true }, "Filen är inte sparad, eftersom vi inte kunde läsa sida 2 i den."],
+    [{ ...waiting(NO_PART_NAMED, 0), isPdf: true }, "Filen är inte sparad, eftersom vi inte kunde läsa hela filen."],
+    // The sentences about an earlier version already say it.
+    [
+      { ...waiting(PART, 1), personnummerOutsideText: true, isPdf: true },
+      `${FOUND} Vi kunde inte läsa hela filen, så den sparas inte. ${outsideText("Personnumret står")} Det kan också finnas kvar från en tidigare version av filen. Exportera då CV:t som en ny PDF.`,
+    ],
   ])("says why the file is not stored (%o)", (outcome, text) => {
     render(<UploadedFileNotice file={outcome} />);
 

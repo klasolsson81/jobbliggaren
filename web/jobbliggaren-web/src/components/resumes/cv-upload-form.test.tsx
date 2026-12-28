@@ -311,6 +311,7 @@ describe("CvUploadForm — utfalls-baserad ruttning (CV-pivot 5c)", () => {
         kind: "promoted",
         resumeId: RESUME_ID,
         parsedResumeId: PARSED_ID,
+        isPdf: true,
         canStoreOriginal: true,
         unread: { pages: [], hasOtherPart: false },
       },
@@ -331,7 +332,7 @@ describe("CvUploadForm — utfalls-baserad ruttning (CV-pivot 5c)", () => {
 
     await waitFor(() => expect(onUploaded).toHaveBeenCalledTimes(1));
     expect(onUploaded).toHaveBeenCalledWith(
-      { kind: "promoted", resumeId: RESUME_ID, parsedResumeId: PARSED_ID, ...file },
+      { kind: "promoted", resumeId: RESUME_ID, parsedResumeId: PARSED_ID, isPdf: true, ...file },
       "cv.pdf"
     );
   });

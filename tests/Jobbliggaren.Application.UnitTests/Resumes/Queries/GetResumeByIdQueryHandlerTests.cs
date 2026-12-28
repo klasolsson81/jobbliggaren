@@ -114,8 +114,10 @@ public class GetResumeByIdQueryHandlerTests
 
     /// <summary>#2556: the unread pages stand on the import, which Promote() soft-deletes and the retention job purges
     /// 30 days later. After that the CV loads as one whose every page was read.</summary>
-    [Fact]
-    public async Task Handle_WhenOwned_NamesTheImportsUnreadPages_UntilTheImportIsPurged()
+    [Theory]
+    [InlineData("cv.PDF", true)]
+    [InlineData("cv.pdf.docx", false)]
+    public async Task Handle_WhenOwned_NamesTheImportsUnreadPagesAndFileType_UntilTheImportIsPurged(string fileName, bool isPdf)
     {
         var ct = TestContext.Current.CancellationToken;
         var content = new ResumeContent(new PersonalInfo("Klas Olsson", null, null, null));
@@ -125,7 +127,7 @@ public class GetResumeByIdQueryHandlerTests
         var parsed = ParseConfidence.FromSections([new SectionConfidence(ParsedSectionKind.Contact, SectionConfidenceLevel.Confident, [])]);
         var partlyRead = parsed with { Unread = new UnreadParts([2, 3], HasOtherPart: false) };
         var import = ParsedResume.Create(
-            seeker.Id, "cv.pdf", "application/pdf", ResumeLanguage.Sv, ParsedResumeContent.Empty, "Klas Olsson",
+            seeker.Id, fileName, "application/octet-stream", ResumeLanguage.Sv, ParsedResumeContent.Empty, "Klas Olsson",
             partlyRead,
             PersonnummerScanOutcome.None, [], FakeDateTimeProvider.Default).Value;
         db.ParsedResumes.Add(import);
@@ -136,15 +138,17 @@ public class GetResumeByIdQueryHandlerTests
         await db.SaveChangesAsync(ct);
         var handler = new GetResumeByIdQueryHandler(db, _currentUser, Substitute.For<IFailedAccessLogger>());
 
-        (await handler.Handle(new GetResumeByIdQuery(resume.Id.Value), ct)).ShouldNotBeNull()
-            .Unread.Pages.ShouldBe([2, 3]);
+        var before = (await handler.Handle(new GetResumeByIdQuery(resume.Id.Value), ct)).ShouldNotBeNull();
+        before.Unread.Pages.ShouldBe([2, 3]);
+        before.ImportedFromPdf.ShouldBe(isPdf);
 
         db.ParsedResumes.Remove(import);
         await db.SaveChangesAsync(ct);
 
-        var after = (await handler.Handle(new GetResumeByIdQuery(resume.Id.Value), ct)).ShouldNotBeNull().Unread;
-        after.Pages.ShouldBeEmpty();
-        after.HasOtherPart.ShouldBeFalse();
+        var after = (await handler.Handle(new GetResumeByIdQuery(resume.Id.Value), ct)).ShouldNotBeNull();
+        after.Unread.Pages.ShouldBeEmpty();
+        after.Unread.HasOtherPart.ShouldBeFalse();
+        after.ImportedFromPdf.ShouldBeFalse();
     }
 
     [Fact]

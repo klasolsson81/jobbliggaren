@@ -52,6 +52,7 @@ export type UploadOutcome =
       readonly kind: "promoted";
       readonly resumeId: string;
       readonly parsedResumeId: string;
+      readonly isPdf?: boolean;
       readonly canStoreOriginal: boolean;
       readonly unread: UnreadPartsDto;
     }
@@ -79,7 +80,11 @@ function readOutcome(body: unknown, fileName: string): UploadOutcome | null {
   const parsedResumeId =
     typeof body.parsedResumeId === "string" ? body.parsedResumeId : null;
   if (!parsedResumeId) return null;
-  const file = { canStoreOriginal: body.canStoreOriginal !== false, unread: readUnread(body) };
+  const file = {
+    canStoreOriginal: body.canStoreOriginal !== false,
+    unread: readUnread(body),
+    isPdf: isPdf(fileName),
+  };
 
   if (body.outcome === "Promoted" && typeof body.resumeId === "string") {
     return { kind: "promoted", resumeId: body.resumeId, parsedResumeId, ...file };
@@ -92,7 +97,6 @@ function readOutcome(body: unknown, fileName: string): UploadOutcome | null {
       blockReason: typeof body.blockReason === "string" ? body.blockReason : "",
       personnummerCount: typeof pnr.count === "number" ? pnr.count : 0,
       personnummerOutsideText: pnr.foundOutsideText === true,
-      isPdf: isPdf(fileName),
       ...file,
     };
   }

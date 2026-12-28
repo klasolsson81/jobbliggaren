@@ -48,22 +48,25 @@ public sealed class GetResumeByIdQueryHandler(
             return null;
         }
 
-        return resume.ToDetailDto(await UnreadPartsOfTheImportAsync(resume, cancellationToken));
+        var (unread, isPdf) = await FileOfTheImportAsync(resume, cancellationToken);
+        return resume.ToDetailDto(unread, isPdf);
     }
 
     // Promote() soft-deletes the import, so the global filter is off and the owner is written out.
-    private async Task<UnreadParts> UnreadPartsOfTheImportAsync(Resume resume, CancellationToken cancellationToken)
+    private async Task<(UnreadParts Unread, bool IsPdf)> FileOfTheImportAsync(Resume resume, CancellationToken cancellationToken)
     {
         if (resume.SourceParsedResumeId is not { } importId)
-            return UnreadParts.None;
+            return (UnreadParts.None, false);
 
-        var confidence = await db.ParsedResumes
+        var import = await db.ParsedResumes
             .AsNoTracking()
             .IgnoreQueryFilters()
             .Where(p => p.Id == importId && p.JobSeekerId == resume.JobSeekerId)
-            .Select(p => p.Confidence)
+            .Select(p => new { p.Confidence, p.SourceFileName })
             .FirstOrDefaultAsync(cancellationToken);
 
-        return confidence?.Unread ?? UnreadParts.None;
+        return import is null
+            ? (UnreadParts.None, false)
+            : (import.Confidence.Unread, import.SourceFileName.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase));
     }
 }

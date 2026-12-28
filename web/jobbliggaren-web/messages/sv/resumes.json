@@ -68,7 +68,8 @@
   },
   "unreadParts": {
     "fileNotSavedPages": "Filen du laddade upp är inte sparad, eftersom vi inte kunde läsa {count, plural, one {sida {pages}} other {sidorna {pages}}}{hasOtherPart, select, true {{count, plural, one { och} other { samt}} en annan del av filen} other { i den}}. Granskningen gäller bara det vi kunde läsa.",
-    "fileNotSavedPart": "Filen du laddade upp är inte sparad, eftersom vi inte kunde läsa hela filen. Granskningen gäller bara det vi kunde läsa."
+    "fileNotSavedPart": "Filen du laddade upp är inte sparad, eftersom vi inte kunde läsa hela filen. Granskningen gäller bara det vi kunde läsa.",
+    "newPdfMayHelp": "Det kan hjälpa att exportera CV:t som en ny PDF från programmet du skrev det i och ladda upp den."
   },
   "consent": {
     "title": "Filen innehåller ett personnummer",

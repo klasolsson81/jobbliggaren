@@ -57,7 +57,7 @@ internal static class ResumeMappingExtensions
         o.PhotoShape.Name,
         o.EffectiveAtsSafe);
 
-    public static ResumeDetailDto ToDetailDto(this Resume r, UnreadParts unread) => new(
+    public static ResumeDetailDto ToDetailDto(this Resume r, UnreadParts unread, bool importedFromPdf) => new(
         r.Id.Value,
         r.Name,
         r.CreatedAt,
@@ -68,5 +68,6 @@ internal static class ResumeMappingExtensions
             .ToList(),
         r.TemplateOptions.ToDto(),
         r.Language.Name,
-        UnreadPartsDto.From(unread));
+        UnreadPartsDto.From(unread),
+        importedFromPdf);
 }

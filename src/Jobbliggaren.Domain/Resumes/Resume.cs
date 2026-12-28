@@ -42,9 +42,7 @@ public sealed class Resume : AggregateRoot<ResumeId>
     // (resume_files.parsed_resume_id, already indexed) to this Resume, so deleting the CV erases
     // its stored original (the resume-lifecycle link ADR 0100 §D5 named open). Set by
     // construction in CreateFromParsed (Origin/AdoptedAt idiom); null for Template/Legacy CVs
-    // never promoted, AND for pre-PR-9c rows whose provenance was never persisted
-    // (un-backfillable — those originals stay erasable via account-hard-delete only, ADR 0103
-    // F2). Non-PII strongly-typed machine id — pinned by ResumeRootPlainColumnGuardTests.
+    // never promoted. Non-PII strongly-typed machine id — pinned by ResumeRootPlainColumnGuardTests.
     public ParsedResumeId? SourceParsedResumeId { get; private set; }
 
     public CvTemplateOptions TemplateOptions { get; private set; } = CvTemplateOptions.Default;

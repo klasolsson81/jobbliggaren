@@ -16,4 +16,6 @@ public sealed record ResumeDetailDto(
     string Language,
     // The parts of the uploaded file the reader did not read (#2556), from the import this CV was saved from. None
     // once that import is purged, 30 days after the CV was saved (ParsedResumeRetentionJob).
-    UnreadPartsDto Unread);
+    UnreadPartsDto Unread,
+    // Whether that file was a PDF, by its name. False once the import is purged.
+    bool ImportedFromPdf);

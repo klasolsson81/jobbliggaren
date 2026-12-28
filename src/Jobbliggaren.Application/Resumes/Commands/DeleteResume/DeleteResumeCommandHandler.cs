@@ -61,8 +61,7 @@ public sealed class DeleteResumeCommandHandler(
         // Fas 4b PR-9c (ADR 0100 §D5 / ADR 0103; CTO-bind F1=L-B, F3=F3-ii, erasure=immediate
         // hard-delete): cascade the promoted original-file erasure. The link is
         // Resume.SourceParsedResumeId → the file's ParsedResumeId (already indexed). Null for
-        // Template/Legacy CVs and for un-backfillable pre-PR-9c rows → cascade skipped (F2
-        // residual: those originals stay erasable via account-hard-delete only). Content-free +
+        // Template/Legacy CVs, which have no original → cascade skipped. Content-free +
         // DEK-free: project ONLY the id, never the multi-MB sealed bytea (§5 minimisation).
         // Remove a key-only stub so the DELETE rides THIS handler's UnitOfWork SaveChanges — one
         // implicit EF transaction, atomic with the soft-delete above (an xmin conflict rolls

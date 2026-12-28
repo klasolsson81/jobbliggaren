@@ -95,6 +95,7 @@ import {
   type SaveFailure,
   type SaveLedger,
 } from "@/lib/onboarding/welcome-notices";
+import { isPdf } from "@/lib/resumes/personnummer-place";
 import { reloadIfStaleBuild } from "@/lib/stale-build/stale-build-reload";
 import { useDraftMatchCount } from "@/lib/hooks/use-draft-match-count";
 import type {
@@ -341,7 +342,7 @@ export function MatchSetupRailModal({
         : cvProposalSource.parsedResumeId,
     fileName: cvProposalSource.sourceFileName,
     isSaved: cvProposalSource.isSaved,
-    file: cvProposalSource,
+    file: { ...cvProposalSource, isPdf: isPdf(cvProposalSource.sourceFileName) },
     proposals: {
       occupations: partProposals(
         cvProposalSource.hasOccupationProposals,

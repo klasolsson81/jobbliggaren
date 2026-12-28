@@ -68,7 +68,8 @@
   },
   "unreadParts": {
     "fileNotSavedPages": "The file you uploaded is not saved, because we could not read {count, plural, one {page {pages}} other {pages {pages}}}{hasOtherPart, select, true { and another part of the file} other { of it}}. The review covers only what we could read.",
-    "fileNotSavedPart": "The file you uploaded is not saved, because we could not read the whole file. The review covers only what we could read."
+    "fileNotSavedPart": "The file you uploaded is not saved, because we could not read the whole file. The review covers only what we could read.",
+    "newPdfMayHelp": "It may help to export the CV as a new PDF from the program you wrote it in, and upload that one."
   },
   "consent": {
     "title": "The file contains a personal identity number",

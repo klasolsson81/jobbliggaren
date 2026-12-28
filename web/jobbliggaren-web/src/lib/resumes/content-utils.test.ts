@@ -46,6 +46,7 @@ describe("findMasterVersion", () => {
       templateOptions,
       language: "Sv",
       unread: { pages: [], hasOtherPart: false },
+      importedFromPdf: false,
     };
     expect(findMasterVersion(resume)?.id).toBe("m1");
   });
@@ -60,6 +61,7 @@ describe("findMasterVersion", () => {
       templateOptions,
       language: "Sv",
       unread: { pages: [], hasOtherPart: false },
+      importedFromPdf: false,
     };
     expect(findMasterVersion(resume)).toBeNull();
   });

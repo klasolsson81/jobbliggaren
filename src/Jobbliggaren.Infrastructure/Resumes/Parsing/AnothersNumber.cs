@@ -93,9 +93,13 @@ internal sealed class AnothersNumber(
         name is not null && ((TheUsersAddress(isAmongOthers: !isUnderContact) is var address && address >= first && address <= last)
             || (isUnderContact && lines[first..(last + 1)].Any(text => text.Contains(name, StringComparison.OrdinalIgnoreCase))));
 
-    /// <summary>Whether a number on such a line may be another's all the same. Another person's address beside it says so too.</summary>
-    internal bool MayStandAmongTheUsers(int line, int first) =>
-        MayStandOn(line, first) || HoldsAnothersAddress(lines[line]) || (line > first && HoldsAnothersAddress(lines[line - 1]));
+    /// <summary>
+    /// Whether a number on such a line may be another's all the same. Another person's address beside it says so too, but under
+    /// a contact heading not one next to the user's own, which may be their second.
+    /// </summary>
+    internal bool MayStandAmongTheUsers(int line, int first, bool isUnderContact) =>
+        MayStandOn(line, first) || (!(isUnderContact && IsNextToTheUsersAddress(line))
+            && (HoldsAnothersAddress(lines[line]) || (line > first && HoldsAnothersAddress(lines[line - 1]))));
 
     private bool HoldsAnothersAddress(string text) =>
         ContactPatterns.Email().Matches(text).Any(email => email.Value != ownEmail && !ProfileLinkReader.IsMadeOf(email.Value, name!));

@@ -61,7 +61,7 @@ public class PhoneBelowTheFirstJobTests
     [InlineData("Testa Testsson\nSäljare\n\nErfarenhet\nTesta Testsson\nTel: 08-465 004 05\n\nUtbildning\nExempelgymnasiet", null)]
     [InlineData("Testa Testsson\nSäljare\n\nErfarenhet\nTestare, Exempel AB\n2020 - 2022\n\nUtbildning\nTesta Testsson\n08-465 004 05", null)]
     // Below the user's address: another person's address or name says that the number is another's, and a period or a year does not.
-    [InlineData("Testa Testsson\nSäljare\n\nErfarenhet\nTestare, Exempel AB\n2020 - 2022\n\nKontakt\ntesta@example.org\nchef@example.com\n08-465 004 05", null)]
+    [InlineData("Testa Testsson\nSäljare\n\nErfarenhet\nTestare, Exempel AB\n2020 - 2022\n\nKontakt\ntesta@example.org\n\nchef@example.com\n08-465 004 05", null)]
     [InlineData("Testa Testsson\nSäljare\n\nErfarenhet\nTestare, Exempel AB\n2020 - 2022\n\nKontakt\ntesta@example.org\nA.Andersson\n08-465 004 05", null)]
     [InlineData("Testa Testsson\nSäljare\n\nErfarenhet\nTestare, Exempel AB\n2020 - 2022\n\nKontakt\ntesta@example.org\n01-2020 - 02-2021\n08-465 004 05\nTel: 010-111 11 11", "010-111 11 11")]
     [InlineData("Testa Testsson\nSäljare\n\nErfarenhet\nTestare, Exempel AB\n2020 - 2022\n\nKontakt\ntesta@example.org\n08-000 00 00 1985", "08-000 00 00")]
@@ -332,6 +332,11 @@ public class PhoneBelowTheFirstJobTests
     [InlineData("Testa Testsson\n\nErfarenhet\nTestare, Exempel AB\n2020 - 2022\n\nPersonalia\n070-000 00 00\ntesta@example.org")]
     [InlineData("Testa Testsson\n\nErfarenhet\nTestare, Exempel AB\n2020 - 2022\n\nSpråk\nSvenska\n\nTesta Testsson | 070-000 00 00 | testa@example.org")]
     [InlineData("Testa Testsson\n\nUtbildning\nExempelgymnasiet\n2016 - 2019\n070-000 00 00\ntesta@example.org")]
+    [InlineData("CV\nSäljare\nGöteborg\n\nTesta Testsson\n070-000 00 00\ntesta@example.org\n\nErfarenhet\nTestare, Exempel AB")]
+    [InlineData("Säljare\nMontör\nTesta Testsson\n070-000 00 00\n\nErfarenhet\nTestare, Exempel AB")]
+    [InlineData("Testa Testsson\nErfaren säljare som 2015 - 2020 ledde en butik i Göteborg.\n070-000 00 00\ntesta@example.org\n\nErfarenhet\nTestare, Exempel AB")]
+    [InlineData("Testa Testsson\n\nErfaren säljare som 2015 - 2020 ledde en butik i Göteborg.\n\nKontakt\n070-000 00 00\nkattis85@example.org\n\nErfarenhet\nTestare, Exempel AB")]
+    [InlineData("Testa Testsson\n\nErfarenhet\nTestare, Exempel AB\n2020 - 2022\n\nKontakt\ntesta@example.org\nkattis85@example.org\n070-000 00 00")]
     public void Segment_WhereNothingSaysThatTheNumberIsAnothers_ItIsRead(string cv) => Phone(cv).ShouldBe("070-000 00 00");
 
     // Known limits: the user's own number is empty.
@@ -371,6 +376,12 @@ public class PhoneBelowTheFirstJobTests
     [InlineData("Testa Testsson\n\nErfarenhet\nTestare, Exempel AB\n2020 - 2022\n\nKontakt\ntesta@example.org\n08-465 004 05 Chef Chefsson")]
     // A contact person last in a CV without the user's name at the top.
     [InlineData("Erfarenhet\nTestare, Exempel AB, växel 010-111 11 11\n2020 - 2022\n\nKontakt\nChef Chefsson\nchef@example.org\n08-465 004 05")]
+    // A referee last in the CV who shares the user's first name, further above the address than is looked at.
+    [InlineData("Testa Testsson\nlinkedin.com/in/testa-01234567\n\nErfarenhet\nTestare, Exempel AB\n2020 - 2022\n\nReferenser\nTesta Andersson\nEnhetschef\nExempel AB\nExempelgatan 1\n\ntesta@example.org\n08-465 004 05")]
+    // Below another address, which may be the user's second one.
+    [InlineData("Testa Testsson\n\nErfarenhet\nTestare, Exempel AB\n2020 - 2022\n\nKontakt\ntesta@example.org\nchef@example.com\n08-465 004 05")]
+    // Below a sentence about a job, under a heading that is not known.
+    [InlineData("Testa Testsson\nSäljare\n\nKarriär\nJobbade 2015 - 2020 på Exempel AB och svarade i telefon.\n08-465 004 05\n\nErfarenhet\nTestare, Exempel AB")]
     public void Segment_WhereNoWordSaysThatTheNumberIsAnothers_ItIsRead(string cv) => Phone(cv).ShouldBe("08-465 004 05");
 
     // A person beside an address made of that name, one that the user shares with a relative or a workplace, and one named beside the heading.

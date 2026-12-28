@@ -70,7 +70,7 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
         var contactBlocks = segments.Where(s => s.Kind == ParsedSectionKind.Contact)
             .Select(s => s.BodyLines.Select(l => l.Text).ToList()).ToList();
         var others = headings.Where(IsOfOthers).ToList();
-        var nameAtTheTop = NameAtTheTop(preamble) ?? UsersNameBelowTheAddress(contactBlocks, email);
+        var nameAtTheTop = NameAtTheTop(preamble, email) ?? UsersNameBelowTheAddress(contactBlocks, email);
         var anothers = new AnothersNumber(lines, headings, nameAtTheTop, email, _lexicon, _places);
         var phone = PhoneNumberReader.First(
             lines,
@@ -352,7 +352,7 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
             var last = (isLast ? lines.Length : headings[at + 1].Line) - 1;
             var first = isUnderContact ? headings[at].Line + 1 : FirstLineOfTheLastParagraph(lines, headings[at].Line, last);
             if (first <= last && anothers.AreTheUsers(first, last, isUnderContact)
-                && PhoneNumberReader.FirstIn(lines, first, last, line => anothers.MayStandAmongTheUsers(line, first)) is { } number)
+                && PhoneNumberReader.FirstIn(lines, first, last, line => anothers.MayStandAmongTheUsers(line, first, isUnderContact)) is { } number)
             {
                 return number;
             }
@@ -387,7 +387,7 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
             or { FreeId: "referenser" or "uppdrag" or "projekt" or "kurser" or "ideellt" };
 
     // The first of those headings, or the first line with a period, which stands in a job or an education under a heading that
-    // is not known. A sentence in the profile may hold one too.
+    // is not known. A sentence in the profile, or above the first heading, may hold one too.
     private int FirstLineOfOthers(string[] lines, IReadOnlyList<DetectedHeading> headings, List<DetectedHeading> others)
     {
         var end = others is [var first, ..] ? first.Line : lines.Length;
@@ -402,7 +402,7 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
 
         return end;
 
-        bool IsInTheProfile(int line) => headings.LastOrDefault(heading => heading.Line < line) is { Kind: ParsedSectionKind.Profile };
+        bool IsInTheProfile(int line) => headings.TakeWhile(heading => heading.Line < line).ToList() is [] or [.., { Kind: ParsedSectionKind.Profile }];
     }
 
     // The lines under the last of those headings.
@@ -417,14 +417,14 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
         return [];
     }
 
-    // The name on one of the CV's first two lines below a title for the CV, or one word on each. Further down a name may be a
-    // referee's.
-    private string? NameAtTheTop(List<string> preamble)
+    // The name on one of the CV's first two lines below a title for the CV, or one word on each when the CV's own address is
+    // made of them: "Säljare" above "Göteborg" is no name. Further down a name may be a referee's.
+    private string? NameAtTheTop(List<string> preamble, string? email)
     {
         var top = preamble.Where(line => !string.IsNullOrWhiteSpace(line) && !_lexicon.IsNameBanner(line)).Take(2).ToList();
         return DetectName(PreambleResidue.NameCandidates(PreambleResidue.Subtract(top, _lexicon, _places)), [])
-            ?? (ContactPatterns.FindStackedName(preamble, _lexicon) != ContactPatterns.StackedName.None
-                ? $"{top[0].Trim()} {top[1].Trim()}" : null);
+            ?? (email is not null && ContactPatterns.FindStackedName(preamble, _lexicon) != ContactPatterns.StackedName.None
+                && $"{top[0].Trim()} {top[1].Trim()}" is var stacked && ProfileLinkReader.IsMadeOf(email, stacked) ? stacked : null);
     }
 
     // A side column stands first in the text, and the name below it, apart from the contact lines: the CV's own address is made

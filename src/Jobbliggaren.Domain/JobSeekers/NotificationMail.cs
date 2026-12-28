@@ -51,7 +51,8 @@ public static class NotificationMail
 
     /// <summary>
     /// The periodic report is switched on (#1665). One part, held by the gate of every section and grade, so a report that
-    /// is off sends nothing. It is a pause: the choices and consents under it keep their values.
+    /// is off sends nothing. The match choices under it keep their values. The consents of <see cref="FollowedCompany"/> and
+    /// <see cref="CriterionAds"/> are withdrawn when it is turned off (ADR 0164), and their gates still ask.
     /// </summary>
     private static Specification<JobSeeker> ReportOn { get; } =
         new(seeker => seeker.Preferences.PeriodicReportMailOffAt == null);
@@ -86,7 +87,10 @@ public static class NotificationMail
             seeker.Preferences.GoodMatchReportMailEnabled
             && seeker.Preferences.GoodMatchReportMailWithdrawnAt == null));
 
-    /// <summary>New ads from the companies the user follows: their own consent, and the report on.</summary>
+    /// <summary>
+    /// New ads from the companies the user follows: their own consent, and the report on. It admits the recipient, not
+    /// the hits: only a hit written after <see cref="Preferences.FollowedCompanyNotificationConsentAt"/> may be mailed.
+    /// </summary>
     public static NotificationMailGate FollowedCompany { get; } = new(NotificationConsent.FollowedCompany, ReportOn);
 
     /// <summary>

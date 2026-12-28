@@ -119,8 +119,8 @@ export type Harness = {
   refuseFeed: boolean;
   /** #2402 — how long the feed read waits before it answers, so the bell's loading state can be rendered. */
   feedDelayMs: number;
-  /** #2107 — the next settings PUT answers 500 (#2402: or 429) and changes nothing. */
-  refuseNextSettingsWrite: boolean | 429;
+  /** #2107 — the next settings PUT answers 500 (#2402: or 429; #1665: or 409) and changes nothing. */
+  refuseNextSettingsWrite: boolean | 409 | 429;
   /** #2107 — how long a settings PUT waits before it answers, so a test can act while it is pending. */
   settingsWriteDelayMs: number;
   /** #2107 — the settings PUTs received, in order. */
@@ -745,6 +745,7 @@ export async function startHarness(informationFlows = false, applicationCopies =
           response.writeHead(429, { "Content-Type": "application/json", "Retry-After": "60" });
           return response.end(JSON.stringify({ title: "Too Many Requests", status: 429 }));
         }
+        if (refuseSettings === 409) return json(409, { title: "Conflict", status: 409 });
         return json(500, { title: "Internal Server Error", status: 500 });
       }
       const value = setting === "digestCadence" ? body.cadence : body.enabled;
@@ -756,6 +757,19 @@ export async function startHarness(informationFlows = false, applicationCopies =
           ...harness.notificationSettings,
           goodMatchReportMailEnabled: !harness.goodMatchesTurnedOff,
           topMatchReportMailEnabled: !harness.topMatchesTurnedOff,
+        };
+      // ADR 0164, as the API does it: e-mail or the report off withdraws the two consents that work only through the
+      // report, and a yes to either is refused while one of them is off.
+      const reportIsOff = !harness.notificationSettings.notificationMailConsentEnabled
+        || !harness.notificationSettings.periodicReportMailEnabled;
+      if ((setting === "followedCompanyNotificationsEnabled" || setting === "criterionAdMailConsentEnabled")
+        && value === true && reportIsOff)
+        return json(409, { title: "Conflict", status: 409 });
+      if ((setting === "notificationMailConsentEnabled" || setting === "periodicReportMailEnabled") && value !== true)
+        harness.notificationSettings = {
+          ...harness.notificationSettings,
+          followedCompanyNotificationsEnabled: false,
+          criterionAdMailConsentEnabled: false,
         };
       if (setting === "goodMatchReportMailEnabled") harness.goodMatchesTurnedOff = value !== true;
       if (setting === "topMatchReportMailEnabled") harness.topMatchesTurnedOff = value !== true;

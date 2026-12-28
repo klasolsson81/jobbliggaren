@@ -11,6 +11,9 @@ internal sealed class PdfObjectPlaces(ReadOnlyMemory<byte> file)
     // No ordinary file has more. Past it the places are not known.
     internal const int MaxPlaces = 200_000;
 
+    // A table that is a few bytes off points at the blanks before an object. Past this many it is not where it says.
+    internal const int MaxBlanks = 32;
+
     private readonly Dictionary<IndirectReference, int> _places = [];
     private readonly HashSet<IndirectReference> _moreThanOnce = [];
     private readonly List<int> _all = [];
@@ -55,11 +58,17 @@ internal sealed class PdfObjectPlaces(ReadOnlyMemory<byte> file)
 
         var left = file.Span[(int)place..];
         return Number(ref left) == reference.ObjectNumber && Number(ref left) == reference.Generation
-            && left.TrimStart(" \t\r\n\f\0"u8).StartsWith("obj"u8);
+            && PastBlanks(left).StartsWith("obj"u8);
+
+        static ReadOnlySpan<byte> PastBlanks(ReadOnlySpan<byte> left)
+        {
+            var near = left[..Math.Min(left.Length, MaxBlanks)];
+            return left[(near.Length - near.TrimStart(" \t\r\n\f\0"u8).Length)..];
+        }
 
         static long Number(ref ReadOnlySpan<byte> left)
         {
-            left = left.TrimStart(" \t\r\n\f\0"u8);
+            left = PastBlanks(left);
             var number = 0L;
             var digits = 0;
             for (; digits < left.Length && digits < MaxDigits && char.IsAsciiDigit((char)left[digits]); digits++)

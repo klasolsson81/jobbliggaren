@@ -175,23 +175,6 @@ a.jp-settingsnav__item[aria-current="page"] .jp-settingsnav__icon {
 .jp-settings-control .jp-togglerow__desc {
   color: var(--jp-ink-1);
 }
-/* A consent that is on while e-mail is off (#1665): its line and the button that withdraws it, stacked when narrow. */
-.jp-settings-withdraw {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px 16px;
-}
-.jp-settings-withdraw__text {
-  flex: 1 1 280px;
-  margin: 0;
-  font-size: var(--text-body-sm);
-  color: var(--jp-ink-1);
-}
-.jp-settings-withdraw + .jp-settings-group__message {
-  margin-top: 8px;
-}
 /* What a switch governs, shown only while it is on (#1665): set in from it, with a rule along the edge. */
 .jp-settings-parts {
   display: flex;

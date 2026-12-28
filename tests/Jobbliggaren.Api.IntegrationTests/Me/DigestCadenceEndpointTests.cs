@@ -135,6 +135,8 @@ public class DigestCadenceEndpointTests(ApiFactory factory)
             .StatusCode.ShouldBe(HttpStatusCode.NoContent);
         (await _client.PutAsJsonAsync(ConsentPath, new { enabled = false }, ct))
             .StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await _client.PutAsJsonAsync("/api/v1/me/notification-mail-consent", new { enabled = true }, ct))
+            .StatusCode.ShouldBe(HttpStatusCode.NoContent);
         (await _client.PutAsJsonAsync(FollowPath, new { enabled = true }, ct))
             .StatusCode.ShouldBe(HttpStatusCode.NoContent);
         (await _client.PutAsJsonAsync(FollowPath, new { enabled = false }, ct))

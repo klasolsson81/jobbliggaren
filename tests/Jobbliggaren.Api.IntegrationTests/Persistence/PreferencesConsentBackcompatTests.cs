@@ -481,11 +481,12 @@ public sealed class PreferencesConsentBackcompatTests(ApiFactory factory)
             return await NotificationMail.CriterionAds.Apply(mine.AsNoTracking()).AnyAsync(ct);
         }
 
-        (await AdmittedAfterAsync((js, clock) => js.UpdateCriterionAdMailConsent(true, clock))).ShouldBeFalse();
-        (await AdmittedAfterAsync((js, clock) => js.UpdateNotificationMailConsent(true, clock))).ShouldBeTrue();
+        (await AdmittedAfterAsync((js, clock) => js.UpdateNotificationMailConsent(true, clock))).ShouldBeFalse();
+        (await AdmittedAfterAsync((js, clock) => js.UpdateCriterionAdMailConsent(true, clock))).ShouldBeTrue();
         (await AdmittedAfterAsync((js, clock) => js.UpdateCriterionAdMailConsent(false, clock))).ShouldBeFalse();
         (await AdmittedAfterAsync((js, clock) => js.UpdateCriterionAdMailConsent(true, clock))).ShouldBeTrue();
         (await AdmittedAfterAsync((js, clock) => js.UpdateNotificationMailConsent(false, clock))).ShouldBeFalse();
+        (await AdmittedAfterAsync((js, clock) => js.UpdateNotificationMailConsent(true, clock))).ShouldBeFalse();
     }
 
     // #2413 (T6) - the actor is every row written between ADR 0080 and TD-115 (PreTd115Row_WithRetiredFlagKeysAndConsent_

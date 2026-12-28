@@ -27,9 +27,9 @@ namespace Jobbliggaren.Application.UnitTests.JobSeekers.Commands.UpdateFollowedC
 // Result.Failure<Guid> code "JobSeeker.Unauthorized"; no JobSeeker → DomainError.NotFound code
 // "JobSeeker.NotFound".
 //
-// GDPR invariants pinned here (Art. 7): the first-ever opt-in stamps
-// FollowedCompanyNotificationConsentAt ONCE and it is IMMUTABLE evidence (a re-enable after
-// withdrawal must NOT move it); an opt-out from an enabled state stamps
+// GDPR invariants pinned here (Art. 7): every opt-in from an "off" stamps
+// FollowedCompanyNotificationConsentAt anew, since it is also the lower bound of what may be mailed
+// (#1665), and is refused while the report is off; an opt-out from an enabled state stamps
 // FollowedCompanyNotificationConsentWithdrawnAt (revocation proof). SEPARATENESS (ADR 0087 D5):
 // toggling the follow consent must NEVER touch the background-match consent flag/timestamps — the
 // two are distinct Art. 6/7 processing purposes.
@@ -54,6 +54,7 @@ public class UpdateFollowedCompanyNotificationConsentCommandHandlerTests
     private static async Task<JobSeeker> SeedSeekerAsync(AppDbContext db, Guid userId)
     {
         var seeker = JobSeeker.Register(userId, TermsAcceptance.AcceptCurrent(ClockT0), ClockT0).Value;
+        seeker.UpdateNotificationMailConsent(enabled: true, ClockT0);
         db.JobSeekers.Add(seeker);
         await db.SaveChangesAsync(CancellationToken.None);
         return seeker;
@@ -135,16 +136,16 @@ public class UpdateFollowedCompanyNotificationConsentCommandHandlerTests
         prefs.FollowedCompanyNotificationsEnabled.ShouldBeFalse();
         // Art. 7(3) — the revocation time is recorded at the opt-out instant.
         prefs.FollowedCompanyNotificationConsentWithdrawnAt.ShouldBe(ClockT2.UtcNow);
-        // The original opt-in evidence is preserved (Art. 7(1) — immutable).
+        // The evidence of the opt-in that ended is preserved (Art. 7(1)).
         prefs.FollowedCompanyNotificationConsentAt.ShouldBe(ClockT1.UtcNow);
     }
 
     [Fact]
-    public async Task Handle_WhenReEnablingAfterWithdrawal_ClearsWithdrawal_AndDoesNotMoveConsentAt()
+    public async Task Handle_WhenReEnablingAfterWithdrawal_ClearsWithdrawal_AndStampsConsentAtAnew()
     {
         var db = TestAppDbContextFactory.Create();
         var seeker = await SeedSeekerAsync(db, _userId);
-        // Enable at T0 (first opt-in evidence) → disable at T1 (withdrawal).
+        // Enable at T0 → disable at T1 (withdrawal).
         seeker.UpdateFollowedCompanyNotificationConsent(enabled: true, ClockT0);
         seeker.UpdateFollowedCompanyNotificationConsent(enabled: false, ClockT1);
         await db.SaveChangesAsync(CancellationToken.None);
@@ -160,8 +161,25 @@ public class UpdateFollowedCompanyNotificationConsentCommandHandlerTests
         var prefs = db.JobSeekers.Single(js => js.UserId == _userId).Preferences;
         prefs.FollowedCompanyNotificationsEnabled.ShouldBeTrue();
         prefs.FollowedCompanyNotificationConsentWithdrawnAt.ShouldBeNull();
-        // The IMMUTABLE first-opt-in evidence must NOT move on re-consent (Art. 7(1)).
-        prefs.FollowedCompanyNotificationConsentAt.ShouldBe(ClockT0.UtcNow);
+        prefs.FollowedCompanyNotificationConsentAt.ShouldBe(ClockT2.UtcNow);
+    }
+
+    // #1665: the aggregate decides, on the row the handler read, and a refusal reaches the client as a 409.
+    [Fact]
+    public async Task Handle_WhenEnablingWhileTheReportIsOff_IsAConflict_AndWritesNothing()
+    {
+        var db = TestAppDbContextFactory.Create();
+        var seeker = await SeedSeekerAsync(db, _userId);
+        seeker.SetPeriodicReportMail(on: false, ClockT1);
+        await db.SaveChangesAsync(CancellationToken.None);
+        var before = seeker.Preferences;
+
+        var result = await HandlerWith(db, ClockT2).Handle(
+            new UpdateFollowedCompanyNotificationConsentCommand(Enabled: true), CancellationToken.None);
+
+        result.IsFailure.ShouldBeTrue();
+        result.Error.Kind.ShouldBe(ErrorKind.Conflict);
+        db.JobSeekers.Single(js => js.UserId == _userId).Preferences.ShouldBe(before);
     }
 
     // ADR 0087 D5 — the two consents are SEPARATE processing purposes. Toggling the company-follow

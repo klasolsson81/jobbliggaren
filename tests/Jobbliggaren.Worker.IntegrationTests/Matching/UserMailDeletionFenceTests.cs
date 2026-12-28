@@ -281,6 +281,8 @@ public sealed class UserMailDeletionFenceTests(WorkerTestFixture fixture) : IAsy
         preferences.IsSuccess.ShouldBeTrue();
         profile.UpdateMatchPreferences(preferences.Value, clock);
         profile.SetDigestCadence(DigestCadence.Weekly, clock).IsSuccess.ShouldBeTrue();
+        profile.UpdateNotificationMailConsent(enabled: true, clock);
+        NotificationConsent.NotificationMail.IsSatisfiedBy(profile).ShouldBeTrue();
         if (arm == MailArm.ReportFollowed)
         {
             profile.UpdateFollowedCompanyNotificationConsent(enabled: true, clock);
@@ -293,9 +295,6 @@ public sealed class UserMailDeletionFenceTests(WorkerTestFixture fixture) : IAsy
             profile.Preferences.BackgroundMatchNotificationsEnabled.ShouldBeTrue();
             profile.Preferences.NotificationConsentWithdrawnAt.ShouldBeNull();
         }
-
-        profile.UpdateNotificationMailConsent(enabled: true, clock);
-        NotificationConsent.NotificationMail.IsSatisfiedBy(profile).ShouldBeTrue();
 
         profile.DeletedAt.ShouldBeNull();
         db.JobSeekers.Add(profile);
@@ -362,8 +361,8 @@ public sealed class UserMailDeletionFenceTests(WorkerTestFixture fixture) : IAsy
             && stored.Preferences.NotificationConsentWithdrawnAt == Now;
     }
 
-    // True when the stop is stored at the run's clock and the arm's purpose consent still stands: neither a mail-type pause
-    // nor a withdrawal of the e-mail consent withdraws a purpose consent (security-auditor V3, #2413).
+    // True when the stop is stored at the run's clock and has done to the arm's purpose consent what it should: the match
+    // consent stands through both stops (security-auditor V3, #2413), and the follow consent ends with either (#1665).
     private async Task<bool> StopAsync(Scenario scenario, MailStop stop, CancellationToken ct)
     {
         using var scope = fixture.Services.CreateScope();
@@ -396,10 +395,9 @@ public sealed class UserMailDeletionFenceTests(WorkerTestFixture fixture) : IAsy
                 MailArm.ReportMatches => stored.Preferences.MatchSummaryMailOffAt,
                 _ => stored.Preferences.PeriodicReportMailOffAt,
             };
-        var consent = scenario.Arm == MailArm.ReportFollowed
-            ? NotificationConsent.FollowedCompany
-            : NotificationConsent.BackgroundMatch;
-        return stamp == Now && consent.IsSatisfiedBy(stored);
+        return stamp == Now && (scenario.Arm == MailArm.ReportFollowed
+            ? stored.Preferences.FollowedCompanyNotificationConsentWithdrawnAt == Now
+            : NotificationConsent.BackgroundMatch.IsSatisfiedBy(stored));
     }
 
     private async Task<AccountDeletionScheduled> ScheduleAsync(Seeker target, CancellationToken ct)

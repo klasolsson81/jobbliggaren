@@ -150,7 +150,8 @@ public class SetNotificationFeedCommandHandlerTests
         var db = TestAppDbContextFactory.Create();
         var seeker = await SeedSeekerAsync(db, _userId);
         seeker.UpdateNotificationConsent(enabled: true, ClockT0);
-        seeker.UpdateFollowedCompanyNotificationConsent(enabled: true, ClockT0);
+        seeker.UpdateNotificationMailConsent(enabled: true, ClockT0);
+        seeker.UpdateFollowedCompanyNotificationConsent(enabled: true, ClockT0).IsSuccess.ShouldBeTrue();
         seeker.SetTopMatchMail(on: false, ClockT0);
         foreach (var other in Enum.GetValues<Switch>().Where(other => other != which))
             SetSwitch(seeker, other, on: false, ClockT0);
@@ -199,8 +200,8 @@ public class SetNotificationFeedCommandHandlerTests
         var db = TestAppDbContextFactory.Create();
         var seeker = await SeedSeekerAsync(db, _userId);
         seeker.UpdateNotificationConsent(enabled: true, ClockT0);
-        seeker.UpdateFollowedCompanyNotificationConsent(enabled: true, ClockT0);
         seeker.UpdateNotificationMailConsent(enabled: true, ClockT0);
+        seeker.UpdateFollowedCompanyNotificationConsent(enabled: true, ClockT0).IsSuccess.ShouldBeTrue();
         await db.SaveChangesAsync(CancellationToken.None);
         var consents = StoredPreferences(db);
 

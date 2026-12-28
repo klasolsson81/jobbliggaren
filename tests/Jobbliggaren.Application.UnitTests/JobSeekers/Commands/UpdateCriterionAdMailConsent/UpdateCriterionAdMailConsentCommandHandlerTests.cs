@@ -35,6 +35,7 @@ public class UpdateCriterionAdMailConsentCommandHandlerTests
     private static async Task<JobSeeker> SeedSeekerAsync(AppDbContext db, Guid userId)
     {
         var seeker = JobSeeker.Register(userId, TermsAcceptance.AcceptCurrent(ClockT0), ClockT0).Value;
+        seeker.UpdateNotificationMailConsent(enabled: true, ClockT0);
         db.JobSeekers.Add(seeker);
         await db.SaveChangesAsync(CancellationToken.None);
         return seeker;
@@ -129,6 +130,24 @@ public class UpdateCriterionAdMailConsentCommandHandlerTests
         prefs.CriterionAdMailConsentAt.ShouldBe(ClockT2.UtcNow);
     }
 
+    // #1665: the aggregate decides, on the row the handler read, and a refusal reaches the client as a 409.
+    [Fact]
+    public async Task Handle_GrantWhileTheReportIsOff_IsAConflict_AndWritesNothing()
+    {
+        var db = TestAppDbContextFactory.Create();
+        var seeker = await SeedSeekerAsync(db, _userId);
+        seeker.SetPeriodicReportMail(on: false, ClockT1);
+        await db.SaveChangesAsync(CancellationToken.None);
+        var before = StoredPreferences(db);
+
+        var result = await HandlerWith(db, ClockT2).Handle(
+            new UpdateCriterionAdMailConsentCommand(Enabled: true), CancellationToken.None);
+
+        result.IsFailure.ShouldBeTrue();
+        result.Error.Kind.ShouldBe(ErrorKind.Conflict);
+        StoredPreferences(db).ShouldBe(before);
+    }
+
     // the command writes this consent's triple and nothing else, with every other control the user owns
     // moved off its default first.
     [Theory]
@@ -139,9 +158,9 @@ public class UpdateCriterionAdMailConsentCommandHandlerTests
         var db = TestAppDbContextFactory.Create();
         var seeker = await SeedSeekerAsync(db, _userId);
         seeker.UpdateNotificationConsent(enabled: true, ClockT0);
-        seeker.UpdateFollowedCompanyNotificationConsent(enabled: true, ClockT0);
-        seeker.UpdateFollowedCompanyNotificationConsent(enabled: false, ClockT1);
         seeker.UpdateNotificationMailConsent(enabled: true, ClockT0);
+        seeker.UpdateFollowedCompanyNotificationConsent(enabled: true, ClockT0).IsSuccess.ShouldBeTrue();
+        seeker.UpdateFollowedCompanyNotificationConsent(enabled: false, ClockT1);
         seeker.UpdateCriterionAdMailConsent(enabled: !enabled, ClockT0);
         seeker.SetTopMatchMail(on: false, ClockT1);
         seeker.SetDigestCadence(DigestCadence.Daily, ClockT1).IsSuccess.ShouldBeTrue();

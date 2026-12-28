@@ -152,6 +152,8 @@ public class MatchSummaryMailEndpointTests(ApiFactory factory)
         var userId = await AuthenticateAsync(ct);
         (await _client.PutAsJsonAsync(ConsentPath, new { enabled = true }, ct))
             .StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await _client.PutAsJsonAsync("/api/v1/me/notification-mail-consent", new { enabled = true }, ct))
+            .StatusCode.ShouldBe(HttpStatusCode.NoContent);
         (await _client.PutAsJsonAsync(FollowPath, new { enabled = true }, ct))
             .StatusCode.ShouldBe(HttpStatusCode.NoContent);
         (await _client.PutAsJsonAsync(CadencePath, new { cadence = "Daily" }, ct))

@@ -101,15 +101,19 @@ export type SaveControl = SaveWrite["control"];
 
 const PHASES = ["withdraw", "setting", "grant"] as const;
 
-/** Where a write goes in the save. A withdrawal is told from a grant by its own value. */
+/**
+ * Where a write goes in the save. A withdrawal is told from a grant by its own value. The report's "off" is one, since it
+ * takes the consents to mail about followed companies and Branschbevakningar with it (ADR 0164). Its "on" gives none.
+ */
 function phaseOf(write: SaveWrite): (typeof PHASES)[number] {
   switch (write.control) {
     case "matchConsent":
     case "mailConsent":
       return write.value ? "grant" : "withdraw";
+    case "reportMail":
+      return write.value ? "setting" : "withdraw";
     case "preferences":
     case "topMatchMail":
-    case "reportMail":
     case "cadence":
       return "setting";
     default:

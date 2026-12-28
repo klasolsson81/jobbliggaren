@@ -54,7 +54,7 @@ internal sealed class DocxXmlReader : XmlReader
     // no table of namespaces can pair.
     public override string NamespaceURI => (_inner.NamespaceURI, _inner.LocalName) switch
     {
-        (WordExtensions, "txbxContent") => OrdinaryWord,
+        (WordExtensions or StrictWordDrawing, "txbxContent") => OrdinaryWord,
         (StrictWordDrawing, "wsp") => "http://schemas.microsoft.com/office/word/2010/wordprocessingShape",
         (StrictWordDrawing, "wgp" or "grpSp") => "http://schemas.microsoft.com/office/word/2010/wordprocessingGroup",
         (StrictWordDrawing, "wpc") => "http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas",

@@ -51,11 +51,16 @@ public class DocxUnreadContentTests
             .Replace("<wpc:wpc>", "<lc:lockedCanvas xmlns:lc=\"http://schemas.openxmlformats.org/drawingml/2006/lockedCanvas\">", StringComparison.Ordinal)
             .Replace("</wpc:wpc>", "</lc:lockedCanvas>", StringComparison.Ordinal);
 
-    // Word 16 writes it so in a second way, after the VML of <see cref="Object"/>.
+    // The second way Word 16 writes an object in a Strict file.
     private static string StrictObject(string kind, string program) =>
         "<w:p><w:r><w:object><w:drawing><wp:inline><wp:extent cx=\"1260000\" cy=\"1620000\"/><a:graphic><a:graphicData><pic:pic><pic:blipFill>"
         + "<a:blip r:embed=\"rId8\"/></pic:blipFill></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing>"
         + $"<w:{kind} w:drawAspect=\"content\" r:id=\"rId9\" w:progId=\"{program}\"/></w:object></w:r></w:p>";
+
+    // As Word 16 writes an object in a Strict file: in VML, and once more with the same relationship.
+    private static string ObjectInTwoWays(string kind, string program) =>
+        "<w:p><w:r><mc:AlternateContent><mc:Choice Requires=\"v\">" + Run(Object(program, 3.5, 4.5)) + "</mc:Choice><mc:Fallback>"
+        + Run(StrictObject(kind, program)) + "</mc:Fallback></mc:AlternateContent></w:r></w:p>";
 
     private static string Object(string program, double width, double height) =>
         $"<w:p><w:r><w:object><v:shape style=\"width:{(int)(width * 28.35)}pt;height:{(int)(height * 28.35)}pt\"><v:imagedata r:id=\"rId8\"/></v:shape>"
@@ -79,6 +84,12 @@ public class DocxUnreadContentTests
             + "<pic:pic><pic:blipFill><a:blip r:embed=\"rId9\"/></pic:blipFill><pic:spPr><a:xfrm>"
             + $"<a:ext cx=\"{Centimetres(pictureWidth * unitsPerCentimetre)}\" cy=\"{Centimetres(pictureHeight * unitsPerCentimetre)}\"/>"
             + "</a:xfrm></pic:spPr></pic:pic></wpg:wgp></a:graphicData></a:graphic>");
+
+    // A group in the group, with units of its own, above the picture.
+    private static string PictureBelowAnInnerGroup(double width, double height) =>
+        Group(width, height).Replace("<pic:pic>", "<wpg:grpSp><wpg:grpSpPr><a:xfrm>"
+            + $"<a:ext cx=\"{Centimetres(2)}\" cy=\"{Centimetres(2)}\"/><a:chExt cx=\"{Centimetres(20)}\" cy=\"{Centimetres(20)}\"/>"
+            + "</a:xfrm></wpg:grpSpPr></wpg:grpSp><pic:pic>", StringComparison.Ordinal);
 
     // The photo is the fill of a small shape in the group.
     private static string PhotoInAShape() =>
@@ -108,12 +119,15 @@ public class DocxUnreadContentTests
         { "a scan in a text box", Inline(16, 24, "<wps:txbx><w:txbxContent>" + Inline(15, 23) + "</w:txbxContent></wps:txbx>") },
         { "a scan in a group of shapes", Group(16, 22.6) },
         { "a scan in a group with units of its own", Group(16, 22.6, unitsPerCentimetre: 0.1) },
+        { "a scan in a group, below a group with units of its own", PictureBelowAnInnerGroup(16, 22.6) },
         { "another document", "<w:altChunk r:id=\"rId9\"/>" },
         { "an embedded object",
             "<w:p><w:r><w:object><v:shape style=\"width:76pt;height:49pt\"><v:imagedata r:id=\"rId8\"/></v:shape>"
             + "<o:OLEObject Type=\"Embed\" ProgID=\"Package\" r:id=\"rId9\"/></w:object></w:r></w:p>" },
         { "an embedded object in a Strict file", StrictObject("objectEmbed", "Word.Document.12") },
         { "a linked object in a Strict file", StrictObject("objectLink", "Word.Document.12") },
+        { "an embedded object in both ways of a Strict file", ObjectInTwoWays("objectEmbed", "Word.Document.12") },
+        { "a linked object in both ways of a Strict file", ObjectInTwoWays("objectLink", "Word.Document.12") },
         { "an object of no named program in a Strict file", "<w:p><w:r><w:object><w:objectEmbed r:id=\"rId9\"/></w:object></w:r></w:p>" },
     };
 
@@ -137,6 +151,7 @@ public class DocxUnreadContentTests
         { "a photo in a locked canvas", LockedCanvas(3.5, 4.5) },
         { "a photo pasted from a paint program", Object("PBrush", 3.5, 4.5) },
         { "a photo pasted from a paint program in a Strict file", StrictObject("objectEmbed", "PBrush") },
+        { "a photo pasted from a paint program in both ways of a Strict file", ObjectInTwoWays("objectEmbed", "PBrush") },
         { "a page size of zero", Section("<w:pgSz w:w=\"0\" w:h=\"0\"/>") },
         { "a background behind the text", Floating(21, 29.7, "1") },
         { "a background behind the text, as Word wrote it before DrawingML",

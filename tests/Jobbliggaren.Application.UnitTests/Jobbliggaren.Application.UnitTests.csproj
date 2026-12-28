@@ -49,6 +49,12 @@
     <EmbeddedResource Include="Resumes\Parsing\Fixtures\word16-shapes-strict.docx">
       <LogicalName>Word16.shapes-strict.docx</LogicalName>
     </EmbeddedResource>
+    <EmbeddedResource Include="Resumes\Parsing\Fixtures\word16-vml-ordinary.docx">
+      <LogicalName>Word16.vml-ordinary.docx</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Resumes\Parsing\Fixtures\word16-vml-strict.docx">
+      <LogicalName>Word16.vml-strict.docx</LogicalName>
+    </EmbeddedResource>
     <!-- #2365, K3 (A) — the selection the never-proposed skill concepts were read from: the terms that
          find the candidates in taxonomy v30, and the candidates that were read and left out. Test data,
          never shipped: NeverProposedSkillConceptsArtefactTests re-runs it against the artefact. -->

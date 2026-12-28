@@ -9,8 +9,8 @@ namespace Jobbliggaren.Application.UnitTests.Resumes.Parsing;
 
 /// <summary>
 /// Reads an invented Word file as it is and once more in the Strict form, and holds that both readings are the same
-/// (#2465). The tests of the Word reader go through here, so each file they build says so for the form too.
-/// <para>The Strict form is written as Word 16 writes it, by two files it saved in both forms: a shape, a group and a
+/// (#2465). Most tests of the Word reader go through here, so the files they build say so for the form too.
+/// <para>The Strict form is written as Word 16 writes it, by files it saved in both forms: a shape, a group and a
 /// drawing canvas stand in the namespace of the drawing, the text of a text box in one of Word's own, and none of them in
 /// two ways. A shape in VML keeps its names: Word writes it in a second way too, which this leaves out.</para>
 /// </summary>
@@ -51,6 +51,7 @@ internal static partial class DocxBothForms
         strict.Status.ShouldBe(ordinary.Status);
         strict.RawText.ShouldBe(ordinary.RawText);
         strict.ScanText.ShouldBe(ordinary.ScanText);
+        strict.AuxiliaryText.ShouldBe(ordinary.AuxiliaryText);
         strict.RereadLength.ShouldBe(ordinary.RereadLength);
         strict.Unread.ShouldBeEquivalentTo(ordinary.Unread);
         ListItems(strict).ShouldBe(ListItems(ordinary));
@@ -88,7 +89,7 @@ internal static partial class DocxBothForms
         return stream.ToArray();
     }
 
-    // A block whose two ways hold different texts is none that Word writes, and it stays as it is.
+    // A block whose two ways hold different texts stays as it is.
     private static string InTheFirstWay(Match shape) =>
         !shape.Groups[2].Success || Tag().Replace(shape.Groups[1].Value, "") == Tag().Replace(shape.Groups[2].Value, "")
             ? shape.Groups[1].Value

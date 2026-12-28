@@ -61,7 +61,7 @@ internal sealed class AnothersNumber(
     {
         var address = TheUsersAddress(isAmongOthers: false);
         return address >= 0 && lines[(Math.Min(line, address) + (line == address ? 0 : 1))..Math.Max(line, address)].All(text =>
-            !string.IsNullOrWhiteSpace(text) && !PhoneNumberReader.EndsTheContactPart(text)
+            !string.IsNullOrWhiteSpace(text) && !PhoneNumberReader.EndsTheContactPart(text) && !Names(text)
             && text.Count(char.IsAsciiDigit) < FewestDigitsOfANumber);
     }
 

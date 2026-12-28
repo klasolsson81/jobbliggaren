@@ -355,7 +355,8 @@ internal static partial class ProfileLinkReader
             // "Adress: Exempelgatan 1".
             var words = (item.Split(':') is [var caption, var address] && IsDetailCaption(caption) ? address : item).Split(' ', StringSplitOptions.RemoveEmptyEntries);
             var street = Array.FindIndex(words, word => ProfileLinkVocabulary.Shipped.StreetEndings.Any(ending => word.EndsWith(ending, StringComparison.OrdinalIgnoreCase)));
-            return street is 0 or 1 && street + 1 < words.Length && char.IsAsciiDigit(words[street + 1][0])
+            // "Kontoret Storgatan 5" is an employer's.
+            return (street == 0 || (street == 1 && ProfileLinkVocabulary.Shipped.WordsBeforeAPlace.Contains(words[0].ToLowerInvariant()))) && street + 1 < words.Length && char.IsAsciiDigit(words[street + 1][0])
                 && words[(street + 2)..].All(word => word.Length == 1 || char.IsAsciiDigit(word[0]) || word is "lgh");
         }
 

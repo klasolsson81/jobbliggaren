@@ -125,7 +125,7 @@ public class PhoneBelowATitleTests
     [Fact]
     public void InEveryLayoutWithACompanyInTheTitle_TheCountsAreExact() =>
         PhoneNumberLayouts.Counts(PhoneNumberLayouts.BelowATitleWithACompany(), Phone)
-            .ShouldBe(["69695 × none", "35755 × the user's own"]);
+            .ShouldBe(["69700 × none", "35750 × the user's own"]);
 
     // Another's number is read below a title that names somebody else in a way that nothing tells from the user's own.
     [Fact]

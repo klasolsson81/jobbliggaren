@@ -210,7 +210,10 @@ internal static partial class PhoneNumberReader
 
         var number = covered.AsSpan(first.Index, first.Length).ContainsAny(Refused) ? BrokenNumber(covered, first)
             : IsWhole(first.Value) ? first.Value.Trim() : null;
-        return number is null || GoesOnFromAPersonnummer(rest[..first.Index], number) ? null : number;
+        // Without the word in front of it on its line ("Telefon:").
+        var line = rest.LastIndexOf('\n', first.Index) + 1;
+        var above = rest[..(rest.AsSpan(line, first.Index - line).ContainsAnyInRange('0', '9') ? first.Index : line)];
+        return number is null || GoesOnFromAPersonnummer(above, number) ? null : number;
     }
 
     // "08-465 004 05 Chef Chefsson" names whose it is. Only contact details and words for them may stand after it.

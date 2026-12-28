@@ -130,20 +130,20 @@ public class PhoneBelowTheFirstJobTests
             .Select(cv => $"{cv.Key}: {string.Join(", ", PhoneNumberLayouts.Counts(cv, Phone))}")
             .ShouldBe(
             [
-                "known heading, number below its address: 1439 × none, 1411 × the user's own",
+                "known heading, number below its address: 1440 × none, 1410 × the user's own",
                 "known heading, number below another address: 2850 × none",
                 "known heading, number above its address: 1599 × none, 1251 × the user's own",
                 "known heading, number above another address: 2787 × none, 63 × the user's own",
                 "unknown heading, number below another address: 2850 × none",
                 "unknown heading, number above its address: 1789 × none, 1061 × the user's own",
                 "unknown heading, number above another address: 2787 × none, 63 × the user's own",
-                "no other number, its address: 1439 × none, 1411 × the user's own",
+                "no other number, its address: 1440 × none, 1410 × the user's own",
                 "no other number, another address: 2850 × none",
-                "no other number, name under the heading: 1865 × none, 985 × the user's own",
+                "no other number, name under the heading: 1866 × none, 984 × the user's own",
                 "no other number, name and another address under the heading: 2850 × none",
-                "last under references, below its address: 1487 × none, 1363 × the user's own",
+                "last under references, below its address: 1488 × none, 1362 × the user's own",
                 "last under references, above its address: 1769 × none, 1081 × the user's own",
-                "last under an education, below its address: 1487 × none, 1363 × the user's own",
+                "last under an education, below its address: 1488 × none, 1362 × the user's own",
                 "last under an education, above its address: 1785 × none, 1065 × the user's own",
                 "last under an education, blank line, above its address: 1769 × none, 1081 × the user's own",
                 "last under an education, below another address: 2850 × none",
@@ -427,6 +427,7 @@ public class PhoneBelowTheFirstJobTests
     [InlineData("Född: 1985")]
     [InlineData("Lgh 1101")]
     [InlineData("Adress: Exempelgatan 1")]
+    [InlineData("Norra Exempelvägen 12 B, lgh 1101")]
     [InlineData("Göteborg, Sverige")]
     public void Segment_BesideADetailAboutTheUser_TheNumberIsTheUsers(string detail)
     {
@@ -459,6 +460,10 @@ public class PhoneBelowTheFirstJobTests
     [InlineData("testa@example.org\n08-465 004 05, Chef Chefsson, Platschef")]
     [InlineData("08-465 004 05, Sambo\ntesta@example.org")]
     [InlineData("Göteborg, Kontoret\n08-465 004 05\ntesta@example.org")]
+    [InlineData("testa@example.org\nKontoret Storgatan 5\n08-465 004 05")]
+    [InlineData("testa@example.org\nKontoret: Storgatan 5, 08-465 004 05")]
+    [InlineData("testa@example.org\nSambo: Storgatan 5\n08-465 004 05")]
+    [InlineData("08-465 004 05 | Exempelbolaget Storgatan 5\ntesta@example.org")]
     [InlineData("Avdelning 5\n08-465 004 05\ntesta@example.org")]
     [InlineData("Avdelning5\n08-465 004 05\ntesta@example.org")]
     public void Segment_WhereTheLinesHoldMoreThanContactDetails_NoNumberIsRead(string contact)
@@ -469,6 +474,10 @@ public class PhoneBelowTheFirstJobTests
             Phone(Below(name + contact).Replace("2020 - 2022", "2019-01 - 2021-12", StringComparison.Ordinal)).ShouldBeNull();
         }
     }
+
+    [Fact]
+    public void Segment_WhereANameStandsBetweenTheUsersAddressAndTheNumber_NoNumberIsRead() =>
+        Phone("Testa Testsson\n\ntesta@example.org\nChef Chefsson\n08-465 004 05\n\nErfarenhet\nTestare, Exempel AB").ShouldBeNull();
 
     private static string Below(string contact) =>
         $"Testa Testsson\n\nErfarenhet\nTestare, Exempel AB\n2020 - 2022\n\nKontakt\n{contact}";

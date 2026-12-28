@@ -113,8 +113,8 @@ public static class CvPdfFixtures
     ];
 
     /// <summary>
-    /// A PDF the reader gets text from. Its only job names no employer, so the import leaves it for review and does not
-    /// save it as a CV. Generated once, so a test can compare what it uploaded with what comes back.
+    /// A PDF the reader gets text from. Its profile is longer than a CV may hold (2,000 characters), so the import leaves
+    /// it for review and does not save it as a CV. Generated once, so a test can compare what it uploaded with what comes back.
     /// </summary>
     public static byte[] ReadableButNoCompleteCv => LazyReadableButNoCompleteCv.Value;
 
@@ -122,7 +122,8 @@ public static class CvPdfFixtures
         new(() => HeadingsInPlace(
         [
             "Anna Andersson", "anna@example.com",
-            "ARBETSLIVSERFARENHET", "Backend-utvecklare",
+            "PROFIL", .. Enumerable.Repeat("Bygger tjänster för betalflöden och integrationer åt kunder i flera branscher.", 27),
+            "ARBETSLIVSERFARENHET", "Backend-utvecklare - Exempelbolaget AB", "2020 - 2023",
             "UTBILDNING", "Civilingenjör - Exempelhögskolan", "2015 - 2020",
             "KOMPETENSER", "C#, PostgreSQL",
         ]));

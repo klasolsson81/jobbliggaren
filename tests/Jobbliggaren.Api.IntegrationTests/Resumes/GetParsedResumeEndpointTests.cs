@@ -297,7 +297,7 @@ public class GetParsedResumeEndpointTests(ApiFactory factory)
                 ("Utbildning", "Exempelgymnasiet|2009 – 2012"),
             ]);
 
-        var review = await _client.GetFromJsonAsync<JsonElement>($"/api/v1/resumes/{resumeId}/review", ct);
+        var review = await _client.GetFromJsonAsync<JsonElement>($"/api/v1/resumes/{resumeId}/review?profile=Ats", ct);
         CvReviewWireContract.VerdictById(review, "B1").GetProperty("verdict").GetString().ShouldBe("NotAssessed");
         CvReviewWireContract.VerdictById(review, "A10").GetProperty("verdict").GetString().ShouldBe("NotAssessed");
     }

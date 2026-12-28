@@ -27,7 +27,7 @@ public partial class WordListMeasurementTests
         string[] everyPair =
         [
             "Jobs: 650500",
-            "better: 174854",
+            "better: 175270",
             "a right field lost under limit 1: 2930",
             "of them in a CV that is saved: 2570",
             "saved before, held back now: 2272",
@@ -46,7 +46,7 @@ public partial class WordListMeasurementTests
         string[] every23rd =
         [
             "Jobs: 28283",
-            "better: 7558",
+            "better: 7577",
             "a right field lost under limit 1: 118",
             "of them in a CV that is saved: 101",
             "saved before, held back now: 106",
@@ -94,6 +94,117 @@ public partial class WordListMeasurementTests
             "a false entry more under limit 3: 20",
             "a false entry more under limit 4: 52",
             "a false entry more under limit 5: 32",
+            "saved before, held back now: 0",
+            "saved before with an entry that was right, held back now: 0",
+            "held back before, saved now: 0",
+            "a word in no field: 0",
+        ]);
+
+    [Fact]
+    public void Segment_ListsWithLinesThatAreNoItems_ReadAsCounted() =>
+        Measure(ListsWithOtherLines()).ShouldBe(
+        [
+            "Jobs: 8784",
+            "better: 48",
+            "a right field lost under limit 1: 240",
+            "of them in a CV that is saved: 240",
+            "saved before, held back now: 0",
+            "saved before with an entry that was right, held back now: 0",
+            "held back before, saved now: 0",
+            "a word in no field: 0",
+            "Educations: 912",
+            "better: 0",
+            "saved before, held back now: 0",
+            "saved before with an entry that was right, held back now: 0",
+            "held back before, saved now: 0",
+            "a word in no field: 0",
+        ]);
+
+    // The 27 and the 9 are a label or a sentence over a list, which is text under any dated entry.
+    [Fact]
+    public void Segment_ListsBelowHeadersWithoutAnEmployer_ReadAsCounted() =>
+        Measure(HeadersWithoutAnEmployer()).ShouldBe(
+        [
+            "Jobs: 648",
+            "better: 27",
+            "saved before, held back now: 9",
+            "saved before with an entry that was right, held back now: 0",
+            "held back before, saved now: 0",
+            "a word in no field: 0",
+            "Educations: 648",
+            "better: 0",
+            "saved before, held back now: 0",
+            "saved before with an entry that was right, held back now: 0",
+            "held back before, saved now: 0",
+            "a word in no field: 0",
+        ]);
+
+    // The 4 are a label or a sentence over a list too. A line above the header is no part of the entry, so it is none of its
+    // two names: with it counted as one, 28 were held back.
+    [Fact]
+    public void Segment_ListsBelowAHeaderWithALineAboveIt_ReadAsCounted() =>
+        Measure(HeadersBelowALine()).ShouldBe(
+        [
+            "Jobs: 672",
+            "better: 84",
+            "saved before, held back now: 4",
+            "saved before with an entry that was right, held back now: 0",
+            "held back before, saved now: 0",
+            "a word in no field: 0",
+            "Educations: 672",
+            "better: 0",
+            "saved before, held back now: 0",
+            "saved before with an entry that was right, held back now: 0",
+            "held back before, saved now: 0",
+            "a word in no field: 0",
+        ]);
+
+    // The 321 end in a sentence, which made the whole list text before a line that is no item was asked about. 564 were lost
+    // when a list with such a line could stand under a header.
+    [Fact]
+    public void Segment_UndatedHeadersOverAListWithALine_ReadAsCounted() =>
+        Measure(HeadersThatEndInAMarkOverALine()).ShouldBe(
+        [
+            "Jobs: 6048",
+            "better: 0",
+            "a right field lost under limit 1: 321",
+            "of them in a CV that is saved: 321",
+            "saved before, held back now: 0",
+            "saved before with an entry that was right, held back now: 0",
+            "held back before, saved now: 0",
+            "a word in no field: 0",
+            "Educations: 3960",
+            "better: 0",
+            "saved before, held back now: 0",
+            "saved before with an entry that was right, held back now: 0",
+            "held back before, saved now: 0",
+            "a word in no field: 0",
+        ]);
+
+    [Fact]
+    public void Segment_ListsBelowAListOfSentences_ReadAsCounted() =>
+        Measure(ListsBelowSentences()).ShouldBe(
+        [
+            "Jobs: 2400",
+            "better: 1728",
+            "saved before, held back now: 0",
+            "saved before with an entry that was right, held back now: 0",
+            "held back before, saved now: 0",
+            "a word in no field: 0",
+        ]);
+
+    [Fact]
+    public void Segment_ListsBelowDottedHeaders_ReadAsCounted() =>
+        Measure(DottedHeaders()).ShouldBe(
+        [
+            "Jobs: 2400",
+            "better: 1120",
+            "saved before, held back now: 0",
+            "saved before with an entry that was right, held back now: 0",
+            "held back before, saved now: 0",
+            "a word in no field: 0",
+            "Educations: 2256",
+            "better: 906",
             "saved before, held back now: 0",
             "saved before with an entry that was right, held back now: 0",
             "held back before, saved now: 0",

@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text.Json;
 using Jobbliggaren.Application.Common.Security;
+using Jobbliggaren.Application.Matching.Abstractions;
 using Jobbliggaren.Application.Resumes.Abstractions;
 using Jobbliggaren.Application.Resumes.Import;
 using Jobbliggaren.Application.Resumes.Replay;
@@ -320,7 +321,7 @@ public sealed class CvImportReplayIntegrationTests(WorkerTestFixture fixture) : 
     {
         await _lab.ResetAsync(Ct);
         await SeedTenEligibleAsync();
-        var segmenter = new QuotingSegmenter();
+        QuotingSkillResolver? resolver = null;
         var stdout = new StringWriter();
         var stderr = new StringWriter();
         var (originalOut, originalError) = (Console.Out, Console.Error);
@@ -330,7 +331,8 @@ public sealed class CvImportReplayIntegrationTests(WorkerTestFixture fixture) : 
         {
             Console.SetOut(stdout);
             Console.SetError(stderr);
-            await using var replay = Replay(services => services.AddSingleton<IResumeSegmenter>(segmenter));
+            await using var replay = Replay(services => services
+                .Decorate<ISkillResolver>((inner, _) => resolver = new QuotingSkillResolver(inner)));
             record = await _lab.RunAsync(replay, Ct);
         }
         finally
@@ -341,8 +343,8 @@ public sealed class CvImportReplayIntegrationTests(WorkerTestFixture fixture) : 
 
         // Every file failed in the chain, so none reached an outcome.
         record.Result.ShouldBe(CvImportReplayResult.BelowFloor);
-        // The text each file gave the chain did carry the sentinel, so its absence below means something.
-        segmenter.TextsWithTheSentinel.ShouldBe(10);
+        // What each file gave the resolver did carry the sentinel, so its absence below means something.
+        resolver.ShouldNotBeNull().TextsWithTheSentinel.ShouldBe(10);
         _journal.Opens.Count.ShouldBe(10);
         _journal.Plaintexts.ShouldAllBe(buffer => buffer.All(b => b == 0));
         var everything = string.Join(
@@ -351,7 +353,7 @@ public sealed class CvImportReplayIntegrationTests(WorkerTestFixture fixture) : 
                 .. (await _lab.ReplayAuditRowsAsync(Ct)).Select(row => row.Payload)]);
         everything.ShouldNotContain(CvImportReplayLab.Sentinel);
         everything.ShouldNotContain(CvImportReplayLab.SyntheticPersonnummer);
-        everything.ShouldNotContain(nameof(QuotingSegmenter));
+        everything.ShouldNotContain(nameof(QuotingSkillResolver));
     }
 
     [Fact]
@@ -610,24 +612,37 @@ public sealed class CvImportReplayIntegrationTests(WorkerTestFixture fixture) : 
         }
     }
 
-    // Throws what a careless parser would: the text it was reading, in its message, in an inner
-    // exception and in its data.
-    private sealed class QuotingSegmenter : IResumeSegmenter
+    // Throws what a careless resolver would: the skills it was given, in its message, in an inner exception and in its
+    // data. The reader is no such place: its host throws fixed messages only.
+    private sealed class QuotingSkillResolver(ISkillResolver inner) : ISkillResolver
     {
         private int _textsWithTheSentinel;
 
         public int TextsWithTheSentinel => _textsWithTheSentinel;
 
-        public ResumeSegmentationResult Segment(string rawText, CvTextProvenance provenance)
+        public IReadOnlyList<ResolvedSkill> ResolveDetailed(IEnumerable<string> freeTextSkills, CancellationToken cancellationToken)
         {
-            if (rawText.Contains(CvImportReplayLab.Sentinel, StringComparison.Ordinal))
+            var skills = string.Join(' ', freeTextSkills);
+            if (skills.Contains(CvImportReplayLab.Sentinel, StringComparison.Ordinal))
                 Interlocked.Increment(ref _textsWithTheSentinel);
 
-            var quoted = $"{rawText} {CvImportReplayLab.SyntheticPersonnummer}";
+            var quoted = $"{skills} {CvImportReplayLab.SyntheticPersonnummer}";
             var failure = new InvalidDataException(quoted, new FormatException(quoted));
             failure.Data[quoted] = quoted;
             throw failure;
         }
+
+        public IReadOnlyList<ResolvedSkill> ResolveReserve(IEnumerable<string> lines, CancellationToken cancellationToken) =>
+            inner.ResolveReserve(lines, cancellationToken);
+
+        public IReadOnlyList<ResolvedSkill> Search(string query, CancellationToken cancellationToken) =>
+            inner.Search(query, cancellationToken);
+
+        public IReadOnlyList<ResolvedSkill> ResolveLabels(IEnumerable<string> conceptIds, CancellationToken cancellationToken) =>
+            inner.ResolveLabels(conceptIds, cancellationToken);
+
+        public IReadOnlyList<ResolvedSkillGroup> GroupConceptIds(IEnumerable<string> conceptIds, CancellationToken cancellationToken) =>
+            inner.GroupConceptIds(conceptIds, cancellationToken);
     }
 }
 

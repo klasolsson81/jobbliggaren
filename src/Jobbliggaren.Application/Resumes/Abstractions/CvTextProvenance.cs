@@ -3,7 +3,7 @@ namespace Jobbliggaren.Application.Resumes.Abstractions;
 /// <summary>
 /// One <see cref="CvLineProvenance"/> per line of <see cref="CvExtractionResult.RawText"/>, indexed
 /// as the text's lines split on <c>'\n'</c> (#2353). The extractor builds it in the same pass as the
-/// text; the import hands it to the segmenter. It is CV-derived, held in memory only, never
+/// text, and the reader process hands it to the segmenter and to nobody else. It is CV-derived, held in memory only, never
 /// persisted and never logged (ADR 0074 Invariant 3).
 /// </summary>
 public sealed class CvTextProvenance

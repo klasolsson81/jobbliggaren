@@ -69,8 +69,8 @@ The totals of a completed run:
 | `cohort` | Stored originals at the cutoff. |
 | `excludedPnrFlagged`, `excludedDiscardedParse`, `excludedOwnerMissing`, `excludedOwnerDeleting` | Never opened. Counted in that order of precedence, so with `eligible` they add up to `cohort`. |
 | `eligible` | What the run set out to read. |
-| `processed`, `skippedNoKey`, `failedOpen`, `failedAnalysis`, `failedTimedOut` | Add up to `eligible`. `failedOpen` is a file that was no longer eligible when its bytes were read, or whose envelope or owner's key did not open. |
-| `personnummerFoundNowCleanAtImport` | Files the import stored as clean in which this release's extraction finds a personnummer. |
+| `processed`, `skippedNoKey`, `failedOpen`, `failedAnalysis`, `failedTimedOut` | Add up to `eligible`. `failedOpen` is a file that was no longer eligible when its bytes were read, or whose envelope or owner's key did not open. From the first release with ADR 0197's Amendment of 2026-12-27, the files the import refuses are here: one whose reader reached its deadline in `failedTimedOut`, and one whose reader stopped, that has too many pages, more text than the reader takes, or a text longer than a CV may be in `failedAnalysis`. Before it they were processed: the last kind under the class of its Skills section, the others under `noUsableText`. |
+| `personnummerFoundNowCleanAtImport` | Files the import stored as clean in which this release's extraction finds a personnummer. A file that is not `processed` is not in it. |
 | `skillsSection` | `noUsableText`, `notFound`, `degraded`, `readUnresolved`, `readResolved`; they add up to `processed`. They describe the declared Skills section only, never the reserve (ADR 0210). |
 | `skillProposalsEmpty` / `NonEmpty`, `occupationProposalsEmpty` / `NonEmpty` | What the chain proposes now. For skills that includes the reserve, from the first release with ADR 0210. |
 | `occupationTransitions` | Now against the stored occupation proposals: `nonEmptyToEmpty`, and `noParseRow` where the import's parse row is gone. The stored side is behind the never-proposed filter (ADR 0197, Amendment 2026-12-23): it is non-empty only when the stored list holds at least one group that may be proposed. |
@@ -102,6 +102,10 @@ a rise in `skillProposalsNonEmpty` after one is expected.
 
 **The allowance, A.** The previous line's `cohort` minus its `processed`: files of that cohort that reached no outcome class. For
 the 2026-12-06 line, A is 0.
+
+From the first line with ADR 0197's Amendment of 2026-12-27, a file the import refuses is not `processed`. In that first line, G3 is
+therefore read against the files the release before it already refused: such a file is no regression. And a file that is refused in
+every run counts in A in every later comparison, where it lets one real loss per file pass the gates that add A.
 
 **Validity.** `cohort` must not exceed the previous line's `cohort`. The cutoff is code, so a cohort can only shrink. If it rises,
 nothing is compared and it goes to Klas (below).

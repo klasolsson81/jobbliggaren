@@ -113,8 +113,8 @@ public sealed class OccupationDerivationSourcesIntegrationTests : IAsyncLifetime
         skills.ResolveDetailed(Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>()).Returns([]);
 
         return await new CvImportAnalysis(
-                new InProcessCvFileReader(),
-                new HeadingDrivenResumeSegmenter(CvParsingLexiconLoader.Load(), CvPlaceLexiconLoader.Load()),
+                new InProcessCvFileReader(
+                    new HeadingDrivenResumeSegmenter(CvParsingLexiconLoader.Load(), CvPlaceLexiconLoader.Load())),
                 deriver, skills, NeverProposedSkillConceptsLoader.Load(),
                 new CvParsingLexiconProvider(CvParsingLexiconLoader.Load()))
             .AnalyzeAsync(cv, CvFileKind.Docx, ct);

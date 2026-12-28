@@ -117,7 +117,7 @@ internal static class EntryBoundaries
         return run.All(line => !IsDated(line.Text) && (line.InLabelScope || IsProseLine(line)));
     }
 
-    /// <summary>The line is prose by its text, or a Word list item read as an entry's text (#2465).</summary>
+    /// <summary>The line is prose by its text, or was read as an entry's text with a Word list (#2465).</summary>
     internal static bool IsProseLine(CvLine line) => line.IsListText || IsProseLine(line.Text);
 
     // The first anchor, refused when a dated line stands above it: a range there is a dated entry the

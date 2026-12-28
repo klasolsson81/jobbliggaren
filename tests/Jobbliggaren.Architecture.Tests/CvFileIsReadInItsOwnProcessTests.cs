@@ -32,6 +32,35 @@ public class CvFileIsReadInItsOwnProcessTests
             .Except([Parsing + type], StringComparer.Ordinal)
             .ShouldBe([Parsing + "PdfReaderProcess"]);
 
+    // #2556: what a text costs to segment has the same bounds as what the file costs to read.
+    [Fact]
+    public void Only_the_reader_process_segments_a_text() =>
+        Users(called => called.Name == "Segment" && called.DeclaringType.FullName is
+                "Jobbliggaren.Application.Resumes.Abstractions.IResumeSegmenter" or Parsing + "HeadingDrivenResumeSegmenter")
+            .Except([Parsing + "HeadingDrivenResumeSegmenter"], StringComparer.Ordinal)
+            .ShouldBe([Parsing + "PdfReaderProcess"]);
+
+    // #2556: the sections come beside the text, so whoever reads them has to scan first, and one place does.
+    [Fact]
+    public void Only_the_import_chain_asks_the_reader_and_reads_its_sections()
+    {
+        const string Abstractions = "Jobbliggaren.Application.Resumes.Abstractions.";
+        const string Chain = "Jobbliggaren.Application.Resumes.Import.CvImportAnalysis";
+
+        Users(called => called.DeclaringType.FullName == Abstractions + "ICvFileReader" && called.Name == "ReadAsync")
+            .ShouldBe([Chain]);
+        Users(called => called.DeclaringType.FullName == Abstractions + "CvFileReading" && called.Name == "get_Segmentation")
+            .ShouldBe([Chain, Parsing + "PdfReaderAnswer"], ignoreOrder: true);
+
+        // Nor does anyone reach them past the port.
+        Users(called => called.DeclaringType.FullName == Parsing + "CvFileReader" && called.Name == "ReadAsync")
+            .Except([Parsing + "CvFileReader"], StringComparer.Ordinal).ShouldBeEmpty();
+        Users(called => called.DeclaringType.FullName == Parsing + "PdfReaderAnswer" && called.Name == "TryRead")
+            .ShouldBe([Parsing + "CvFileReader"]);
+        Users(called => called.DeclaringType.FullName == Parsing + "PdfReaderProcess" && called.Name == "Read")
+            .ShouldBe([Parsing + "PdfReaderProcess"]);
+    }
+
     private static List<string> Users(Func<MethodReference, bool> wanted)
     {
         var users = new HashSet<string>(StringComparer.Ordinal);

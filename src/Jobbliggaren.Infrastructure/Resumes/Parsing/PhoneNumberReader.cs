@@ -114,29 +114,12 @@ internal static partial class PhoneNumberReader
     internal static string? FirstAndOwn(string[] lines, IEnumerable<ProfileLinkReader.OwnPart> ownParts, Func<int, bool> mayBeAnothers) =>
         First(lines, 0, ownParts) is { } number && First(lines, lines.Length, [], mayBeAnothers) == number && IsWholeByItself(number) ? number : null;
 
-    /// <summary>The first whole number in some of the CV's lines that nothing says is another's.</summary>
+    /// <summary>The first number in some of the CV's lines, when it is whole and nothing says that it is another's.</summary>
     internal static string? FirstIn(string[] lines, int first, int last, Func<int, bool> mayBeAnothers)
     {
-        for (var from = first; from <= last;)
-        {
-            var passed = -1;
-            // A user name may stand below its label ("2019 - 2023 | LinkedIn", "testa-012345678").
-            var label = from > 0 && EndsInAServiceLabel(lines[from - 1].AsSpan().TrimEnd()) ? ProfileLinkVocabulary.Shipped.ServiceLabels.First() : string.Empty;
-            var number = First([label, .. lines[from..(last + 1)]], last - from + 2, [], line =>
-            {
-                if (mayBeAnothers(from + line - 1))
-                    passed = from + line - 1;
-                return passed >= 0;
-            });
-            if (number is not null)
-                return number;
-            if (passed < 0)
-                return null;
-
-            from = passed + 1;
-        }
-
-        return null;
+        // A user name may stand below its label ("2019 - 2023 | LinkedIn", "testa-012345678").
+        var label = first > 0 && EndsInAServiceLabel(lines[first - 1].AsSpan().TrimEnd()) ? ProfileLinkVocabulary.Shipped.ServiceLabels.First() : string.Empty;
+        return First([label, .. lines[first..(last + 1)]], last - first + 2, [], line => mayBeAnothers(first + line - 1));
     }
 
     // Whether digits and a slash, a full stop or a comma stand in front of the run, on its line, and it is too short or too

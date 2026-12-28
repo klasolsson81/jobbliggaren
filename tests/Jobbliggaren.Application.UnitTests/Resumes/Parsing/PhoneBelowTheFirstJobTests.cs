@@ -314,6 +314,10 @@ public class PhoneBelowTheFirstJobTests
     [InlineData("Testa Testsson\nSäljare\n\nProfil\nRing mig gärna på 070-000 00 00 om du vill veta mer.\n\nErfarenhet\nTestare, Exempel AB")]
     [InlineData("Testa Testsson\nSäljare\n\nProfil\nSäljare 2015 - 2020 med ansvar för butiken.\n\nKontakt\n070-000 00 00\nkattis85@example.org\n\nErfarenhet\nTestare, Exempel AB")]
     [InlineData("Testa Testsson\nSäljare\n\nProfil\nVan vid lagarbete.\nKontakt\n070-000 00 00\nErfarenhet\nTestare, Exempel AB\n2020 - 2022")]
+    [InlineData("Testa Testsson\nSäljare\n\nKontakt\nExempel Två | 070-000 00 00\nkattis85@example.org\n\nErfarenhet\nTestare, Exempel AB")]
+    [InlineData("Testa Testsson\nSäljare\n\n070-000 00 00 | Körkort B\n\nErfarenhet\nTestare, Exempel AB")]
+    [InlineData("Testa Testsson\n\nErfarenhet\nTestare, Exempel AB\n2020 - 2022\n\ntesta@example.org\n070-000 00 00\n\nSpråk\nSvenska")]
+    [InlineData("Testa Testsson\n\nErfarenhet\nTestare, Exempel AB\n2020 - 2022\n\n070-000 00 00\ntesta@example.org\n\nSpråk\nSvenska")]
     // A period beside the number and nothing else.
     [InlineData("Testa Testsson\n070-000 00 00 | 2019 - 2023\nkattis85@example.org\n\nErfarenhet\nTestare, Exempel AB")]
     // Next to an address made of the user's name, also below a company.
@@ -338,6 +342,8 @@ public class PhoneBelowTheFirstJobTests
     [InlineData("Testa Testsson\n\nUtbildning\nExempelgymnasiet\n2016 - 2019\n\nkattis85@example.org\n070-000 00 00")]
     [InlineData("Testa Testsson\n\nUtbildning\nExempelgymnasiet\n2016 - 2019\n\n070-000 00 00")]
     [InlineData("Testa Testsson\n\nErfarenhet\nTestare, Exempel AB\n2020 - 2022\n\nPersonuppgifter\nkattis85@example.org\n070-000 00 00")]
+    // Under a job in the middle of the CV an address with only the surname may be the employer's.
+    [InlineData("Testa Testsson\n\nErfarenhet\nTestare, Exempel AB\n2020 - 2022\n\n070-000 00 00\ntestsson@example.org\n\nSpråk\nSvenska")]
     // Below a workplace and a period, which is how a job is written, and digits that could also be a personnummer.
     [InlineData("Testa Testsson\nSäljare, Exempel Två\n2019 - 2023\n070-000 00 00\nkattis85@example.org\n\nErfarenhet\nTestare, Exempel AB")]
     [InlineData("Testa Testsson\nTel: 0101019818\n\nErfarenhet\nTestare, Exempel AB")]
@@ -367,8 +373,12 @@ public class PhoneBelowTheFirstJobTests
     [InlineData("Erfarenhet\nTestare, Exempel AB, växel 010-111 11 11\n2020 - 2022\n\nKontakt\nChef Chefsson\nchef@example.org\n08-465 004 05")]
     public void Segment_WhereNoWordSaysThatTheNumberIsAnothers_ItIsRead(string cv) => Phone(cv).ShouldBe("08-465 004 05");
 
-    // The address is made of the user's name and as much of another's: a relative, or a workplace.
+    // A person beside an address made of that name, one that the user shares with a relative or a workplace, and one named beside the heading.
     [Theory]
+    [InlineData("Testa Testsson\n\nReferenser\nTesta Andersson\n\n08-465 004 05\ntesta@example.org\n\nSpråk\nSvenska")]
+    [InlineData("Testa Testsson\nSäljare\n\nKontakt\nChef Chefsson 08-465 004 05\nchef.chefsson@example.com\n\nErfarenhet\nTestare, Exempel AB")]
+    [InlineData("Testa Testsson\n\nErfarenhet\nChaufför, Testssons Åkeri\n2016 - 2019\ntestsson@example.org\n08-465 004 05\n\nSpråk\nSvenska")]
+    [InlineData("Testa Testsson\n\nErfarenhet\nTestare, Exempel AB\n2020 - 2022\n\nKontakt: Chef Chefsson\n08-465 004 05\ntesta@example.org")]
     [InlineData("Testa Testsson\n\nErfarenhet\nTestare, Exempel AB\n2020 - 2022\n\nKontakt\nAnna Testsson\ntestsson@example.org\n08-465 004 05")]
     [InlineData("Testa Testsson\n\nErfarenhet\nChaufför, Testssons Åkeri\n2016 - 2019\ntestsson@example.org\n08-465 004 05")]
     [InlineData("Testa Testsson\n\nUtbildning\nTestsson Skola\n2016 - 2019\n\ntestsson@example.org\n08-465 004 05")]

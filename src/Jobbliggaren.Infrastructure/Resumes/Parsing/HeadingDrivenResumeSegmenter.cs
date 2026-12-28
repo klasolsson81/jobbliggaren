@@ -338,19 +338,19 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
         return lines.Take(firstHeading).ToList();
     }
 
-    // Below the first job: under a contact heading, or last under another without one of their own, when the lines are the
-    // user's.
+    // Below the first job: under a contact heading, or last under another heading, when the lines are the user's.
     private static string? NumberAmongTheUsersOwnLines(string[] lines, IReadOnlyList<DetectedHeading> headings, AnothersNumber anothers)
     {
         for (var at = 0; at < headings.Count; at++)
         {
             var isUnderContact = headings[at].Kind == ParsedSectionKind.Contact;
             var isLast = at == headings.Count - 1;
-            if (isUnderContact ? headings[at].InlineContent is { Length: > 0 } : !isLast)
+            // Under a job in the middle of the CV an address with only the user's surname may be the employer's.
+            if (isUnderContact ? headings[at].InlineContent is { Length: > 0 } : !isLast && !anothers.HasTheUsersFirstNameInTheAddress)
                 continue;
 
             var last = (isLast ? lines.Length : headings[at + 1].Line) - 1;
-            var first = isUnderContact ? headings[at].Line + 1 : FirstLineOfTheLastParagraph(lines, headings[at].Line);
+            var first = isUnderContact ? headings[at].Line + 1 : FirstLineOfTheLastParagraph(lines, headings[at].Line, last);
             if (first <= last && anothers.AreTheUsers(first, last, isUnderContact)
                 && PhoneNumberReader.FirstIn(lines, first, last, line => anothers.MayStandAmongTheUsers(line, first)) is { } number)
             {
@@ -362,11 +362,11 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
     }
 
     // An empty line or a job's period stands above it. Without one nothing tells the lines from those of the section.
-    private static int FirstLineOfTheLastParagraph(string[] lines, int heading)
+    private static int FirstLineOfTheLastParagraph(string[] lines, int heading, int end)
     {
-        var last = Array.FindLastIndex(lines, line => !string.IsNullOrWhiteSpace(line));
-        var above = last < 0 ? -1 : Array.FindLastIndex(lines, last, line => string.IsNullOrWhiteSpace(line) || HoldsAJobsPeriod(line));
-        return above > heading ? above + 1 : lines.Length;
+        var last = Array.FindLastIndex(lines, end, end - heading, line => !string.IsNullOrWhiteSpace(line));
+        var above = last < 0 ? -1 : Array.FindLastIndex(lines, last, last - heading, line => string.IsNullOrWhiteSpace(line) || HoldsAJobsPeriod(line));
+        return above < 0 ? end + 1 : above + 1;
     }
 
     // "070-000 00 00 | 2019 - 2023" is no job.

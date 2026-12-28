@@ -37,11 +37,11 @@ internal sealed class AnothersNumber(
             return true;
         }
 
-        // The first line is the user's, also when its name was not recognised.
-        var isFirst = Array.FindIndex(lines, text => !string.IsNullOrWhiteSpace(text)) == line;
-        if (!isFirst && NamesAPersonAndARole(lines[line]))
+        if (NamesAPersonAndARole(lines[line]))
             return true;
 
+        // The first line is the user's, also when its name was not recognised.
+        var isFirst = Array.FindIndex(lines, text => !string.IsNullOrWhiteSpace(text)) == line;
         var (first, last) = ParagraphAround(line);
         if (isFirst || (name is not null && lines[first..(last + 1)].Any(text => text.Contains(name, StringComparison.OrdinalIgnoreCase))))
             return false;
@@ -67,8 +67,16 @@ internal sealed class AnothersNumber(
     // Fewer stand in a postal address ("Exempelgatan 5, 412 58 Göteborg").
     private const int FewestDigitsOfANumber = 7;
 
-    // The line with the CV's own address when that is made of the user's name, or -1.
-    private int TheUsersAddress(bool isAmongOthers)
+    /// <summary>Whether the CV's own address holds the user's first name, and not only a surname that others share.</summary>
+    internal bool HasTheUsersFirstNameInTheAddress => name is not null && ownEmail is not null && ProfileLinkReader.HoldsTheFirstName(ownEmail, name);
+
+    private int? _address, _addressAmongOthers;
+
+    // The line with the CV's own address when that is made of the user's name, or -1. Every contact section asks.
+    private int TheUsersAddress(bool isAmongOthers) =>
+        isAmongOthers ? _addressAmongOthers ??= FindTheUsersAddress(true) : _address ??= FindTheUsersAddress(false);
+
+    private int FindTheUsersAddress(bool isAmongOthers)
     {
         if (name is null || ownEmail is null || !ProfileLinkReader.IsMadeOf(ownEmail, name))
             return -1;
@@ -117,8 +125,9 @@ internal sealed class AnothersNumber(
         lines[Math.Max(0, address - LinesAbove)..(address + 1)].Where(line => !line.Contains(name, StringComparison.OrdinalIgnoreCase)).Any(line =>
             ProfileLinkReader.PartsOf(line, lexicon).Exists(part => ContactPatterns.TryPersonName(part, lexicon.NameParticles, out var other)
                 && !ProfileLinkReader.IsAFormOf(other, name) && ProfileLinkReader.IsMadeOf(email, other))
-            || (isAmongOthers && WordsOf(line).Where(word => word.All(char.IsLetter)).Any(word => name.Split(' ').Any(part =>
-                part.Length > 2 && word.StartsWith(part, StringComparison.OrdinalIgnoreCase) && email.Contains(part, StringComparison.OrdinalIgnoreCase)))));
+            || (isAmongOthers && WordsOf(line).Any(word => name.Split(' ').Any(part =>
+                email.Contains(part, StringComparison.OrdinalIgnoreCase) && (word.Equals(part, StringComparison.OrdinalIgnoreCase)
+                    || word.Equals(part + "s", StringComparison.OrdinalIgnoreCase))))));
 
     private const int LinesAbove = 3;
 

@@ -400,6 +400,11 @@ internal static partial class ProfileLinkReader
         return hasAName && letters.Length <= initials.Length && letters.All(initials.Contains);
     }
 
+    /// <summary>"testa.testsson@", "testa85@", and not "testsson@".</summary>
+    internal static bool HoldsTheFirstName(string email, string name) =>
+        Plain(name.Split(' ', '-')[0]) is { Length: >= MinSharedLetters } first
+        && Plain(email[..email.IndexOf('@', StringComparison.Ordinal)]).Contains(first, StringComparison.Ordinal);
+
     private const int MinSharedLetters = 3;
 
     // "Åsa" is written "asa" in an address.

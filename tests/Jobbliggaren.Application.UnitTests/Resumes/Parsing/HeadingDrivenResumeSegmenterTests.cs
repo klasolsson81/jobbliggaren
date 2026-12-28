@@ -399,6 +399,21 @@ public class HeadingDrivenResumeSegmenterTests
         clock.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(60));
     }
 
+    // Below the jobs every contact section is asked.
+    [Theory]
+    [InlineData("Växel 08-465 004 05\n")]
+    [InlineData("Chef Chefsson, VD, 08-465 004 05\n")]
+    [InlineData("Kontakt\nVäxel 08-465 004 05\n")]
+    public void Segment_ManyOfAnothersNumbersBelowTheJobs_AreReadInOnePass(string repeated)
+    {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+
+        _sut.Segment("Testa Testsson\n\nErfarenhet\nTestare, Exempel AB\n2020 - 2022\n\nKontakt\ntesta@example.org\n"
+            + string.Concat(Enumerable.Repeat(repeated, 250_000 / repeated.Length)));
+
+        clock.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(60));
+    }
+
     // Only the end of the line above a number is looked at.
     [Fact]
     public void Segment_ALineOfDigitsAboveTheUsersNumber_IsReadInOnePass()

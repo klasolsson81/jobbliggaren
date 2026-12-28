@@ -66,6 +66,8 @@ public class OrdinaryPhoneLayoutsTests
             "last under Certifikat: number above the address: 943 × none, 1277 × the user's own",
             "last under Övrigt: number below the address: 977 × none, 1243 × the user's own",
             "last under Övrigt: number above the address: 943 × none, 1277 × the user's own",
+            "under a job in the middle of the CV: number above the address: 909 × none, 1311 × the user's own",
+            "under a job in the middle of the CV: number below the address: 700 × none, 1520 × the user's own",
             "above the first job, under Kontakt: town like a name above: 948 × none, 1272 × the user's own",
             "above the first job, under Kontakt: town and country above: 971 × none, 1249 × the user's own",
             "above the first job, under Kontakt: longer own name above: 831 × none, 1389 × the user's own",

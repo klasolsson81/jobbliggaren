@@ -60,6 +60,9 @@ internal static class OrdinaryPhoneLayouts
            select Named($"last under {heading.Split('\n')[0]}: number {(below ? "below" : "above")} the address",
                part => $"{Top}\n\n{Job}\n\n{heading}\n\n{(below ? $"{Its}\n{part}" : $"{part}\n{Its}")}"),
 
+        ("under a job in the middle of the CV: number above the address", part => $"{Top}\n\n{Job}\n\n{part}\n{Its}\n\nSpråk\nSvenska, engelska"),
+        ("under a job in the middle of the CV: number below the address", part => $"{Top}\n\n{Job}\n\n{Its}\n{part}\n\nSpråk\nSvenska, engelska"),
+
         // Above the first job.
         ("above the first job, under Kontakt: town like a name above", part => $"{Top}\n\nKontakt\nVästra Frölunda\n{part}\n{Its}\n\n{Job}"),
         ("above the first job, under Kontakt: town and country above", part => $"{Top}\n\nKontakt\nGöteborg Sverige\n{part}\n{Another}\n\n{Job}"),

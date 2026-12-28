@@ -107,8 +107,9 @@ internal static partial class ProfileLinkReader
     /// <summary>
     /// The contact lines that are surely the user's own, for <see cref="PhoneNumberReader"/> (#2556). They are the same
     /// contact part as for a link, with two demands more. They end at another person's name, at a period or a year, and at
-    /// a number that is named as something else. And they are tied to the user's name: it stands on the first of them or
-    /// right above it, or the e-mail address is made of it and is the first of them.
+    /// a number that is named as something else; beside an address made of the user's name a name ends nothing. And they are
+    /// tied to the user's name: it stands on the first of them or right above it, or the e-mail address is made of it. Then
+    /// they begin at that address, or under a contact heading at the first contact line above it.
     /// </summary>
     /// <param name="blocks">The lines above the first heading, and those under each contact heading.</param>
     /// <param name="lastOfOthers">The lines under the last heading over jobs, educations, references and the like. The user's
@@ -164,7 +165,14 @@ internal static partial class ProfileLinkReader
         if (own < 0 && isTop)
             own = OwnLine(lines, ownEmail: null, hasOwnLine: false);
 
-        if (own < 0 || IsAnothers(lines[own]))
+        if (own < 0)
+            return null;
+
+        // On the line with an address made of the user's name, a name does not say that the number is another's.
+        var holdsTheAddress = ownEmail is not null && lines[own].Emails.Contains(ownEmail);
+        var isMadeOfTheName = holdsTheAddress && IsMadeOf(ownEmail!, name)
+            && !AnothersNumber.IsSharedAddress([.. block], own, ownEmail!, name, isAmongOthers: kind == BlockKind.Other, lexicon);
+        if (!isMadeOfTheName && IsAnothers(lines[own]))
             return null;
 
         var (first, last) = PhoneNumberReader.EndsTheContactPart(lines[own].Text)
@@ -177,17 +185,19 @@ internal static partial class ProfileLinkReader
         // Up to the user's name and no further. Lines that do not reach it may be a referee's or an employer's, and
         // the name they stop at is no title of the user's. Above an address made of the user's name it can be
         // one, and so can the user's own role at a company.
-        var holdsTheAddress = ownEmail is not null && lines[own].Emails.Contains(ownEmail);
-        var isMadeOfTheName = holdsTheAddress && IsMadeOf(ownEmail!, name);
         var named = Array.FindLastIndex(lines, own, own - first + 1, line => HoldsTheName(line, name));
         var isBelowARole = named < 0 && isMadeOfTheName && isTop && isBelowAnother && first < own
             && IsARoleAtACompany(lines[above], lexicon, places);
         var isNamed = named >= 0 || IsRightBelow(lines, first, name, holdsTheAddress && isTop
             && (!isBelowAnother || isBelowARole || (first == own && isMadeOfTheName)));
-        if (!isNamed && (isBelowAnother || !isMadeOfTheName))
+        if (!isNamed && !isMadeOfTheName)
             return null;
 
-        first = named >= 0 ? named : isNamed ? first : FirstAboveTheAddress(lines, first, own, kind);
+        // Without the name only the address says so. Right below another's name that is no more than the line it stands on.
+        first = named >= 0 ? named
+            : isNamed ? first
+            : kind == BlockKind.Contact && !isBelowAnother ? first
+            : own;
         if (kind == BlockKind.Other && !StandsLastAndApart(block, first, last, isNamed))
             return null;
 
@@ -206,7 +216,7 @@ internal static partial class ProfileLinkReader
 
         // "Anna Andersson, 08-465 004 05", "Kontakt: Anna Andersson, 08-465 004 05".
         bool IsAnothers(Line line) =>
-            HoldsAnotherName(line, name) || new AnothersNumber([], [], name, lexicon, places).IsBesideAnothersName(line.Text);
+            HoldsAnotherName(line, name) || new AnothersNumber([], [], name, ownEmail, lexicon, places).IsBesideAnothersName(line.Text);
     }
 
     // Whether no job or education goes on below the lines, and none right above them holds them: a person at an employer or a
@@ -214,20 +224,6 @@ internal static partial class ProfileLinkReader
     private static bool StandsLastAndApart(IReadOnlyList<string> block, int first, int last, bool isNamed) =>
         !block.Skip(last + 1).Any(line => DatePatterns.DateRange().IsMatch(line))
         && (isNamed || (first > 0 && (string.IsNullOrWhiteSpace(block[first - 1]) || DatePatterns.DateRange().IsMatch(block[first - 1]))));
-
-    // The first of the contact lines right above an address made of the user's name, when nothing but a contact heading
-    // stands above them. Below other text they may belong to it, and then it is the address itself.
-    private static int FirstAboveTheAddress(Line[] lines, int first, int own, BlockKind kind)
-    {
-        if (kind != BlockKind.Contact)
-            return own;
-
-        var start = own;
-        while (start > first && !IsBlank(lines[start - 1]))
-            start--;
-
-        return Next(lines, start, -1) < 0 ? start : own;
-    }
 
     // "412 58 Göteborg" is no rest of the number above, and "222 22 Privat" may be.
     private static bool IsAPostalAddress(string line, CvPlaceLexicon places) =>
@@ -293,12 +289,12 @@ internal static partial class ProfileLinkReader
     private static bool HoldsTheName(Line line, string name) => line.Items.Exists(item => item.IsName && IsSameName(item.Words[0], name));
 
     private static bool HoldsAnotherName(Line line, string name) =>
-        line.Items.Exists(item => item.IsName && !item.IsContactText && !IsSameName(item.Words[0], name));
+        line.Items.Exists(item => item.IsName && !item.IsContactText && !IsAFormOf(item.Words[0], name));
 
     // "Anna Andersson", "Anna Andersson – Konsultchef", "Konsultchef (Anna Andersson)", "Exempel Bygg och Anläggning AB".
     private static bool NamesAnother(Line line, string name, CvParsingLexiconData lexicon) =>
         HoldsAnotherName(line, name) || Array.Exists(DashOrBracket().Split(line.Text), part => lexicon.IsOrganisation(part)
-            || (ContactPatterns.TryPersonName(part, lexicon.NameParticles, out var other) && !IsSameName(other, name)));
+            || (ContactPatterns.TryPersonName(part, lexicon.NameParticles, out var other) && !IsAFormOf(other, name)));
 
     // "Säljare på Exempel AB", "Säljare, Exempel AB, Göteborg": a role the import knows, and then only what is written as a
     // company or a place. Any other word may name the person whose number follows, and "Software Engineer" is written like
@@ -337,11 +333,15 @@ internal static partial class ProfileLinkReader
     internal static bool IsARole(string text, CvParsingLexiconData lexicon, CvPlaceLexicon places) =>
         new DottedHeader(lexicon, places).NamesARole(text.Trim(), ParsedSectionKind.Experience);
 
-    /// <summary>Whether the line opens with such a role, and holds a person beside it ("Säljare, Exempel AB (Anna Andersson)").</summary>
+    /// <summary>
+    /// Whether the line opens with such a role, and holds a person beside the workplace ("Säljare, Exempel AB (Anna Andersson)").
+    /// One part more is the workplace, whether the import knows it or not ("Säljare, Volvo Cars").
+    /// </summary>
     internal static bool NamesAnotherBesideARole(string line, CvParsingLexiconData lexicon, CvPlaceLexicon places) =>
         !DatePatterns.DateRange().IsMatch(line) && OpensWithARole(line, lexicon, places)
-        && PartsOf(line, lexicon).Skip(1).Any(part => !lexicon.IsOrganisation(part) && !new EmployerFirstHeader(lexicon, places).IsPlace(part)
-            && ContactPatterns.TryPersonName(part, lexicon.NameParticles, out _));
+        && PartsOf(line, lexicon).Skip(1).Where(part => !IsARole(part, lexicon, places) && !new EmployerFirstHeader(lexicon, places).IsPlace(part)).ToList()
+            is { Count: > 1 } others
+        && others.Exists(part => !lexicon.IsOrganisation(part) && ContactPatterns.TryPersonName(part, lexicon.NameParticles, out _));
 
     /// <summary>The parts of a header line, cut at the marks that can stand between them.</summary>
     internal static List<string> PartsOf(string line, CvParsingLexiconData lexicon) =>
@@ -367,6 +367,16 @@ internal static partial class ProfileLinkReader
 
     private static bool IsSameName(string one, string other) =>
         string.Equals(WhiteSpace().Replace(one, " "), WhiteSpace().Replace(other, " "), StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Whether every word of one of the names is in the other ("Testa Maria Testsson", "Testa Testsson").</summary>
+    internal static bool IsAFormOf(string one, string other)
+    {
+        var (words, others) = (Words(one), Words(other));
+        return words.IsSubsetOf(others) || others.IsSubsetOf(words);
+
+        static HashSet<string> Words(string name) =>
+            name.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).ToHashSet(StringComparer.OrdinalIgnoreCase);
+    }
 
     // "testa.testsson@", "ttestsson@", "testa85@": the letters are one of the names, and at most the initials of the
     // others. Another person may share one of the names ("testa.andersson@", "a.testsson@").

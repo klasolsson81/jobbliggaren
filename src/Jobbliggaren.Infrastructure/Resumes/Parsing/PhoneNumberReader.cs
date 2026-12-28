@@ -114,6 +114,31 @@ internal static partial class PhoneNumberReader
     internal static string? FirstAndOwn(string[] lines, IEnumerable<ProfileLinkReader.OwnPart> ownParts, Func<int, bool> mayBeAnothers) =>
         First(lines, 0, ownParts) is { } number && First(lines, lines.Length, [], mayBeAnothers) == number && IsWholeByItself(number) ? number : null;
 
+    /// <summary>The first whole number in some of the CV's lines that nothing says is another's.</summary>
+    internal static string? FirstIn(string[] lines, int first, int last, Func<int, bool> mayBeAnothers)
+    {
+        for (var from = first; from <= last;)
+        {
+            var passed = -1;
+            // A user name may stand below its label ("2019 - 2023 | LinkedIn", "testa-012345678").
+            var label = from > 0 && EndsInAServiceLabel(lines[from - 1].AsSpan().TrimEnd()) ? ProfileLinkVocabulary.Shipped.ServiceLabels.First() : string.Empty;
+            var number = First([label, .. lines[from..(last + 1)]], last - from + 2, [], line =>
+            {
+                if (mayBeAnothers(from + line - 1))
+                    passed = from + line - 1;
+                return passed >= 0;
+            });
+            if (number is not null)
+                return number;
+            if (passed < 0)
+                return null;
+
+            from = passed + 1;
+        }
+
+        return null;
+    }
+
     // Whether digits and a slash, a full stop or a comma stand in front of the run, on its line, and it is too short or too
     // long to be a number of its own: "070/000 00 00", "(070) / 000 00 00". "1990/070-000 00 00" holds a whole one.
     private static bool IsSecondHalfAfterAMark(string text, Match run)
@@ -396,7 +421,9 @@ internal static partial class PhoneNumberReader
         var none = (int.MaxValue, 0);
         var digits = Digits(run);
         var groups = DigitGroups().Matches(run).Select(group => group.Value).ToArray();
-        if (groups.Length == 0 || groups.Skip(1).Any(group => group.Length == 4 && group[..2] is "19" or "20"))
+
+        // A year, unless three digits stand in front of it: "070-555 2012". A day and a month have two.
+        if (groups.Length == 0 || groups.Where((group, i) => i > 0 && group.Length == 4 && group[..2] is "19" or "20" && groups[i - 1].Length != 3).Any())
             return none;
 
         var isInternational = run.StartsWith('+');
@@ -428,7 +455,8 @@ internal static partial class PhoneNumberReader
             3 when !isMobile => (8, 10),
             4 when !isMobile => (9, 10),
             3 or 4 => (10, 10),
-            _ when groups.Length == 1 => (isMobile ? 10 : 9, 10),
+            // "07012 34567", "07 01 23 45 67".
+            _ when groups.Length == 1 || (isMobile && digits.Length == 10) => (isMobile ? 10 : 9, 10),
             _ => none,
         };
     }
@@ -486,7 +514,7 @@ internal static partial class PhoneNumberReader
                 covered[i] = covered[i] == Cover ? Cover : PersonnummerCover;
         }
 
-        // Two digits and eight more, in any groups, are asked together, from each place where they can begin.
+        // The digits next to the number are asked together.
         foreach (var ten in TenDigits().Matches(line).Select(match => match.Groups["ten"])
             .Where(ten => PersonnummerScanner.ScanWithGaps(Digits(ten.Value)).Count > 0))
         {

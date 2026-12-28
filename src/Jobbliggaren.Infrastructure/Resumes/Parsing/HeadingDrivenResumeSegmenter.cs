@@ -70,19 +70,21 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
         var contactBlocks = segments.Where(s => s.Kind == ParsedSectionKind.Contact)
             .Select(s => s.BodyLines.Select(l => l.Text).ToList()).ToList();
         var others = headings.Where(IsOfOthers).ToList();
-        var nameAtTheTop = NameAtTheTop(preamble);
+        var nameAtTheTop = NameAtTheTop(preamble) ?? UsersNameBelowTheAddress(contactBlocks, email);
+        var anothers = new AnothersNumber(lines, headings, nameAtTheTop, email, _lexicon, _places);
         var phone = PhoneNumberReader.First(
             lines,
-            FirstLineOfOthers(lines, others),
+            FirstLineOfOthers(lines, headings, others),
             ProfileLinkReader.OwnLines(
                 ContactBlocks(preamble, contactBlocks, headings), LinesUnderTheLast(lines, headings),
                 email, nameAtTheTop, _lexicon, _places),
-            new AnothersNumber(lines, headings, nameAtTheTop, _lexicon, _places).MayStandOn)
+            anothers.MayStandOn)
             ?? (nameAtTheTop is null && UsersNameInTheFirstContactBlock(lines, contactBlocks, headings, email) is { } name
                 ? PhoneNumberReader.FirstAndOwn(
                     [.. contactBlocks[0]], ProfileLinkReader.OwnLines([[], contactBlocks[0]], [], email, name, _lexicon, _places),
-                    new AnothersNumber([.. contactBlocks[0]], [], name, _lexicon, _places).MayStandOn)
-                : null);
+                    new AnothersNumber([.. contactBlocks[0]], [], name, email, _lexicon, _places).MayStandOn)
+                : null)
+            ?? NumberAmongTheUsersOwnLines(lines, headings, anothers);
 
         // #2356 (ADR 0215): the profile links are copied. Nothing below reads the text without them, so no
         // other field and no line changes because a link was read.
@@ -336,6 +338,41 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
         return lines.Take(firstHeading).ToList();
     }
 
+    // Below the first job: under a contact heading, or last under another without one of their own, when the lines are the
+    // user's.
+    private static string? NumberAmongTheUsersOwnLines(string[] lines, IReadOnlyList<DetectedHeading> headings, AnothersNumber anothers)
+    {
+        for (var at = 0; at < headings.Count; at++)
+        {
+            var isUnderContact = headings[at].Kind == ParsedSectionKind.Contact;
+            var isLast = at == headings.Count - 1;
+            if (isUnderContact ? headings[at].InlineContent is { Length: > 0 } : !isLast)
+                continue;
+
+            var last = (isLast ? lines.Length : headings[at + 1].Line) - 1;
+            var first = isUnderContact ? headings[at].Line + 1 : FirstLineOfTheLastParagraph(lines, headings[at].Line);
+            if (first <= last && anothers.AreTheUsers(first, last, isUnderContact)
+                && PhoneNumberReader.FirstIn(lines, first, last, line => anothers.MayStandAmongTheUsers(line, first)) is { } number)
+            {
+                return number;
+            }
+        }
+
+        return null;
+    }
+
+    // An empty line or a job's period stands above it. Without one nothing tells the lines from those of the section.
+    private static int FirstLineOfTheLastParagraph(string[] lines, int heading)
+    {
+        var last = Array.FindLastIndex(lines, line => !string.IsNullOrWhiteSpace(line));
+        var above = last < 0 ? -1 : Array.FindLastIndex(lines, last, line => string.IsNullOrWhiteSpace(line) || HoldsAJobsPeriod(line));
+        return above > heading ? above + 1 : lines.Length;
+    }
+
+    // "070-000 00 00 | 2019 - 2023" is no job.
+    private static bool HoldsAJobsPeriod(string line) => DatePatterns.DateRange().Match(line) is { Success: true } period
+        && (line.Any(char.IsLetter) || !line.Remove(period.Index, period.Length).Any(char.IsAsciiDigit));
+
     // The blocks a contact line can stand in. A contact heading right below the name opens no block of its own: the name
     // tells whose lines they are.
     private static IEnumerable<IReadOnlyList<string>> ContactBlocks(
@@ -350,13 +387,22 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
             or { FreeId: "referenser" or "uppdrag" or "projekt" or "kurser" or "ideellt" };
 
     // The first of those headings, or the first line with a period, which stands in a job or an education under a heading that
-    // is not known.
-    private int FirstLineOfOthers(string[] lines, List<DetectedHeading> others)
+    // is not known. A sentence in the profile may hold one too.
+    private int FirstLineOfOthers(string[] lines, IReadOnlyList<DetectedHeading> headings, List<DetectedHeading> others)
     {
         var end = others is [var first, ..] ? first.Line : lines.Length;
-        var period = Array.FindIndex(lines, 0, end, line =>
-            DatePatterns.DateRange().IsMatch(line) || AnothersNumber.IsADecoratedHeadingOfOthers(line, _lexicon));
-        return period < 0 ? end : period;
+        for (var i = 0; i < end; i++)
+        {
+            if (AnothersNumber.IsADecoratedHeadingOfOthers(lines[i], _lexicon)
+                || (HoldsAJobsPeriod(lines[i]) && !(EntryBoundaries.IsProseLine(lines[i]) && IsInTheProfile(i))))
+            {
+                return i;
+            }
+        }
+
+        return end;
+
+        bool IsInTheProfile(int line) => headings.LastOrDefault(heading => heading.Line < line) is { Kind: ParsedSectionKind.Profile };
     }
 
     // The lines under the last of those headings.
@@ -371,10 +417,27 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
         return [];
     }
 
-    // The name on one of the CV's first two lines. Further down a name may be a referee's.
-    private string? NameAtTheTop(List<string> preamble) =>
-        DetectName(PreambleResidue.NameCandidates(PreambleResidue.Subtract(
-            [.. preamble.Where(line => !string.IsNullOrWhiteSpace(line)).Take(2)], _lexicon, _places)), []);
+    // The name on one of the CV's first two lines below a title for the CV, or one word on each. Further down a name may be a
+    // referee's.
+    private string? NameAtTheTop(List<string> preamble)
+    {
+        var top = preamble.Where(line => !string.IsNullOrWhiteSpace(line) && !_lexicon.IsNameBanner(line)).Take(2).ToList();
+        return DetectName(PreambleResidue.NameCandidates(PreambleResidue.Subtract(top, _lexicon, _places)), [])
+            ?? (ContactPatterns.FindStackedName(preamble, _lexicon) != ContactPatterns.StackedName.None
+                ? $"{top[0].Trim()} {top[1].Trim()}" : null);
+    }
+
+    // A side column stands first in the text, and the name below it, apart from the contact lines: the CV's own address is made
+    // of it. A contact person's name stands above the address.
+    private string? UsersNameBelowTheAddress(List<List<string>> contactBlocks, string? email)
+    {
+        if (email is null || contactBlocks is not [var block, ..])
+            return null;
+
+        var address = block.FindIndex(line => line.Contains(email, StringComparison.Ordinal));
+        var end = address < 0 ? -1 : block.FindIndex(address, string.IsNullOrWhiteSpace);
+        return end >= 0 && DetectName(block[end..], []) is { } name && ProfileLinkReader.IsMadeOf(email, name) ? name : null;
+    }
 
     // In a CV with no name at the top: the name under the first contact heading, when the CV's own address is made of it. It is a
     // contact person's when it stands on the heading's own line, below the references or above another job.

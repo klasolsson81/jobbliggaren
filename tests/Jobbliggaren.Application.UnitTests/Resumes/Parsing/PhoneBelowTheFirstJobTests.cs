@@ -28,13 +28,13 @@ public class PhoneBelowTheFirstJobTests
         Phone($"Testa Testsson\ntesta@example.org\n{number}\n\nKarriär\nTestare, Exempel AB\n2020 - 2022\n\nReferens\nChef Chefsson, 08-465 004 05").ShouldBeNull();
     }
 
-    // Nothing but the number itself says that one was passed: no job, no period and no heading that is known. With a date
-    // below it the digits are too many for a number.
+    // Nothing but the number itself says that one was passed: no job, no period, no heading that is known, and no word or name
+    // for another. With a date below it the digits are too many for a number.
     [Theory]
     [InlineData("Mobil: 0101019818")]
     [InlineData("Mobil: 0101019818\n1985-01-02")]
     public void Segment_ANumberTakenForAPersonnummer_CountsAsPassed(string number) =>
-        Phone($"Testa Testsson\ntesta@example.org\n{number}\n\nReferens\nChef Chefsson, 08-465 004 05").ShouldBeNull();
+        Phone($"Testa Testsson\ntesta@example.org\n{number}\n\nExempel\n08-465 004 05").ShouldBeNull();
 
     [Theory]
     // The user's own lines last in the CV, under a contact heading or none.
@@ -49,22 +49,22 @@ public class PhoneBelowTheFirstJobTests
     [InlineData("Testa Testsson\nSäljare\n\nErfarenhet\nTestare, Exempel AB\n2020 - 2022\n\nKontakt\nkattis85@example.org\n070-000 00 00", null)]
     [InlineData("Testa Testsson\nSäljare\n\nErfarenhet\nTestare, Exempel AB\n2020 - 2022\n\nKontakt\n070-000 00 00\nkattis85@example.org", null)]
     [InlineData("Erfarenhet\nTestare, Exempel AB\n2020 - 2022\n\nKontakt\nTesta Testsson\nkattis85@example.org\n070-000 00 00", null)]
-    // Right above the address, and right below other text, the number may belong to the text.
+    // Right above the address and right below a school, the number may be the school's. Apart from it, it is the user's.
     [InlineData("Testa Testsson\nSäljare\n\nUtbildning\nExempelgymnasiet\n08-465 004 05\ntesta@example.org", null)]
-    [InlineData("Testa Testsson\nSäljare\n\nUtbildning\nExempelgymnasiet\n\n08-465 004 05\ntesta@example.org", null)]
-    [InlineData("Testa Testsson\nSäljare\n\nErfarenhet\nTestare, Exempel AB\n2020 - 2022\n\nKontakt\nVan vid lagarbete.\n08-465 004 05\ntesta@example.org", null)]
-    // Under the references a name and an address made of it are a referee's.
+    [InlineData("Testa Testsson\nSäljare\n\nUtbildning\nExempelgymnasiet\n\n08-465 004 05\ntesta@example.org", "08-465 004 05")]
+    [InlineData("Testa Testsson\nSäljare\n\nErfarenhet\nTestare, Exempel AB\n2020 - 2022\n\nKontakt\nVan vid lagarbete.\n08-465 004 05\ntesta@example.org", "08-465 004 05")]
+    // Under the references a name and an address made of it are a referee's, and an address made of the user's name is the user's.
     [InlineData("Erfarenhet\nTestare, Exempel AB\n2020 - 2022\n\nReferenser\nExempel AB\n\nKontakt\nChef Chefsson\nchef@example.org\n08-465 004 05", null)]
-    [InlineData("Testa Testsson\nSäljare\n\nReferenser\nChef Chefsson\n\ntesta@example.org\n08-465 004 05", null)]
+    [InlineData("Testa Testsson\nSäljare\n\nReferenser\nChef Chefsson\n\ntesta@example.org\n08-465 004 05", "08-465 004 05")]
     // A job at the user's own name, in a CV without an address.
     [InlineData("Testa Testsson\nSäljare\n\nErfarenhet\nTesta Testsson\n08-465 004 05\n2020 - 2022", null)]
     [InlineData("Testa Testsson\nSäljare\n\nErfarenhet\nTesta Testsson\nTel: 08-465 004 05\n\nUtbildning\nExempelgymnasiet", null)]
     [InlineData("Testa Testsson\nSäljare\n\nErfarenhet\nTestare, Exempel AB\n2020 - 2022\n\nUtbildning\nTesta Testsson\n08-465 004 05", null)]
-    // Below the user's address: another address, other text, a period, and a number with other digits beside it.
+    // Below the user's address: another person's address or name says that the number is another's, and a period or a year does not.
     [InlineData("Testa Testsson\nSäljare\n\nErfarenhet\nTestare, Exempel AB\n2020 - 2022\n\nKontakt\ntesta@example.org\nchef@example.com\n08-465 004 05", null)]
     [InlineData("Testa Testsson\nSäljare\n\nErfarenhet\nTestare, Exempel AB\n2020 - 2022\n\nKontakt\ntesta@example.org\nA.Andersson\n08-465 004 05", null)]
-    [InlineData("Testa Testsson\nSäljare\n\nErfarenhet\nTestare, Exempel AB\n2020 - 2022\n\nKontakt\ntesta@example.org\n01-2020 - 02-2021\n08-465 004 05\nTel: 010-111 11 11", null)]
-    [InlineData("Testa Testsson\nSäljare\n\nErfarenhet\nTestare, Exempel AB\n2020 - 2022\n\nKontakt\ntesta@example.org\n08-000 00 00 1985", null)]
+    [InlineData("Testa Testsson\nSäljare\n\nErfarenhet\nTestare, Exempel AB\n2020 - 2022\n\nKontakt\ntesta@example.org\n01-2020 - 02-2021\n08-465 004 05\nTel: 010-111 11 11", "010-111 11 11")]
+    [InlineData("Testa Testsson\nSäljare\n\nErfarenhet\nTestare, Exempel AB\n2020 - 2022\n\nKontakt\ntesta@example.org\n08-000 00 00 1985", "08-000 00 00")]
     public void Segment_BelowTheFirstJob_ReadsOnlyTheUsersOwnContactLines(string cv, string? expected) => Phone(cv).ShouldBe(expected);
 
     // The number may be a contact person's.
@@ -84,8 +84,6 @@ public class PhoneBelowTheFirstJobTests
     [InlineData("Testa Testsson\n\nErfarenhet\nTestare, Exempel AB\n2020 - 2022\ntestsson@example.org\n08-465 004 05\n2017 - 2019\nSäljare, Exempel Två AB")]
     [InlineData("Testa Testsson\n\nErfarenhet\nTestare, Exempel AB\n\ntestsson@example.org\n08-465 004 05\n\nUtbildning\nExempelgymnasiet")]
     [InlineData("Testa Testsson\n\nReferenser\ntestsson@example.org\n08-465 004 05")]
-    // The name stands after the number.
-    [InlineData("Testa Testsson\n\nErfarenhet\nTestare, Exempel AB\n2020 - 2022\n\nKontakt\ntesta@example.org\n08-465 004 05 Chef Chefsson")]
     // Under other headings above the first job.
     [InlineData("Testa Testsson\ntesta@example.org\n\nUppdrag\nKonsult hos Exempel AB, 08-465 004 05\n\nErfarenhet\nTestare, Exempel AB")]
     [InlineData("Testa Testsson\ntesta@example.org\n\nProjekt\nExempel AB, 08-465 004 05\n\nErfarenhet\nTestare, Exempel AB")]
@@ -132,22 +130,22 @@ public class PhoneBelowTheFirstJobTests
             .Select(cv => $"{cv.Key}: {string.Join(", ", PhoneNumberLayouts.Counts(cv, Phone))}")
             .ShouldBe(
             [
-                "known heading, number below its address: 1404 × none, 1446 × the user's own",
+                "known heading, number below its address: 1287 × none, 1563 × the user's own",
                 "known heading, number below another address: 2850 × none",
-                "known heading, number above its address: 2491 × none, 359 × the user's own",
-                "known heading, number above another address: 2802 × none, 48 × the user's own",
+                "known heading, number above its address: 1352 × none, 1498 × the user's own",
+                "known heading, number above another address: 2782 × none, 68 × the user's own",
                 "unknown heading, number below another address: 2850 × none",
-                "unknown heading, number above its address: 2809 × none, 41 × the user's own",
-                "unknown heading, number above another address: 2809 × none, 41 × the user's own",
-                "no other number, its address: 1404 × none, 1446 × the user's own",
+                "unknown heading, number above its address: 1550 × none, 1300 × the user's own",
+                "unknown heading, number above another address: 2782 × none, 68 × the user's own",
+                "no other number, its address: 1287 × none, 1563 × the user's own",
                 "no other number, another address: 2850 × none",
                 "no other number, name under the heading: 1769 × none, 1081 × the user's own",
                 "no other number, name and another address under the heading: 2850 × none",
-                "last under references, below its address: 2850 × none",
-                "last under references, above its address: 2850 × none",
-                "last under an education, below its address: 1492 × none, 1358 × the user's own",
-                "last under an education, above its address: 2809 × none, 41 × the user's own",
-                "last under an education, blank line, above its address: 2809 × none, 41 × the user's own",
+                "last under references, below its address: 1330 × none, 1520 × the user's own",
+                "last under references, above its address: 1539 × none, 1311 × the user's own",
+                "last under an education, below its address: 1330 × none, 1520 × the user's own",
+                "last under an education, above its address: 1555 × none, 1295 × the user's own",
+                "last under an education, blank line, above its address: 1539 × none, 1311 × the user's own",
                 "last under an education, below another address: 2850 × none",
                 "last under an education, no address: 2850 × none",
             ]);
@@ -157,7 +155,6 @@ public class PhoneBelowTheFirstJobTests
     [InlineData("Säljare\n\n\u2022 Erfarenhet\nTestare\nKontoret\n08-465 004 05", null)]
     [InlineData("Säljare\n\nE R F A R E N H E T\nTestare\nKontoret\n08-465 004 05", null)]
     // Under another heading that the import knows: other words on the line, and another name above it.
-    [InlineData("Säljare\n\nÖvrigt\nKontoret 08-465 004 05", null)]
     [InlineData("Säljare\n\nÖvrigt\nBra att veta\nChef Chefsson\n08-465 004 05", null)]
     [InlineData("Säljare\n\nKontakt Anna Andersson\n08-465 004 05", null)]
     // A word before another's name, and a company or somebody else on the line above.
@@ -181,10 +178,10 @@ public class PhoneBelowTheFirstJobTests
     [InlineData("Lgh 0903 070-000 00 00", "070-000 00 00")]
     [InlineData("070-000 00 00 - 412 58 Göteborg", "070-000 00 00")]
     // Where a foreign number ends cannot be told.
-    [InlineData("+47 40 11 11 11 412 58 Göteborg", null)]
-    [InlineData("+47 401 11 111 412 58 Göteborg", null)]
-    [InlineData("+47 40 11 11 11, 412 58 Göteborg", "+47 40 11 11 11")]
-    [InlineData("+47 40 11 11 11", "+47 40 11 11 11")]
+    [InlineData("+47 00 00 00 00 412 58 Göteborg", null)]
+    [InlineData("+47 000 00 000 412 58 Göteborg", null)]
+    [InlineData("+47 00 00 00 00, 412 58 Göteborg", "+47 00 00 00 00")]
+    [InlineData("+47 00 00 00 00", "+47 00 00 00 00")]
     [InlineData("412 58 Göteborg LinkedIn\ntesta-012345678", null)]
     public void Segment_ANumberAboveTheFirstJob_IsReadUnlessSomethingSaysThatItIsAnothers(string lines, string? expected) =>
         Phone($"Testa Testsson\n{lines}\n\nErfarenhet\nTestare, Exempel AB").ShouldBe(expected);
@@ -196,16 +193,14 @@ public class PhoneBelowTheFirstJobTests
     [InlineData("Mamma: 08-465 004 05", null)]
     [InlineData("Kontakt: Chef Chefsson, 08-465 004 05", null)]
     [InlineData("Kontakt\nChef Chefsson\n08-465 004 05", null)]
-    [InlineData("Säljare\nChef Chefsson 08-465 004 05", null)]
-    [InlineData("Säljare\nChef Chefsson - 08-465 004 05", null)]
-    [InlineData("Säljare\n08-465 004 05 (Chef Chefsson)", null)]
-    [InlineData("Säljare\n08-465 004 05 Chef Chefsson", null)]
     [InlineData("Säljare\nChef Chefsson, VD, 08-465 004 05", null)]
+    [InlineData("Säljare\n\nChef Chefsson 08-465 004 05", null)]
+    [InlineData("Säljare\n\n08-465 004 05 (Chef Chefsson)", null)]
     // Digits that cannot be read come first.
     [InlineData("Säljare\n02031985", null)]
     [InlineData("Säljare\nMobil: 070-111 11", null)]
-    [InlineData("Säljare\n+47 40 11 11 11 0150 Oslo", null)]
-    [InlineData("Säljare\n+358 40 123 4567 Helsingfors", "+358 40 123 4567")]
+    [InlineData("Säljare\n+47 00 00 00 00 0150 Oslo", null)]
+    [InlineData("Säljare\n+358 40 000 0000 Helsingfors", "+358 40 000 0000")]
     // The user's own name, a title and a town beside the number.
     [InlineData("Testa Testsson 070-000 00 00", "070-000 00 00")]
     [InlineData("Software Engineer 070-000 00 00", "070-000 00 00")]
@@ -286,8 +281,8 @@ public class PhoneBelowTheFirstJobTests
                 "Testa Testsson/Säljare på Exempel AB/.../kattis85@example.org: 6 × none, 34 × the user's own",
                 "Testa Testsson/Göteborg .../kattis85@example.org: 6 × none, 34 × the user's own",
                 "Testa Testsson//Profil/Van vid att arbeta i lag.//Kontakt/.../kattis85@example.org: 6 × none, 34 × the user's own",
-                "Testa Testsson//Profil/Van vid att arbeta i lag.//.../kattis85@example.org: 8 × none, 32 × the user's own",
-                "Testa Testsson//Om mig/Jag har goda referenser från alla mina jobb som säljare.//.../kattis85@example.org: 8 × none, 32 × the user's own",
+                "Testa Testsson//Profil/Van vid att arbeta i lag.//.../kattis85@example.org: 6 × none, 34 × the user's own",
+                "Testa Testsson//Om mig/Jag har goda referenser från alla mina jobb som säljare.//.../kattis85@example.org: 6 × none, 34 × the user's own",
                 "Testa Testsson/Ring mig på .../kattis85@example.org: 6 × none, 34 × the user's own",
                 "Testa Testsson/Tel Privat: .../kattis85@example.org: 6 × none, 34 × the user's own",
                 "Testa Testsson/KONTAKT OM MIG/.../kattis85@example.org: 6 × none, 34 × the user's own",
@@ -303,6 +298,89 @@ public class PhoneBelowTheFirstJobTests
     public void Segment_TheUsersNameInAnotherFormOnTheFirstLine_IsNotAnothers() =>
         Phone("Testa Testsson, Säljare\n070-000 00 00\n\nKontakt\nTesta Maria Testsson\ntesta@example.org\n\nErfarenhet\nTestare, Exempel AB")
             .ShouldBe("070-000 00 00");
+
+    // What stands near the number is no sign that it is another's: a workplace, a town, a licence, a title, the user's name in
+    // another form, or a sentence.
+    [Theory]
+    [InlineData("Testa Testsson\nSäljare, Volvo Cars\n070-000 00 00\nkattis85@example.org\n\nErfarenhet\nTestare, Exempel AB")]
+    [InlineData("Testa Testsson\nVolvo Cars, Säljare\n070-000 00 00\nkattis85@example.org\n\nErfarenhet\nTestare, Exempel AB")]
+    [InlineData("Testa Testsson\nVolvo Cars\nMontör\n070-000 00 00\nkattis85@example.org\n\nErfarenhet\nTestare, Exempel AB")]
+    [InlineData("Testa Testsson\nProjektledare, Scrum Master\n070-000 00 00\nkattis85@example.org\n\nErfarenhet\nTestare, Exempel AB")]
+    [InlineData("Testa Testsson\n070-000 00 00 | Körkort B\n\nErfarenhet\nTestare, Exempel AB")]
+    [InlineData("Testa Testsson\nContact Number: 070-000 00 00\n\nErfarenhet\nTestare, Exempel AB")]
+    [InlineData("Testa Testsson\nExempel Två | 070-000 00 00\n\nErfarenhet\nTestare, Exempel AB")]
+    [InlineData("Testa Testsson\nSäljare\n\nKontakt\nVästra Frölunda\n070-000 00 00\nkattis85@example.org\n\nErfarenhet\nTestare, Exempel AB")]
+    [InlineData("Testa Testsson\nSäljare\n\nPersonuppgifter\nTesta Maria Testsson\n070-000 00 00\nkattis85@example.org\n\nErfarenhet\nTestare, Exempel AB")]
+    [InlineData("Testa Testsson\nSäljare\n\nProfil\nRing mig gärna på 070-000 00 00 om du vill veta mer.\n\nErfarenhet\nTestare, Exempel AB")]
+    [InlineData("Testa Testsson\nSäljare\n\nProfil\nSäljare 2015 - 2020 med ansvar för butiken.\n\nKontakt\n070-000 00 00\nkattis85@example.org\n\nErfarenhet\nTestare, Exempel AB")]
+    [InlineData("Testa Testsson\nSäljare\n\nProfil\nVan vid lagarbete.\nKontakt\n070-000 00 00\nErfarenhet\nTestare, Exempel AB\n2020 - 2022")]
+    // A period beside the number and nothing else.
+    [InlineData("Testa Testsson\n070-000 00 00 | 2019 - 2023\nkattis85@example.org\n\nErfarenhet\nTestare, Exempel AB")]
+    // Next to an address made of the user's name, also below a company.
+    [InlineData("Testa Testsson\nExempel AB\n070-000 00 00\ntesta@example.org\n\nErfarenhet\nTestare, Exempel AB")]
+    // Below the jobs.
+    [InlineData("Testa Testsson\n\nErfarenhet\nTestare, Exempel AB\n2020 - 2022\n\nKontakt\nGöteborg, Sverige\n070-000 00 00\ntesta@example.org")]
+    [InlineData("Testa Testsson\n\nErfarenhet\nTestare, Exempel AB\n2020 - 2022\n\nKontakt\n070-000 00 00\n\ntesta@example.org")]
+    [InlineData("Testa Testsson\n\nErfarenhet\nTestare, Exempel AB\n2020 - 2022\n\nKontakt\nTesta Testsson\n070-000 00 00")]
+    [InlineData("TESTA\nTESTSSON\n\nErfarenhet\nTestare, Exempel AB\n2020 - 2022\n\nKontakt\n070-000 00 00\ntesta@example.org")]
+    [InlineData("Curriculum Vitae\nSäljare\nTesta Testsson\n\nErfarenhet\nTestare, Exempel AB\n2020 - 2022\n\nKontakt\n070-000 00 00\ntesta@example.org")]
+    [InlineData("Utbildning\nExempelgymnasiet\n2016 - 2019\n\nKontakt\n070-000 00 00\ntesta@example.org\n\nTesta Testsson\n\nErfarenhet\nTestare, Exempel AB")]
+    [InlineData("Testa Testsson\n\nErfarenhet\nTestare, Exempel AB\n2020 - 2022\n\nPersonalia\n070-000 00 00\ntesta@example.org")]
+    [InlineData("Testa Testsson\n\nErfarenhet\nTestare, Exempel AB\n2020 - 2022\n\nSpråk\nSvenska\n\nTesta Testsson | 070-000 00 00 | testa@example.org")]
+    [InlineData("Testa Testsson\n\nUtbildning\nExempelgymnasiet\n2016 - 2019\n070-000 00 00\ntesta@example.org")]
+    public void Segment_WhereNothingSaysThatTheNumberIsAnothers_ItIsRead(string cv) => Phone(cv).ShouldBe("070-000 00 00");
+
+    // Known limits: the user's own number is empty.
+    [Theory]
+    // Below the jobs nothing ties it to the user.
+    [InlineData("Testa Testsson\n\nErfarenhet\nTestare, Exempel AB\n2020 - 2022\n\nKontakt\n070-000 00 00")]
+    [InlineData("Testa Testsson\ntesta@example.org\n\nErfarenhet\nTestare, Exempel AB\n2020 - 2022\n\nKontakt\n070-000 00 00")]
+    [InlineData("Testa Testsson\n\nUtbildning\nExempelgymnasiet\n2016 - 2019\n\nkattis85@example.org\n070-000 00 00")]
+    [InlineData("Testa Testsson\n\nUtbildning\nExempelgymnasiet\n2016 - 2019\n\n070-000 00 00")]
+    [InlineData("Testa Testsson\n\nErfarenhet\nTestare, Exempel AB\n2020 - 2022\n\nPersonuppgifter\nkattis85@example.org\n070-000 00 00")]
+    // Below a workplace and a period, which is how a job is written, and digits that could also be a personnummer.
+    [InlineData("Testa Testsson\nSäljare, Exempel Två\n2019 - 2023\n070-000 00 00\nkattis85@example.org\n\nErfarenhet\nTestare, Exempel AB")]
+    [InlineData("Testa Testsson\nTel: 0101019818\n\nErfarenhet\nTestare, Exempel AB")]
+    // Below a company, apart from an address made of the name.
+    [InlineData("Testa Testsson\nExempel AB\n070-000 00 00\nkattis85@example.org\n\nErfarenhet\nTestare, Exempel AB")]
+    public void Segment_WhereItCannotBeToldWhoseTheNumberIs_ItIsNotRead(string cv) => Phone(cv).ShouldBeNull();
+
+    // Known limits: another's number is read.
+    [Theory]
+    // A name alone, among the user's own lines or in a sentence, and a first name.
+    [InlineData("Testa Testsson\nSäljare\nChef Chefsson 08-465 004 05\n\nErfarenhet\nTestare, Exempel AB")]
+    [InlineData("Testa Testsson\nSäljare\n08-465 004 05 (Chef Chefsson)\n\nErfarenhet\nTestare, Exempel AB")]
+    [InlineData("Testa Testsson\nSäljare\nChef Chefsson\n08-465 004 05\n\nErfarenhet\nTestare, Exempel AB")]
+    [InlineData("Testa Testsson\nChef Chefsson, Platschef\n08-465 004 05\n\nErfarenhet\nTestare, Exempel AB")]
+    [InlineData("Testa Testsson\nSäljare\nKontakta min chef Chef Chefsson på 08-465 004 05\n\nErfarenhet\nTestare, Exempel AB")]
+    [InlineData("Testa Testsson\nSäljare\nAnna 08-465 004 05\n\nErfarenhet\nTestare, Exempel AB")]
+    [InlineData("Testa Testsson\nSäljare\nContact person: Chef Chefsson\n08-465 004 05\n\nErfarenhet\nTestare, Exempel AB")]
+    // The name below the number.
+    [InlineData("Testa Testsson\nSäljare\n\n08-465 004 05\nChef Chefsson\n\nErfarenhet\nTestare, Exempel AB")]
+    // A word that is no known one.
+    [InlineData("Testa Testsson\nSäljare\n\nÖvrigt\nKontoret 08-465 004 05\n\nErfarenhet\nTestare, Exempel AB")]
+    // A job under a heading that is not known, in a text without empty lines.
+    [InlineData("Testa Testsson\nSäljare\ntesta@example.org\nKarriär\nTestare\n08-465 004 05\nProvade och skrev.\n2020 - 2022\nErfarenhet\nTestare, Exempel AB")]
+    // Beside an address made of the user's name.
+    [InlineData("Testa Testsson\n\nErfarenhet\nTestare, Exempel AB\n2020 - 2022\n\nKontakt\ntesta@example.org\n08-465 004 05 Chef Chefsson")]
+    // A contact person last in a CV without the user's name at the top.
+    [InlineData("Erfarenhet\nTestare, Exempel AB, växel 010-111 11 11\n2020 - 2022\n\nKontakt\nChef Chefsson\nchef@example.org\n08-465 004 05")]
+    public void Segment_WhereNoWordSaysThatTheNumberIsAnothers_ItIsRead(string cv) => Phone(cv).ShouldBe("08-465 004 05");
+
+    // The address is made of the user's name and as much of another's: a relative, or a workplace.
+    [Theory]
+    [InlineData("Testa Testsson\n\nErfarenhet\nTestare, Exempel AB\n2020 - 2022\n\nKontakt\nAnna Testsson\ntestsson@example.org\n08-465 004 05")]
+    [InlineData("Testa Testsson\n\nErfarenhet\nChaufför, Testssons Åkeri\n2016 - 2019\ntestsson@example.org\n08-465 004 05")]
+    [InlineData("Testa Testsson\n\nUtbildning\nTestsson Skola\n2016 - 2019\n\ntestsson@example.org\n08-465 004 05")]
+    public void Segment_BesideAnAddressThatAnotherSharesWithTheUser_ReadsNoNumber(string cv) => Phone(cv).ShouldBeNull();
+
+    [Theory]
+    [InlineData("070-555 2012")]
+    [InlineData("07012 34567")]
+    [InlineData("+46 70 555 2012")]
+    [InlineData("08 555 2012")]
+    public void Segment_AWholeNumberInOtherGroups_IsRead(string number) =>
+        Phone($"Testa Testsson\n{number}\n\nErfarenhet\nTestare, Exempel AB").ShouldBe(number);
 
     private string? Phone(string cv) => _sut.Segment(cv).Content.Contact.Phone;
 }

@@ -25,7 +25,7 @@ internal static class PhoneNumberLayouts
     internal sealed record Layout(string Text, string[] OwnNumbers);
 
     // What is written, and the phone number in it.
-    private static readonly (string Text, string? Number)[] Items =
+    internal static readonly (string Text, string? Number)[] Items =
     [
         ("070-000 00 00", "070-000 00 00"), ("08-000 00 00", "08-000 00 00"), ("+46 70 000 00 00", "+46 70 000 00 00"),
         ("0046 70 000 00 00", "0046 70 000 00 00"), ("(070) 111 11 11", "070) 111 11 11"), ("Tel: 010-111 11 11", "010-111 11 11"),
@@ -305,6 +305,6 @@ internal static class PhoneNumberLayouts
         part => $"{Own}\n{part}\nKarriär\n{Job}\nReferens\n{Referee}",
     ];
 
-    private static string[] Numbers(params (string Text, string? Number)[] items) =>
+    internal static string[] Numbers(params (string Text, string? Number)[] items) =>
         [.. items.Select(item => item.Number).OfType<string>()];
 }

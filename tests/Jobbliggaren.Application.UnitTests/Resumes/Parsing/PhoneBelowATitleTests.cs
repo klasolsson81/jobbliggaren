@@ -93,7 +93,7 @@ public class PhoneBelowATitleTests
     [InlineData("Testa Testsson\nSäljare på Exempel AB\n08-465 004 05\n070-000 00 00\nhej@example.org\n\nProfil\nVan vid lagarbete.", null)]
     // The user's name does not stand right above the line, which may open a referee's lines.
     [InlineData("Testa Testsson\nSystemutvecklare\nSäljare på Exempel AB\n08-465 004 05\n070-000 00 00\ntesta@example.se\n\nProfil\nVan vid lagarbete.", null)]
-    [InlineData("Testa Testsson\nlinkedin.com/in/testa-01234567\nKarriär\nReferenspersoner\nSäljare på Exempel AB\n08-465 004 05\ntesta@example.se\n070-000 00 00", null)]
+    [InlineData("Testa Testsson\nlinkedin.com/in/testa-01234567\nKarriär\nReferenspersoner\nSäljare på Exempel AB\n08-465 004 05\ntesta@example.se\n070-000 00 00", "070-000 00 00")]
     // Below a contact heading the role is as easily an agency's.
     [InlineData("Testa Testsson\nKontakt\nKonsultchef, Exempel Bemanning AB\n08-465 004 05\n070-000 00 00\ntesta@example.se", null)]
     [InlineData("Testa Testsson\nSäljare, Exempel AB\n\nKontakt\n070-000 00 00\n08-000 00 00\ntesta@example.se", "070-000 00 00")]
@@ -125,7 +125,7 @@ public class PhoneBelowATitleTests
     [Fact]
     public void InEveryLayoutWithACompanyInTheTitle_TheCountsAreExact() =>
         PhoneNumberLayouts.Counts(PhoneNumberLayouts.BelowATitleWithACompany(), Phone)
-            .ShouldBe(["77850 × none", "27600 × the user's own"]);
+            .ShouldBe(["68620 × none", "36830 × the user's own"]);
 
     // Another's number is read below a title that names somebody else in a way that nothing tells from the user's own.
     [Fact]

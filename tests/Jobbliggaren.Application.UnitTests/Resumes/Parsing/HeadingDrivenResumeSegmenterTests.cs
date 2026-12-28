@@ -265,8 +265,8 @@ public class HeadingDrivenResumeSegmenterTests
     [InlineData("Testa Testsson\nlinkedin.com/in/testa-01234567\nAnna Andersson\nEnhetschef\n08-465 004 05\nTesta Testsson\ntesta@example.se\n070-000 00 00", "070-000 00 00")]
     // Another name below the user's is no title.
     [InlineData("Testa Testsson\nKonsultchef Anna Andersson\n08-465 004 05\n070-000 00 00\ntesta@example.se\n\nProfil\nVan vid lagarbete.", null)]
-    [InlineData("Testa Testsson\nSäljare\nKarriär\nSäljare, Exempel AB\n2021-05 - 2024-08\nReferenspersoner\nTesta Testsson\nAnna Andersson\n08-465 004 05\nKontakt\ntesta@example.se\n070-000 00 00", null)]
-    [InlineData("Testa Testsson\nlinkedin.com/in/testa-01234567\nKarriär\nSäljare på Exempel AB i många år.\nReferenspersoner\nTesta Testsson\nAnna Andersson\n08-465 004 05\ntesta@example.se\n070-000 00 00", null)]
+    [InlineData("Testa Testsson\nSäljare\nKarriär\nSäljare, Exempel AB\n2021-05 - 2024-08\nReferenspersoner\nTesta Testsson\nAnna Andersson\n08-465 004 05\nKontakt\ntesta@example.se\n070-000 00 00", "070-000 00 00")]
+    [InlineData("Testa Testsson\nlinkedin.com/in/testa-01234567\nKarriär\nSäljare på Exempel AB i många år.\nReferenspersoner\nTesta Testsson\nAnna Andersson\n08-465 004 05\ntesta@example.se\n070-000 00 00", "070-000 00 00")]
     [InlineData("Testa Testsson\nExempel AB\n08-465 004 05\n010-111 11 11\ntesta@example.se\nMob: 070-000 00 00", "070-000 00 00")]
     [InlineData("Testa Testsson\nKonsultchef Anna Andersson\nanna.andersson@example.org\n08-465 004 05\n070-000 00 00\ntesta@example.se\n\nProfil\nVan vid lagarbete.", null)]
     [InlineData("Testa Testsson\nKonsultchef Anna Andersson\nanna.andersson@example.org\n08-465 004 05\n010-111 11 11\ntesta@example.se\nMob: 070-000 00 00", "070-000 00 00")]

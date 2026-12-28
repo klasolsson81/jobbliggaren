@@ -24,12 +24,15 @@ public class DocxStrictFormTests
     }
 
     // A Strict file gives the page's size with its unit. The picture is over the share of an A4 page, and not of an A3.
-    // A size that cannot be read is an A4.
+    // A side that cannot be read is that side of an A4, and the other keeps what it says.
     [Theory]
     [InlineData("595.30pt", "841.90pt", true)]
     [InlineData("841.90pt", "1190.55pt", false)]
     [InlineData("29.7cm", "42cm", false)]
-    [InlineData("29.7 ", "stor", true)]
+    [InlineData("70pc", "99pi", false)]
+    [InlineData("stor", "stor", true)]
+    [InlineData("stor", "33676", false)]
+    [InlineData("-5pt", "33676", false)]
     public void Extract_APageSizeWithAUnit_IsReadWithIt(string width, string height, bool isUnread)
     {
         var file = DocxStoryFixture.Build("<w:p><w:r><w:t>Anna Andersson</w:t></w:r></w:p>"

@@ -78,11 +78,12 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
             ProfileLinkReader.OwnLines(
                 ContactBlocks(preamble, contactBlocks, headings), LinesUnderTheLast(lines, headings),
                 email, nameAtTheTop, _lexicon, _places),
-            anothers.MayStandOn)
+            anothers.MayStandOn, anothers.IsOfDetails)
             ?? (nameAtTheTop is null && UsersNameInTheFirstContactBlock(lines, contactBlocks, headings, email) is { } name
+                && new AnothersNumber([.. contactBlocks[0]], [], name, email, _lexicon, _places) is var inTheBlock
                 ? PhoneNumberReader.FirstAndOwn(
                     [.. contactBlocks[0]], ProfileLinkReader.OwnLines([[], contactBlocks[0]], [], email, name, _lexicon, _places),
-                    new AnothersNumber([.. contactBlocks[0]], [], name, email, _lexicon, _places).MayStandOn)
+                    inTheBlock.MayStandOn, inTheBlock.IsOfDetails)
                 : null)
             ?? NumberAmongTheUsersOwnLines(lines, headings, anothers);
 

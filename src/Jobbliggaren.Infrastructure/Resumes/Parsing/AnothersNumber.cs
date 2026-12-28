@@ -61,7 +61,7 @@ internal sealed class AnothersNumber(
     {
         var address = TheUsersAddress(isAmongOthers: false);
         return address >= 0 && lines[(Math.Min(line, address) + (line == address ? 0 : 1))..Math.Max(line, address)].All(text =>
-            !string.IsNullOrWhiteSpace(text) && !PhoneNumberReader.EndsTheContactPart(text) && !Names(text)
+            !string.IsNullOrWhiteSpace(text) && !PhoneNumberReader.EndsTheContactPart(text)
             && text.Count(char.IsAsciiDigit) < FewestDigitsOfANumber);
     }
 
@@ -105,8 +105,6 @@ internal sealed class AnothersNumber(
             || MayStandOn(line, first, isAmongTheUsers: true)
             || Enumerable.Range(line - 1, 3).Any(i => i >= first && i <= last && HoldsAnothersAddress(lines[i]));
 
-        bool IsOfDetails(int i) => string.IsNullOrWhiteSpace(lines[i]) || ProfileLinkReader.HoldsOnlyContactDetails(lines[i], name!, lexicon, places);
-
         bool IsJoined(int step)
         {
             for (var i = line; i >= first && i <= last; i += step)
@@ -124,6 +122,10 @@ internal sealed class AnothersNumber(
             return false;
         }
     }
+
+    /// <summary>Whether the line is empty or holds nothing but contact details.</summary>
+    internal bool IsOfDetails(int line) =>
+        name is not null && (string.IsNullOrWhiteSpace(lines[line]) || ProfileLinkReader.HoldsOnlyContactDetails(lines[line], name, lexicon, places));
 
     private bool HoldsAnothersAddress(string text) =>
         ContactPatterns.Email().Matches(text).Any(email => !ProfileLinkReader.IsMadeOf(email.Value, name!) && (email.Value != ownEmail || HasAnAddressMadeOfTheName));

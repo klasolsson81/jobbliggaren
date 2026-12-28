@@ -32,8 +32,10 @@ internal static partial class PhoneNumberReader
     /// <param name="ownParts">The user's own contact lines. Enumerated only when the first number is not taken.</param>
     /// <param name="mayBeAnothers">Whether something says that a number on the line is another's. It is then read only from the
     /// user's own contact lines.</param>
+    /// <param name="isOfDetails">Whether the line holds nothing but contact details. Asked about a number below the user's address.</param>
     internal static string? First(
-        string[] lines, int firstOfOthers, IEnumerable<ProfileLinkReader.OwnPart> ownParts, Func<int, bool>? mayBeAnothers = null)
+        string[] lines, int firstOfOthers, IEnumerable<ProfileLinkReader.OwnPart> ownParts, Func<int, bool>? mayBeAnothers = null,
+        Func<int, bool>? isOfDetails = null)
     {
         ArgumentNullException.ThrowIfNull(lines);
         ArgumentNullException.ThrowIfNull(ownParts);
@@ -103,7 +105,7 @@ internal static partial class PhoneNumberReader
             return null;
 
         var ownLast = Own().ToList();
-        return ownLast.SelectMany(NumbersIn).FirstOrDefault(one => one is not null) ?? BelowTheAddress(text, ownLast);
+        return ownLast.SelectMany(NumbersIn).FirstOrDefault(one => one is not null) ?? BelowTheAddress(text, ownLast, isOfDetails);
 
         // Below a heading that the CV has between the name and the title, the title may be another's.
         IEnumerable<ProfileLinkReader.OwnPart> Own() =>
@@ -111,8 +113,9 @@ internal static partial class PhoneNumberReader
     }
 
     /// <summary>The number in contact lines that stand alone, when it is both the first there and one in the user's own part of them.</summary>
-    internal static string? FirstAndOwn(string[] lines, IEnumerable<ProfileLinkReader.OwnPart> ownParts, Func<int, bool> mayBeAnothers) =>
-        First(lines, 0, ownParts) is { } number && First(lines, lines.Length, [], mayBeAnothers) == number && IsWholeByItself(number) ? number : null;
+    internal static string? FirstAndOwn(
+        string[] lines, IEnumerable<ProfileLinkReader.OwnPart> ownParts, Func<int, bool> mayBeAnothers, Func<int, bool> isOfDetails) =>
+        First(lines, 0, ownParts, isOfDetails: isOfDetails) is { } number && First(lines, lines.Length, [], mayBeAnothers) == number && IsWholeByItself(number) ? number : null;
 
     /// <summary>The first number in some of the CV's lines, when it is whole and nothing says that it is another's.</summary>
     internal static string? FirstIn(string[] lines, int first, int last, Func<int, bool> mayBeAnothers)
@@ -120,17 +123,19 @@ internal static partial class PhoneNumberReader
         // A user name may stand below its label ("2019 - 2023 | LinkedIn", "testa-012345678").
         var label = first > 0 && EndsInAServiceLabel(lines[first - 1].AsSpan().TrimEnd()) ? ProfileLinkVocabulary.Shipped.ServiceLabels.First() : string.Empty;
         var number = First([label, .. lines[first..(last + 1)]], last - first + 2, [], line => mayBeAnothers(first + line - 1));
-        return number is not null && lines[first..(last + 1)].Where((line, i) => i > 0 && GoesOnFromAPersonnummer(lines[first + i - 1], line, number)).Any()
+        return number is not null && lines[first..(last + 1)].Where((line, i) => i > 0 && Opens(line, number)
+                && GoesOnFromAPersonnummer(string.Join('\n', lines[Math.Max(first, first + i - LinesOfAPersonnummer)..(first + i)]), number)).Any()
             ? null : number;
     }
 
-    // Whether the number opens the line and its digits are a personnummer together with the last ones above.
-    private static bool GoesOnFromAPersonnummer(string above, string line, string number)
-    {
-        var (digits, opening) = (Digits(number), Digits(line));
-        if (opening.Length == 0 || !(opening.StartsWith(digits, StringComparison.Ordinal) || digits.StartsWith(opening, StringComparison.Ordinal)))
-            return false;
+    private static bool Opens(string line, string number) =>
+        (Digits(number), Digits(line)) is var (digits, opening) && opening.Length > 0
+        && (opening.StartsWith(digits, StringComparison.Ordinal) || digits.StartsWith(opening, StringComparison.Ordinal));
 
+    // Whether the digits of the number are a personnummer together with the last ones above it.
+    private static bool GoesOnFromAPersonnummer(string above, string number)
+    {
+        var digits = Digits(number);
         var tail = Digits(DigitsAtTheEnd().Match(above).Value);
         var together = tail[Math.Max(0, tail.Length - MaxDigitsOfAPersonnummer)..] + digits;
         return Enumerable.Range(0, together.Length - digits.Length).Any(start => ((int[])[10, MaxDigitsOfAPersonnummer])
@@ -138,6 +143,9 @@ internal static partial class PhoneNumberReader
     }
 
     private const int MaxDigitsOfAPersonnummer = 12;
+
+    // With a blank line between each two digits.
+    private const int LinesOfAPersonnummer = 2 * MaxDigitsOfAPersonnummer;
 
     [GeneratedRegex(@"[\d\s().\-\u2010-\u2015]+$", RegexOptions.CultureInvariant | RegexOptions.RightToLeft)]
     private static partial Regex DigitsAtTheEnd();
@@ -183,7 +191,7 @@ internal static partial class PhoneNumberReader
         number is not null && IsWhole(number) && PersonnummerScanner.ScanWithGaps(Digits(number)).Count == 0;
 
     // The first number below the user's own address, with nothing but contact details between the two.
-    private static string? BelowTheAddress(string text, IEnumerable<ProfileLinkReader.OwnPart> parts)
+    private static string? BelowTheAddress(string text, IEnumerable<ProfileLinkReader.OwnPart> parts, Func<int, bool>? isOfDetails)
     {
         if (AddressIn(parts) is not { } address || text.IndexOf(address, StringComparison.Ordinal) is not (>= 0 and var at))
             return null;
@@ -197,8 +205,12 @@ internal static partial class PhoneNumberReader
             return null;
         }
 
-        return covered.AsSpan(first.Index, first.Length).ContainsAny(Refused) ? BrokenNumber(covered, first)
+        if (isOfDetails?.Invoke(text.AsSpan(0, at + address.Length + first.Index).Count('\n')) == false)
+            return null;
+
+        var number = covered.AsSpan(first.Index, first.Length).ContainsAny(Refused) ? BrokenNumber(covered, first)
             : IsWhole(first.Value) ? first.Value.Trim() : null;
+        return number is null || GoesOnFromAPersonnummer(rest[..first.Index], number) ? null : number;
     }
 
     // "08-465 004 05 Chef Chefsson" names whose it is. Only contact details and words for them may stand after it.
@@ -293,7 +305,7 @@ internal static partial class PhoneNumberReader
     {
         for (var i = part.First; i <= part.Last; i++)
         {
-            foreach (var item in ItemsWithANumber(part.Lines[i]).Where(item => item.StandsAlone))
+            foreach (var item in ItemsWithANumber(part.Lines[i]).Where(item => item.StandsAlone && part.MayHoldTheNumber(i)))
             {
                 var above = item.Opens ? NextLine(part.Lines, i, -1) : string.Empty;
                 var below = item.Ends ? Covered(NextLine(part.Lines, i, 1)).Trim() : string.Empty;

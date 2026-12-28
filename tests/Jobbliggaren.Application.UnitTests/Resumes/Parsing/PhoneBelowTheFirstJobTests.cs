@@ -52,7 +52,7 @@ public class PhoneBelowTheFirstJobTests
     // Right above the address and right below a school, the number may be the school's. Apart from it, it is the user's.
     [InlineData("Testa Testsson\nSäljare\n\nUtbildning\nExempelgymnasiet\n08-465 004 05\ntesta@example.org", null)]
     [InlineData("Testa Testsson\nSäljare\n\nUtbildning\nExempelgymnasiet\n\n08-465 004 05\ntesta@example.org", "08-465 004 05")]
-    [InlineData("Testa Testsson\nSäljare\n\nErfarenhet\nTestare, Exempel AB\n2020 - 2022\n\nKontakt\nVan vid lagarbete.\n08-465 004 05\ntesta@example.org", "08-465 004 05")]
+    [InlineData("Testa Testsson\nSäljare\n\nErfarenhet\nTestare, Exempel AB\n2020 - 2022\n\nKontakt\nVan vid lagarbete.\n08-465 004 05\ntesta@example.org", null)]
     // Under the references a name and an address made of it are a referee's, and an address made of the user's name is the user's.
     [InlineData("Erfarenhet\nTestare, Exempel AB\n2020 - 2022\n\nReferenser\nExempel AB\n\nKontakt\nChef Chefsson\nchef@example.org\n08-465 004 05", null)]
     [InlineData("Testa Testsson\nSäljare\n\nReferenser\nChef Chefsson\n\ntesta@example.org\n08-465 004 05", "08-465 004 05")]
@@ -130,22 +130,22 @@ public class PhoneBelowTheFirstJobTests
             .Select(cv => $"{cv.Key}: {string.Join(", ", PhoneNumberLayouts.Counts(cv, Phone))}")
             .ShouldBe(
             [
-                "known heading, number below its address: 1316 × none, 1534 × the user's own",
+                "known heading, number below its address: 1439 × none, 1411 × the user's own",
                 "known heading, number below another address: 2850 × none",
-                "known heading, number above its address: 1549 × none, 1301 × the user's own",
-                "known heading, number above another address: 2785 × none, 65 × the user's own",
+                "known heading, number above its address: 1599 × none, 1251 × the user's own",
+                "known heading, number above another address: 2787 × none, 63 × the user's own",
                 "unknown heading, number below another address: 2850 × none",
-                "unknown heading, number above its address: 1739 × none, 1111 × the user's own",
-                "unknown heading, number above another address: 2785 × none, 65 × the user's own",
-                "no other number, its address: 1316 × none, 1534 × the user's own",
+                "unknown heading, number above its address: 1789 × none, 1061 × the user's own",
+                "unknown heading, number above another address: 2787 × none, 63 × the user's own",
+                "no other number, its address: 1439 × none, 1411 × the user's own",
                 "no other number, another address: 2850 × none",
-                "no other number, name under the heading: 1769 × none, 1081 × the user's own",
+                "no other number, name under the heading: 1865 × none, 985 × the user's own",
                 "no other number, name and another address under the heading: 2850 × none",
-                "last under references, below its address: 1375 × none, 1475 × the user's own",
-                "last under references, above its address: 1719 × none, 1131 × the user's own",
-                "last under an education, below its address: 1375 × none, 1475 × the user's own",
-                "last under an education, above its address: 1735 × none, 1115 × the user's own",
-                "last under an education, blank line, above its address: 1719 × none, 1131 × the user's own",
+                "last under references, below its address: 1487 × none, 1363 × the user's own",
+                "last under references, above its address: 1769 × none, 1081 × the user's own",
+                "last under an education, below its address: 1487 × none, 1363 × the user's own",
+                "last under an education, above its address: 1785 × none, 1065 × the user's own",
+                "last under an education, blank line, above its address: 1769 × none, 1081 × the user's own",
                 "last under an education, below another address: 2850 × none",
                 "last under an education, no address: 2850 × none",
             ]);
@@ -424,6 +424,10 @@ public class PhoneBelowTheFirstJobTests
     [InlineData("Contact Number:")]
     [InlineData("Hemadress")]
     [InlineData("Sverige")]
+    [InlineData("Född: 1985")]
+    [InlineData("Lgh 1101")]
+    [InlineData("Adress: Exempelgatan 1")]
+    [InlineData("Göteborg, Sverige")]
     public void Segment_BesideADetailAboutTheUser_TheNumberIsTheUsers(string detail)
     {
         Phone(Below($"Testa Testsson\n{detail}\n070-000 00 00\ntesta@example.org")).ShouldBe("070-000 00 00");
@@ -442,6 +446,28 @@ public class PhoneBelowTheFirstJobTests
     {
         Phone(Below($"Testa Testsson\n{line}\n08-465 004 05\ntesta@example.org")).ShouldBeNull();
         Phone(Below($"testa@example.org\n{line}\n08-465 004 05")).ShouldBeNull();
+    }
+
+    // A sentence, or a word or a name on the number's own line, after it too. The user's number below is still read.
+    [Theory]
+    [InlineData("testa@example.org\nKontakta gärna min chef Chef Chefsson.\n08-465 004 05")]
+    [InlineData("testa@example.org\nReferens är Chef Chefsson.\nTelefon: 08-465 004 05")]
+    [InlineData("testa@example.org\nMin sambo svarar.\n08-465 004 05")]
+    [InlineData("testa@example.org\n08-465 004 05, Mamma")]
+    [InlineData("testa@example.org\n08-465 004 05 | Växel")]
+    [InlineData("testa@example.org\n08-465 004 05; Närmaste chef")]
+    [InlineData("testa@example.org\n08-465 004 05, Chef Chefsson, Platschef")]
+    [InlineData("08-465 004 05, Sambo\ntesta@example.org")]
+    [InlineData("Göteborg, Kontoret\n08-465 004 05\ntesta@example.org")]
+    [InlineData("Avdelning 5\n08-465 004 05\ntesta@example.org")]
+    [InlineData("Avdelning5\n08-465 004 05\ntesta@example.org")]
+    public void Segment_WhereTheLinesHoldMoreThanContactDetails_NoNumberIsRead(string contact)
+    {
+        foreach (var name in (string[])["Testa Testsson\n", string.Empty])
+        {
+            Phone(Below(name + contact)).ShouldBeNull();
+            Phone(Below(name + contact).Replace("2020 - 2022", "2019-01 - 2021-12", StringComparison.Ordinal)).ShouldBeNull();
+        }
     }
 
     private static string Below(string contact) =>

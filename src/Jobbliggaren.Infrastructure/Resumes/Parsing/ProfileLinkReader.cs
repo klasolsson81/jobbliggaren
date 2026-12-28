@@ -102,7 +102,8 @@ internal static partial class ProfileLinkReader
     /// <param name="First">The first of them.</param>
     /// <param name="Last">The last of them.</param>
     /// <param name="Title">The lines from the user's name to the title at a company that tells whose they are, or null.</param>
-    internal readonly record struct OwnPart(IReadOnlyList<string> Lines, int First, int Last, string? Title);
+    /// <param name="MayHoldTheNumber">Whether a number on the line may be read.</param>
+    internal readonly record struct OwnPart(IReadOnlyList<string> Lines, int First, int Last, string? Title, Func<int, bool> MayHoldTheNumber);
 
     /// <summary>
     /// The contact lines that are surely the user's own, for <see cref="PhoneNumberReader"/> (#2556). They are the same
@@ -213,7 +214,9 @@ internal static partial class ProfileLinkReader
             .Select(line => IsAPostalAddress(line, places) ? "x" + line : line);
         return new OwnPart(
             [.. texts], first, last,
-            isBelowARole ? string.Join('\n', block.Take(above + 1).Skip(Next(lines, above, -1))) : null);
+            isBelowARole ? string.Join('\n', block.Take(above + 1).Skip(Next(lines, above, -1))) : null,
+            // "08-465 004 05, Mamma": further down a number is the user's only on a line of nothing but contact details.
+            line => isTop || HoldsOnlyContactDetails(block[line], name, lexicon, places));
 
         // "Anna Andersson, 08-465 004 05", "Kontakt: Anna Andersson, 08-465 004 05".
         bool IsAnothers(Line line) =>
@@ -324,7 +327,7 @@ internal static partial class ProfileLinkReader
     /// <summary>
     /// Whether everything on the line may stand among the user's contact details: a detail with at most a word for one, the
     /// user's name, a place, a street, a title that the import knows, or a word about the user ("Körkort B"). "Kontoret" and "Sambo: 08-465 004 05" may be another's.
-    /// Digits alone and a whole sentence name nobody.
+    /// Digits alone name nobody.
     /// </summary>
     internal static bool HoldsOnlyContactDetails(string text, string name, CvParsingLexiconData lexicon, CvPlaceLexicon places)
     {
@@ -336,15 +339,25 @@ internal static partial class ProfileLinkReader
             return false;
 
         var header = new EmployerFirstHeader(lexicon, places);
-        return line.IsCaption || IsADate(line) || (line.HoldsProse && text.TrimEnd().EndsWith('.')) || !line.Items.Where((item, i) => !MayStand(item) && !IsACountry(item, i)).Any();
+        return line.IsCaption || IsADate(line) || line.Items.TrueForAll(MayStand);
 
-        bool MayStand(Item item) => item.IsEmpty || item.IsContactText || !item.Text.Any(char.IsLetter) || IsAPlace(item) || IsAboutTheUser(item.Text)
+        bool MayStand(Item item) => item.IsEmpty || item.IsContactText || !item.Text.Any(char.IsLetter) || IsAPlace(item) || IsAStreet(item.Text) || IsAboutTheUser(item.Text)
             || (item.IsName ? IsAFormOf(item.Words[0], name) || IsARole(item.Text, lexicon, places)
                 : item.Links.Count == 0 && item.Words is [var word] && (IsDetailCaption(word) || IsARole(word, lexicon, places)
-                    || (char.IsLetter(word[0]) && char.IsAsciiDigit(word[^1]) && !EntryBoundaries.IsProseLine(word))));
+                    || (char.IsAsciiDigit(word[^1]) && name.Split(' ').Any(part => part.Length > 2 && word.Contains(part, StringComparison.OrdinalIgnoreCase)))));
 
         bool IsAPlace(Item item) => header.IsPlace(item.Text) || (item.Text.Trim().Split(' ') is [var direction, _]
             && ProfileLinkVocabulary.Shipped.WordsBeforeAPlace.Contains(direction.ToLowerInvariant()));
+
+        // "Exempelgatan 1", "Norra Exempelvägen 12 B, lgh 1101".
+        static bool IsAStreet(string item)
+        {
+            // "Adress: Exempelgatan 1".
+            var words = (item.Split(':') is [var caption, var address] && IsDetailCaption(caption) ? address : item).Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            var street = Array.FindIndex(words, word => ProfileLinkVocabulary.Shipped.StreetEndings.Any(ending => word.EndsWith(ending, StringComparison.OrdinalIgnoreCase)));
+            return street is 0 or 1 && street + 1 < words.Length && char.IsAsciiDigit(words[street + 1][0])
+                && words[(street + 2)..].All(word => word.Length == 1 || char.IsAsciiDigit(word[0]) || word is "lgh");
+        }
 
         // "Körkort B", "Nationalitet: Svensk", "LinkedIn: Testa Testsson", "Säljare och projektledare".
         bool IsAboutTheUser(string item) =>
@@ -353,10 +366,6 @@ internal static partial class ProfileLinkReader
             || IsDetailCaption(item)
             || (item.Split(':') is [var service, var user] && IsServiceCaption(service) && IsAFormOf(user.Trim(), name))
             || (item.Split([" och ", " and ", " & "], StringSplitOptions.None) is { Length: > 1 } roles && Array.TrueForAll(roles, role => IsARole(role, lexicon, places)));
-
-        // "Göteborg, Sverige".
-        bool IsACountry(Item item, int at) => at > 0 && at == line.Items.Count - 1 && item.Words is [var word]
-            && CvLineShapes.IsSingleWord(word) && IsAPlace(line.Items[at - 1]);
     }
 
     /// <summary>Whether the line is a company's name and nothing else. "Software Engineer, Exempel AB" is a title.</summary>

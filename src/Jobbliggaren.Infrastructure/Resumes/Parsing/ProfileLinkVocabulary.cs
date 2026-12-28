@@ -19,6 +19,7 @@ internal sealed record ProfileLinkVocabulary(
     FrozenSet<string> WordsForAnother,
     FrozenSet<string> WordsBeforeAName,
     FrozenSet<string> WordsAboutTheUser,
+    IReadOnlyList<string> StreetEndings,
     FrozenSet<string> WordsBeforeAPlace)
 {
     /// <summary>Where a service keeps a person's page: a host and the start of the path.</summary>
@@ -42,7 +43,7 @@ internal sealed record ProfileLinkVocabulary(
             {
                 Version: > 0, ServiceLabels.Count: > 0, SiteLabels.Count: > 0, Addresses.Count: > 0,
                 TopDomains.Count: > 0, TopDomainsAfterWww.Count: > 0, Captions.Count: > 0, PhoneCaptions.Count: > 0,
-                WordsForAnother.Count: > 0, WordsBeforeAName.Count: > 0, WordsAboutTheUser.Count: > 0,
+                WordsForAnother.Count: > 0, WordsBeforeAName.Count: > 0, WordsAboutTheUser.Count: > 0, StreetEndings.Count: > 0,
                 WordsBeforeAPlace.Count: > 0
             })
         {
@@ -61,6 +62,7 @@ internal sealed record ProfileLinkVocabulary(
             file.WordsForAnother.ToFrozenSet(StringComparer.Ordinal),
             file.WordsBeforeAName.ToFrozenSet(StringComparer.Ordinal),
             file.WordsAboutTheUser.ToFrozenSet(StringComparer.Ordinal),
+            file.StreetEndings,
             file.WordsBeforeAPlace.ToFrozenSet(StringComparer.Ordinal));
     }
 
@@ -84,5 +86,6 @@ internal sealed record ProfileLinkVocabulary(
         IReadOnlyList<string> WordsForAnother,
         IReadOnlyList<string> WordsBeforeAName,
         IReadOnlyList<string> WordsAboutTheUser,
+        IReadOnlyList<string> StreetEndings,
         IReadOnlyList<string> WordsBeforeAPlace);
 }

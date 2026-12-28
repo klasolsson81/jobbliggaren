@@ -144,6 +144,9 @@ internal static class OrdinaryPhoneLayouts
         $"Närmaste chef: {TheirNumber}", $"Närmaste chef\n{TheirNumber}", $"Sambo: {TheirNumber}", $"Sambo Anna: {TheirNumber}", $"Sambo\n{TheirNumber}",
         $"Kontakta Chef Chefsson på {TheirNumber}", $"Kontoret {TheirNumber}", $"Kontoret\n{TheirNumber}", $"Anna {TheirNumber}", $"Anna\n{TheirNumber}",
         $"Exempel AB\n{TheirNumber}", $"Växel {TheirNumber}", $"Chef Chefsson\nchef@example.com\n{TheirNumber}", $"chef@example.com\n{TheirNumber}",
+        $"{TheirNumber}, Mamma", $"{TheirNumber} | Växel", $"{TheirNumber}; Närmaste chef", $"{TheirNumber}, Chef Chefsson, Platschef",
+        $"Kontakta gärna min chef Chef Chefsson.\n{TheirNumber}", $"Referens är Chef Chefsson.\nTelefon: {TheirNumber}",
+        $"Min sambo svarar.\n{TheirNumber}",
     ];
 
     /// <summary>CVs below whose first job another's number stands among the user's own lines, and no number of the user's.</summary>

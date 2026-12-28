@@ -210,7 +210,7 @@ public partial class WordListMeasurementTests
         Measure(ListsWithOtherLinesBelowAPeriodInAnotherForm()).ShouldBe(
         [
             "Jobs: 17568",
-            "better: 12",
+            "better: 6",
             "saved before, held back now: 0",
             "saved before with an entry that was right, held back now: 0",
             "held back before, saved now: 0",
@@ -241,7 +241,6 @@ public partial class WordListMeasurementTests
             "a word in no field: 0",
         ]);
 
-    // The 2 are a false entry made of two courses, over degrees whose school is not read beside a dot and a period in brackets.
     [Fact]
     public void Segment_ListsBelowDottedHeaders_ReadAsCounted() =>
         Measure(DottedHeaders()).ShouldBe(
@@ -254,32 +253,31 @@ public partial class WordListMeasurementTests
             "a word in no field: 0",
             "Educations: 2256",
             "better: 906",
-            "saved before, held back now: 2",
+            "saved before, held back now: 0",
             "saved before with an entry that was right, held back now: 0",
             "held back before, saved now: 0",
             "a word in no field: 0",
         ]);
 
-    // The undated entry written as list items directly below is limit 1. The entry above is read right in every one of them,
-    // so none is left without an entry that is right. Before its title was read without its period, 88 jobs and 55
-    // educations were.
+    // The undated entry written as list items directly below is limit 1, and the entry above is read
+    // right in every one of them. A list is that entry's text only where its names are read with the period moved (ADR 0193).
     [Fact]
     public void Segment_ListsBelowAPeriodInAnotherForm_ReadAsCounted()
     {
         Measure(PeriodsInOtherForms()).ShouldBe(
         [
-            "Jobs: 1560",
-            "better: 700",
-            "a right field lost under limit 1: 160",
-            "of them in a CV that is saved: 160",
+            "Jobs: 7280",
+            "better: 1071",
+            "a right field lost under limit 1: 357",
+            "of them in a CV that is saved: 357",
             "saved before, held back now: 0",
             "saved before with an entry that was right, held back now: 0",
             "held back before, saved now: 0",
             "a word in no field: 0",
-            "Educations: 1200",
-            "better: 300",
-            "a right field lost under limit 1: 100",
-            "of them in a CV that is saved: 100",
+            "Educations: 5600",
+            "better: 459",
+            "a right field lost under limit 1: 255",
+            "of them in a CV that is saved: 255",
             "saved before, held back now: 0",
             "saved before with an entry that was right, held back now: 0",
             "held back before, saved now: 0",
@@ -291,7 +289,7 @@ public partial class WordListMeasurementTests
             .Where(read => Lost(read.Layout, read.Before, read.After).Count > 0)
             .ToLookup(read => read.Layout.IsEducation, read => SavedARightEntry(read.Layout, read.After));
         (lost[false].Count(), lost[false].Count(right => !right), lost[true].Count(), lost[true].Count(right => !right))
-            .ShouldBe((160, 0, 100, 0));
+            .ShouldBe((357, 0, 255, 0));
     }
 
     // Lines a hostile file can hold in any number. When the rule looked for a dated line above every group of items the

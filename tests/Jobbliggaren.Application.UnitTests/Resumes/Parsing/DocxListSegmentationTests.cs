@@ -157,38 +157,42 @@ public class DocxListSegmentationTests
         ]);
     }
 
-    // The period is there, in a form that does not date a line for the boundary rules.
+    // The entry's names are read with its period moved (ADR 0193), so the period is that entry's and the list its text.
     [Theory]
-    [InlineData("Testledare, Exempel AB (2020-2023)")]
-    [InlineData("Testledare, Exempel AB (2020 - 2023)")]
-    [InlineData("Testledare, Exempel AB (2020 - nu)")]
-    [InlineData("Testledare, Exempel AB|(2020 - 2023)")]
-    [InlineData("Testledare|Exempel AB|(2020 - 2023)")]
-    [InlineData("Testledare, Exempel AB 2023")]
-    [InlineData("Testledare, Exempel AB (2023)")]
-    [InlineData("2023 Testledare, Exempel AB")]
-    [InlineData("2020 - 2023 Testledare, Exempel AB")]
-    [InlineData("Testledare, Exempel AB|Sommaren 2019")]
-    [InlineData("Testledare, Exempel AB|2020 till 2023")]
-    [InlineData("Testledare, Exempel AB|HT15 - VT16")]
-    [InlineData("Testledare, Exempel AB HT15 - VT16")]
-    [InlineData("Testledare|Exempel AB (2020 - 2023)")]
-    [InlineData("Testledare, Exempel AB|2020 - 2023, Göteborg")]
-    [InlineData("*Testledare, Exempel AB (2020 - 2023)")]
-    public void ExtractAndSegment_AListUnderAJobWithItsPeriodInAnotherForm_IsThatJobsText(string header)
-    {
-        var jobs = Jobs($"{header}||*Testade betalflöden|*Byggde testmiljö||Säljare, Prov AB|2015 - 2018");
+    [InlineData("Testledare, Exempel AB (2020-2023)", "2020-2023")]
+    [InlineData("Testledare, Exempel AB (2020 - 2023)", "2020 - 2023")]
+    [InlineData("Testledare, Exempel AB (2020 - nu)", "2020 - nu")]
+    [InlineData("Testledare, Exempel AB|(2020 - 2023)", "2020 - 2023")]
+    [InlineData("Testledare|Exempel AB|(2020 - 2023)", "2020 - 2023")]
+    [InlineData("Testledare, Exempel AB (2023)", "2023")]
+    [InlineData("2020 - 2023 Testledare, Exempel AB", "2020 - 2023")]
+    [InlineData("(2020 - 2023)|Testledare, Exempel AB", "2020 - 2023")]
+    [InlineData("*Testledare, Exempel AB (2020 - 2023)", "2020 - 2023")]
+    [InlineData("Testledare (2020 - 2023), Exempel AB", "2020 - 2023")]
+    public void ExtractAndSegment_AListUnderAJobWithItsPeriodMoved_IsThatJobsText(string header, string period) =>
+        Jobs($"{header}||*Testade betalflöden|*Byggde testmiljö||Säljare, Prov AB|2015 - 2018").ShouldBe(
+        [
+            ("Testledare", "Exempel AB", period, "Testade betalflöden\nByggde testmiljö"),
+            ("Säljare", "Prov AB", "2015 - 2018", null),
+        ]);
 
-        jobs.Length.ShouldBe(2);
-        jobs[0].Description!.ShouldEndWith("Testade betalflöden\nByggde testmiljö");
-        jobs[1].ShouldBe(("Säljare", "Prov AB", "2015 - 2018", null));
-    }
+    // No other period that dates no line says that much, and the list is left as it was.
+    [Theory]
+    [InlineData("Testledare, Exempel AB 2023", "Exempel AB", "2023")]
+    [InlineData("Testledare, Exempel AB|Sommaren 2019", "Exempel AB", null, "Sommaren 2019")]
+    [InlineData("Testledare, Exempel AB|2020 till 2023", "Exempel AB", null)]
+    [InlineData("Testledare, Exempel AB|HT15 - VT16", "Exempel AB", null, "HT15 - VT16")]
+    public void ExtractAndSegment_AListUnderAJobWithItsPeriodInAnotherForm_IsLeftAsItWas(string header, string employer, string? period, string? text = null) =>
+        Jobs($"{header}||*Testade betalflöden|*Byggde testmiljö").ShouldBe(
+            [("Testledare", employer, period, text), ("Testade betalflöden", "Byggde testmiljö", null, null)]);
 
-    // The period at the end of the first line tells that the employer stands there, so a dated entry is asked with it.
-    [Fact]
-    public void ExtractAndSegment_AListWithALineUnderAnEmployerWithItsTownAndPeriodOverTheRole_IsThatJobsText() =>
-        Jobs("Exempel AB, Göteborg 2020 - 2023|Testledare||*Testade betalflöden|*Byggde testmiljö|Arbetade nära kunden varje dag.")
-            .ShouldBe([("Testledare", "Exempel AB, Göteborg", "2020 - 2023", "Testade betalflöden\nByggde testmiljö\nArbetade nära kunden varje dag.")]);
+    // The items over a line and a period are the next job, also under a job with its period moved or with a task list of its own.
+    [Theory]
+    [InlineData("(2023) Testledare|Provhuset", "Provhuset", "2023", null)]
+    [InlineData("Testledare, Exempel AB 2020 - 2023||*Testade betalflöden|Arbetade nära kunden", "Exempel AB", "2020 - 2023", "Testade betalflöden\nArbetade nära kunden")]
+    public void ExtractAndSegment_ItemsOverALineAndAPeriod_AreTheNextJob(string job, string employer, string period, string? text) =>
+        Jobs($"{job}||*Kock|*Nordkrogen|Heltid, Distans|2012 - 2015").ShouldBe(
+            [("Testledare", employer, period, text), ("Kock", "Nordkrogen", "2012 - 2015", "Heltid, Distans")]);
 
     [Fact]
     public void ExtractAndSegment_AListUnderAnEducationWithItsPeriodInBrackets_IsKeptUnderTheUsersHeading()
@@ -198,15 +202,6 @@ public class DocxListSegmentationTests
         content.Education.ShouldHaveSingleItem().Period.ShouldBe("2012-2015");
         content.Sections.ShouldHaveSingleItem().Entries.SelectMany(entry => entry.Lines).ShouldBe(["Kurs i handel", "Kurs i juridik"]);
     }
-
-    [Theory]
-    [InlineData("Testledare, Exempel AB|Feb-aug -19")]
-    [InlineData("Testledare, Exempel AB|Sept-Dec 2019")]
-    [InlineData("Testledare, Exempel AB|Från 2019 till 2020")]
-    [InlineData("Testledare, Exempel AB|(2020 - 2023), heltid")]
-    public void ExtractAndSegment_AListUnderAPeriodInCapitalsOrWords_IsThatJobsText(string header) =>
-        Jobs($"{header}||*Testade betalflöden|*Byggde testmiljö").ShouldHaveSingleItem()
-            .Description!.ShouldEndWith("Testade betalflöden\nByggde testmiljö");
 
     // The first line speaks of a period and is no header. The jobs below it still have their periods first.
     [Theory]
@@ -812,11 +807,11 @@ public class DocxListSegmentationTests
     [InlineData("a job without an employer over its tasks, Frilansfotograf (2018–2023)", "Arbetslivserfarenhet", "Frilansfotograf (2018–2023)||*Fotograferade bröllop|*Redigerade bilder",
         "[Frilansfotograf | - | 2018–2023 | -] [Fotograferade bröllop | Redigerade bilder | - | -]")]
     [InlineData("a job without an employer over its tasks, Frilansfotograf (2018 - 2023)", "Arbetslivserfarenhet", "Frilansfotograf (2018 - 2023)||*Fotograferade bröllop|*Redigerade bilder",
-        "[Frilansfotograf | - | 2018 - 2023 | -] [Fotograferade bröllop | Redigerade bilder | - | -]")]
+        "[Frilansfotograf (2018 | 2023) | 2018 - 2023 | -] [Fotograferade bröllop | Redigerade bilder | - | -]")]
     [InlineData("a job without an employer over its tasks, Frilansfotograf (HT15 - VT18)", "Arbetslivserfarenhet", "Frilansfotograf (HT15 - VT18)||*Fotograferade bröllop|*Redigerade bilder",
         "[Frilansfotograf (HT15 | VT18) | - | -] [Fotograferade bröllop | Redigerade bilder | - | -]")]
     [InlineData("a job without an employer over its tasks, Frilansfotograf over (2018–2023)", "Arbetslivserfarenhet", "Frilansfotograf|(2018–2023)||*Fotograferade bröllop|*Redigerade bilder",
-        "[Frilansfotograf | - | 2018–2023 | -] [Fotograferade bröllop | Redigerade bilder | - | -]")]
+        "[Frilansfotograf | (2018–2023) | 2018–2023 | -] [Fotograferade bröllop | Redigerade bilder | - | -]")]
     [InlineData("a job without an employer over its tasks, 2018–2023 Frilansfotograf", "Arbetslivserfarenhet", "2018–2023 Frilansfotograf||*Fotograferade bröllop|*Redigerade bilder",
         "[Frilansfotograf | - | 2018–2023 | -] [Fotograferade bröllop | Redigerade bilder | - | -]")]
     [InlineData("undated jobs under a line that speaks of them, Extrajobb 2018–2020 i olika butiker", "Arbetslivserfarenhet", "Extrajobb 2018–2020 i olika butiker||*Säljare|*Provhuset||*Kassör|*Betahuset",
@@ -830,9 +825,9 @@ public class DocxListSegmentationTests
     [InlineData("undated jobs under a period with a capital", "Arbetslivserfarenhet", "Sept-Dec 2019||*Säljare|*Provhuset||*Kassör|*Betahuset",
         "[Sept-Dec | - | 2019 | -] [Säljare | Provhuset | - | -] [Kassör | Betahuset | - | -]")]
     [InlineData("a job with a town for its employer over its tasks", "Arbetslivserfarenhet", "Frilansfotograf, Göteborg (2018 - 2023)||*Fotograferade bröllop|*Redigerade bilder",
-        "[Frilansfotograf | Göteborg | 2018 - 2023 | -] [Fotograferade bröllop | Redigerade bilder | - | -]")]
+        "[Frilansfotograf, Göteborg (2018 | 2023) | 2018 - 2023 | -] [Fotograferade bröllop | Redigerade bilder | - | -]")]
     [InlineData("a job with its scope for an employer over its tasks", "Arbetslivserfarenhet", "Frilansfotograf, heltid (2018 - 2023)||*Fotograferade bröllop|*Redigerade bilder",
-        "[Frilansfotograf | heltid | 2018 - 2023 | -] [Fotograferade bröllop | Redigerade bilder | - | -]")]
+        "[Frilansfotograf, heltid (2018 | 2023) | 2018 - 2023 | -] [Fotograferade bröllop | Redigerade bilder | - | -]")]
     [InlineData("a role over its town and period over its tasks", "Arbetslivserfarenhet", "Testledare|Göteborg (2020 - 2023)||*Fotograferade bröllop|*Redigerade bilder",
         "[Testledare | Göteborg (2020 - 2023) | 2020 - 2023 | -] [Fotograferade bröllop | Redigerade bilder | - | -]")]
     [InlineData("undated jobs under a year and a line that speaks of them", "Arbetslivserfarenhet", "Extrajobb, olika butiker 2019||*Säljare|*Provhuset",

@@ -80,60 +80,116 @@ public class EntryHeaderPeriodTests
         education.RawText.ShouldBe(header);
     }
 
-    // A role with no employer is held back for the user. The period is never the employer.
+    // The lines with the period moved are read only when they give both names. Otherwise the entry is read as it is written, so
+    // one that can be saved still can (ADR 0193).
     [Theory]
-    [InlineData("Frilansfotograf (2020 - 2023)")]
-    [InlineData("2020 - 2023 Frilansfotograf")]
-    [InlineData("Frilansfotograf\n(2020 - 2023)")]
-    public void Segment_ARoleAloneWithItsPeriod_HasNoEmployer(string header) =>
-        Jobs(header).ShouldBe([("Frilansfotograf", null, "2020 - 2023", null)]);
+    [InlineData("a role alone", "Frilansfotograf (2020 - 2023)", "[Frilansfotograf (2020 | 2023) | 2020 - 2023 | -]")]
+    [InlineData("a role alone, its period first", "2020 - 2023 Frilansfotograf", "[2020 | 2023 Frilansfotograf | 2020 - 2023 | -]")]
+    [InlineData("a role alone over its period", "Frilansfotograf\n(2020 - 2023)", "[Frilansfotograf | (2020 - 2023) | 2020 - 2023 | -]")]
+    [InlineData("a role over its period and an employer", "Testledare\n(2020 - 2023)\nExempel AB", "[Testledare | (2020 - 2023) | 2020 - 2023 | Exempel AB]")]
+    [InlineData("a role over its tasks", "Testledare (2020 - 2023)\nTestade betalflöden", "[Testledare (2020 | 2023) | 2020 - 2023 | Testade betalflöden]")]
+    [InlineData("a role over a name no vocabulary knows", "Testledare (2020 - 2023)\nProvhuset", "[Testledare (2020 | 2023) | 2020 - 2023 | Provhuset]")]
+    [InlineData("an employer over its period and the role", "Exempel AB\n(2020 - 2023)\nTestledare", "[(2020 - 2023) | Exempel AB | 2020 - 2023 | Testledare]")]
+    [InlineData("a period over an employer", "(2020-2023)\nExempel AB\nTestledare", "[(2020-2023) | Exempel AB | 2020-2023 | Testledare]")]
+    [InlineData("an employer after its period", "2020-2023, Provhuset\nTestledare", "[2020-2023 | Provhuset | 2020-2023 | Testledare]")]
+    [InlineData("a colon after the period", "Testledare (2020 - 2023): Exempel AB", "[Testledare (2020 | 2023): Exempel AB | 2020 - 2023 | -]")]
+    [InlineData("a middle dot", "Testledare · Exempel AB (2020 - 2023)", "[Testledare · Exempel AB (2020 | 2023) | 2020 - 2023 | -]")]
+    [InlineData("a middle dot, its period first", "2020 - 2023 Testledare · Exempel AB", "[2020 | 2023 Testledare · Exempel AB | 2020 - 2023 | -]")]
+    [InlineData("a middle dot over the period", "Testledare · Exempel AB\n(2020 - 2023)", "[Testledare · Exempel AB | (2020 - 2023) | 2020 - 2023 | -]")]
+    [InlineData("a period over a sentence", "(2020 - 2023)\nArbetade som testledare, varje dag.\nByggde testmiljö", "[(2020 | 2023) | 2020 - 2023 | Arbetade som testledare, varje dag. / Byggde testmiljö]")]
+    [InlineData("a dotted job below", "Testledare (2015 - 2023)\nExempel AB i Kista\n\nMontör · Prov AB\n2012 – 2014", "[Testledare (2015 | 2023) | 2015 - 2023 | Exempel AB i Kista] [Montör | Prov AB | 2012 – 2014 | -]")]
+    [InlineData("a complete job below", "Testledare (2020 - 2023)\nProvhuset\n\nSäljare, Prov AB\n2015 - 2018", "[Testledare (2020 | 2023) | 2020 - 2023 | Provhuset] [Säljare | Prov AB | 2015 - 2018 | -]")]
+    public void Segment_AnEntryThatWouldNotHaveBothItsNames_IsReadAsItIsWritten(string shape, string body, string expected) =>
+        Show(Read("Arbetslivserfarenhet", body)).ShouldBe(expected, shape);
 
-    // The line below a role alone was its text while the period split the header, and stays its text.
     [Theory]
-    [InlineData("Frilansfotograf (2020 - 2023)", "Testade betalflöden\nByggde testmiljö")]
-    [InlineData("2020 - 2023: Frilansfotograf", "Testade betalflöden\nByggde testmiljö")]
-    [InlineData("Frilansfotograf (jan 2020 – dec 2023)", "Testade betalflöden")]
-    [InlineData("Frilansfotograf (2020 - 2023)", "Provhuset")]
-    public void Segment_TheLineBelowARoleAloneWithItsPeriod_IsItsText(string header, string text)
-    {
-        var job = Jobs($"{header}\n{text}").ShouldHaveSingleItem();
+    [InlineData("2010-2013, Provgymnasiet", "[2010-2013 | Provgymnasiet | 2010-2013 | -]")]
+    [InlineData("Civilekonom (2010 - 2013)\nExempelskolan", "[Civilekonom (2010 | 2013) | 2010 - 2013 | Exempelskolan]")]
+    [InlineData("Exempeluniversitetet (2020-2023): Göteborg - Civilekonom", "[Civilekonom | Exempeluniversitetet (2020-2023): Göteborg | 2020-2023 | -]")]
+    [InlineData("2010-2013, Provgymnasiet, Göteborg", "[2010-2013 | Provgymnasiet, Göteborg | 2010-2013 | -]")]
+    [InlineData("(2010-2013)\nProvgymnasiet, Göteborg", "[(2010-2013) | Provgymnasiet, Göteborg | 2010-2013 | -]")]
+    [InlineData("Civilekonom (2020 - 2022)\nLIA hos Exempel AB", "[Civilekonom (2020 | 2022) | 2020 - 2022 | LIA hos Exempel AB]")]
+    [InlineData("Exempeluniversitetet (2010 - 2013)\nLäste handel på halvfart", "[2013) | Exempeluniversitetet (2010 | 2010 - 2013 | Läste handel på halvfart]")]
+    public void Segment_AnEducationThatWouldNotHaveBothItsNames_IsReadAsItIsWritten(string body, string expected) =>
+        Show(Read("Utbildning", body)).ShouldBe(expected);
 
-        (job.Title, job.Organization, job.Description).ShouldBe(("Frilansfotograf", null, text));
-    }
-
-    // A vocabulary knows the employer or the school on the line below.
+    // Without the brackets a line would be a name because of where it stands. It is not taken for one here.
     [Theory]
-    [InlineData("Arbetslivserfarenhet", "Testledare", "Exempel AB")]
-    [InlineData("Arbetslivserfarenhet", "Testledare", "Provhuset, Göteborg")]
-    [InlineData("Arbetslivserfarenhet", "Forskare", "Exempeluniversitetet")]
-    [InlineData("Utbildning", "Civilekonom", "Exempeluniversitetet")]
-    public void Segment_AKnownEmployerOrSchoolBelowTheHeader_IsRead(string heading, string first, string second)
-    {
-        var content = Read(heading, $"{first} (2020 - 2023)\n{second}\nSkrev en uppsats om handel.");
-        var names = content.Experience.Select(job => (job.Title, job.Organization, job.Description))
-            .Concat(content.Education.Select(education => (education.Degree, education.Institution, education.Description)));
+    [InlineData("text under an employer", "Exempel AB (2020 - 2023)\nAnsvarade för kundkontakter", "[Exempel AB (2020 | 2023) | 2020 - 2023 | Ansvarade för kundkontakter]")]
+    [InlineData("text under an employer after its period", "2020 - 2023 Exempel AB\nTestade betalflöden\nByggde testmiljö", "[2020 | 2023 Exempel AB | 2020 - 2023 | Testade betalflöden / Byggde testmiljö]")]
+    [InlineData("a line that ends in an employer", "Frilansfotograf (2020 - 2023)\nFotograferade bröllop för Exempel AB", "[Frilansfotograf (2020 | 2023) | 2020 - 2023 | Fotograferade bröllop för Exempel AB]")]
+    [InlineData("a client under a role", "Konsult (2020 - 2023)\nKund: Exempel AB", "[Konsult (2020 | 2023) | 2020 - 2023 | Kund: Exempel AB]")]
+    [InlineData("a second employer under a header with a colon", "Testledare (2020 - 2023): Exempel AB\nNordprov AB", "[Testledare (2020 | 2023): Exempel AB | 2020 - 2023 | Nordprov AB]")]
+    [InlineData("a second employer under a dotted header", "Testledare · Exempel AB (2020 - 2023)\nNordprov AB", "[Testledare · Exempel AB (2020 | 2023) | 2020 - 2023 | Nordprov AB]")]
+    [InlineData("a second employer under an employer", "Exempel AB (2020 - 2023)\nNordprov AB", "[Exempel AB (2020 | 2023) | 2020 - 2023 | Nordprov AB]")]
+    [InlineData("an employer and its town over another employer", "2020 - 2023: Exempel AB, Göteborg\nNordprov AB, Göteborg", "[2020 | 2023: Exempel AB, Göteborg | 2020 - 2023 | Nordprov AB, Göteborg]")]
+    [InlineData("a second employer under one no vocabulary knows", "2020-2023, Provhuset\nNordprov AB", "[2020-2023 | Provhuset | 2020-2023 | Nordprov AB]")]
+    [InlineData("a role no vocabulary knows under an employer", "Exempel AB (2020 - 2023)\nTestare", "[Exempel AB (2020 | 2023) | 2020 - 2023 | Testare]")]
+    [InlineData("a role and its scope", "Testledare, heltid (2020 - 2023)", "[Testledare, heltid (2020 | 2023) | 2020 - 2023 | -]")]
+    [InlineData("a scope and a town under a role", "Testledare (2020 - 2023)\nHeltid, Göteborg", "[Testledare (2020 | 2023) | 2020 - 2023 | Heltid, Göteborg]")]
+    [InlineData("a name and a town under a role", "Testledare (2020 - 2023)\nProvhuset, Göteborg", "[Testledare (2020 | 2023) | 2020 - 2023 | Provhuset, Göteborg]")]
+    [InlineData("a scope and a town between the names and the period", "Testledare, Provhuset\nHeltid, Göteborg\n(2020 - 2023)", "[Testledare | Provhuset | 2020 - 2023 | Heltid, Göteborg / (2020 - 2023)]")]
+    [InlineData("a second employer between the names and the period", "Testledare, Provhuset\nNordprov AB\n(2020 - 2023)", "[Testledare | Provhuset | 2020 - 2023 | Nordprov AB / (2020 - 2023)]")]
+    [InlineData("two roles over a scope and a town", "Konsult, Testledare\nHeltid, Göteborg\n(2020 - 2023)", "[Konsult | Testledare | 2020 - 2023 | Heltid, Göteborg / (2020 - 2023)]")]
+    [InlineData("a role and its town", "Frilansfotograf, Göteborg (2020 - 2023)", "[Frilansfotograf, Göteborg (2020 | 2023) | 2020 - 2023 | -]")]
+    public void Segment_ALineThatIsNoName_IsNotTakenForOne(string shape, string body, string expected) =>
+        Show(Read("Arbetslivserfarenhet", body)).ShouldBe(expected, shape);
 
-        names.ShouldBe([(first, second, "Skrev en uppsats om handel.")]);
-    }
+    // The line below is a name when a vocabulary says that all of it is one.
+    [Theory]
+    [InlineData("Arbetslivserfarenhet", "Testledare (2020 - 2023)\nExempel AB\nTestade betalflöden", "[Testledare | Exempel AB | 2020 - 2023 | Testade betalflöden]")]
+    [InlineData("Arbetslivserfarenhet", "Testledare (2020 - 2023)\nExempel AB, Göteborg", "[Testledare | Exempel AB, Göteborg | 2020 - 2023 | -]")]
+    [InlineData("Arbetslivserfarenhet", "Forskare (2020 - 2023)\nExempeluniversitetet", "[Forskare | Exempeluniversitetet | 2020 - 2023 | -]")]
+    [InlineData("Utbildning", "Civilekonom (2020 - 2023)\nExempeluniversitetet", "[Civilekonom | Exempeluniversitetet | 2020 - 2023 | -]")]
+    [InlineData("Arbetslivserfarenhet", "Exempel AB, Göteborg (2020 - 2023)\nTestledare\nJag testade betalflöden, varje dag.", "[Testledare | Exempel AB, Göteborg | 2020 - 2023 | Jag testade betalflöden, varje dag.]")]
+    [InlineData("Utbildning", "Exempeluniversitetet (2012 - 2015)\nCivilekonom", "[Civilekonom | Exempeluniversitetet | 2012 - 2015 | -]")]
+    public void Segment_AKnownNameBelowTheHeader_IsRead(string heading, string body, string expected) =>
+        Show(Read(heading, body)).ShouldBe(expected);
+
+    // Main reads the line below by its place when the period has no dash with spaces, and still does, whatever it says.
+    [Theory]
+    [InlineData("Testledare (2020-2023)\nProvhuset", "[Testledare | Provhuset | 2020-2023 | -]")]
+    [InlineData("Testledare (2020-2023)\nTestade betalflöden", "[Testledare | Testade betalflöden | 2020-2023 | -]")]
+    public void Segment_ALineThatWasTheEmployerAlready_StillIs(string body, string expected) =>
+        Show(Read("Arbetslivserfarenhet", body)).ShouldBe(expected);
+
+    [Fact]
+    public void Segment_AKnownRoleAfterItsPeriodOverAnEmployer_IsRead() =>
+        Jobs("2020-2023, Testledare\nExempel AB").ShouldBe([("Testledare", "Exempel AB", "2020-2023", null)]);
 
     // An unknown employer that the header itself names is read, whether or not the line below repeats it.
     [Theory]
     [InlineData("(2020 - 2023)\nTestledare, Provhuset")]
     [InlineData("Testledare, Provhuset (2020 - 2023)\nProvhuset")]
-    public void Segment_AnUnknownEmployerInTheHeader_IsRead(string entry) =>
-        Jobs(entry).ShouldBe([("Testledare", "Provhuset", "2020 - 2023", null)]);
+    [InlineData("Provhuset\nTestledare\n(2020 - 2023)", "Provhuset", "Testledare")]
+    public void Segment_AnUnknownEmployerInTheHeader_IsRead(string entry, string role = "Testledare", string employer = "Provhuset") =>
+        Jobs(entry).ShouldBe([(role, employer, "2020 - 2023", null)]);
 
-    // The limit in ADR 0193: a second date on a header line is in no field, as without the brackets around the first.
+    // Limit in ADR 0193: a name no vocabulary knows, first after the period, is read in the order it is written.
     [Theory]
-    [InlineData("Exempel AB (2020 - 2023)")]
-    [InlineData("Exempel AB 2020 - 2023")]
-    public void Segment_ASecondDateOnTheRolesOwnLine_IsOnlyInTheVerbatimBlock(string employer)
-    {
-        var job = Read("Arbetslivserfarenhet", $"{employer}\nTestare 2017 - 2019 (vikariat)").Experience.ShouldHaveSingleItem();
+    [InlineData("Arbetslivserfarenhet", "2020-2023, Provhuset, Testledare", "[Provhuset | Testledare | 2020-2023 | -]")]
+    [InlineData("Utbildning", "2010-2013, Provgymnasiet, Naturvetenskapsprogrammet", "[Provgymnasiet | Naturvetenskapsprogrammet | 2010-2013 | -]")]
+    public void Segment_AnUnknownEmployerOrSchoolFirst_IsReadAsTheRole(string heading, string body, string expected) =>
+        Show(Read(heading, body)).ShouldBe(expected);
 
-        (job.Title, job.Organization, job.Period, job.Description).ShouldBe(("Testare", "Exempel AB", "2020 - 2023", null));
-        job.RawText.ShouldContain("2017 - 2019 (vikariat)");
-    }
+    // The names are the same with and without the line that is only the period, and that line is no text.
+    [Fact]
+    public void Segment_ANameAndItsTownOverThePeriod_KeepsTheNamesWithoutThePeriodsLine() =>
+        Show(Read("Arbetslivserfarenhet", "Betakrogen, Göteborg\n(2020 - 2023)")).ShouldBe("[Betakrogen | Göteborg | 2020 - 2023 | -]");
+
+    // Under a header whose period is not moved, the role's own date is read as before.
+    [Fact]
+    public void Segment_ASecondDateUnderAPlainHeader_IsReadAsBefore() =>
+        Show(Read("Arbetslivserfarenhet", "Exempel AB 2015 - 2023\nTestledare 2019 - 2023\nTestade betalflöden")).ShouldBe("[Testledare | Exempel AB | 2015 - 2023 | Testade betalflöden]");
+
+    // A role's own date under the employer's is no field, and stays in the text.
+    [Theory]
+    [InlineData("Arbetslivserfarenhet", "Exempel AB (2015 - 2023)\nTestledare 2019 - 2023\nTestare 2015 - 2019", "[Testledare | Exempel AB | 2015 - 2023 | 2019 - 2023 / Testare 2015 - 2019]")]
+    [InlineData("Arbetslivserfarenhet", "Exempel AB (2020 - 2023)\nTestledare 2017 - 2019 (vikariat)", "[Testledare | Exempel AB | 2020 - 2023 | 2017 - 2019 (vikariat)]")]
+    [InlineData("Arbetslivserfarenhet", "Exempel AB (2020 - 2023)\nTestledare 2020 - 2023", "[Testledare | Exempel AB | 2020 - 2023 | -]")]
+    [InlineData("Utbildning", "Exempeluniversitetet (2012 - 2015)\nCivilekonom 2015", "[Civilekonom | Exempeluniversitetet | 2012 - 2015 | 2015]")]
+    public void Segment_ASecondDateOnTheRolesOwnLine_StaysInTheText(string heading, string body, string expected) =>
+        Show(Read(heading, body)).ShouldBe(expected);
 
     // The roles below an employer's own block are that employer's, so a dot in them is not read as role and employer (#2574).
     [Theory]
@@ -144,16 +200,7 @@ public class EntryHeaderPeriodTests
         Jobs($"{employer}\nHandel med bilar\n\nMontör · Exempel AB\n2018 – 2023")[1]
             .ShouldBe(("Montör · Exempel AB", null, "2018 – 2023", null));
 
-    // Every line of the entry is in a field, also when nothing in the header is a name.
-    [Fact]
-    public void Segment_APeriodInBracketsAboveARoleAndAnUnknownEmployer_KeepsBothLines()
-    {
-        var job = Jobs("(2020 - 2023)\nTestledare\nProvhuset").ShouldHaveSingleItem();
-
-        (job.Title, job.Organization, job.Description).ShouldBe((null, "Testledare", "Provhuset"));
-    }
-
-    // Only the entry's own period is moved, and only from its header.
+    // Only the entry's own period is moved. A line below the header that is that period alone is no text.
     [Theory]
     [InlineData("Testledare, Exempel AB\n2020 - 2023\nUppdrag Alfa (2021 - 2022)", "Uppdrag Alfa (2021 - 2022)")]
     [InlineData("Testledare, Exempel AB 2018 - 2023\nUppdrag Alfa\n(2021 - 2022)", "Uppdrag Alfa\n(2021 - 2022)")]
@@ -168,18 +215,17 @@ public class EntryHeaderPeriodTests
 
     // Read as before: the brackets or the year can be part of a name, or the period is one the import does not date.
     [Theory]
-    [InlineData("Konsult, Studio (2005 - 2010) Design", "Konsult, Studio (2005", "2010) Design")]
-    [InlineData("Projektledare, Expo (2005)\n2020 - 2023", "Projektledare", "Expo (2005)")]
-    [InlineData("2000 Provare AB, Testledare\n2020 - 2023", "Testledare", "2000 Provare AB")]
-    [InlineData("2023 Testledare, Exempel AB", "2023 Testledare", "Exempel AB")]
-    [InlineData("2020-2023 heltid, Exempel AB", "2020-2023 heltid", "Exempel AB")]
-    [InlineData("Testledare, Exempel AB (2020/01 - 2023/06)", "Testledare, Exempel AB (2020/01", "2023/06)")]
-    public void Segment_ANumberThatCanBePartOfAName_IsLeftWhereItStands(string header, string role, string employer)
-    {
-        var job = Jobs(header).ShouldHaveSingleItem();
-
-        (job.Title, job.Organization).ShouldBe((role, employer));
-    }
+    [InlineData("Konsult, Studio (2005 - 2010) Design", "[Konsult, Studio (2005 | 2010) Design | 2005 - 2010 | -]")]
+    [InlineData("Projektledare, Expo (2005)\n2020 - 2023", "[Projektledare | Expo (2005) | 2020 - 2023 | -]")]
+    [InlineData("2000 Provare AB, Testledare\n2020 - 2023", "[Testledare | 2000 Provare AB | 2020 - 2023 | -]")]
+    [InlineData("2023 Testledare, Exempel AB", "[2023 Testledare | Exempel AB | 2023 | -]")]
+    [InlineData("2020-2023 heltid, Exempel AB", "[2020-2023 heltid | Exempel AB | 2020-2023 | -]")]
+    [InlineData("Testledare, Exempel AB (2020/01 - 2023/06)", "[Testledare, Exempel AB (2020/01 | 2023/06) | 2020 | -]")]
+    [InlineData("Testledare, Exempel AB (sedan 2020)", "[Testledare | Exempel AB (sedan 2020) | 2020 | -]")]
+    [InlineData("Testledare, Exempel AB (2020 - 2023, heltid)", "[Testledare, Exempel AB (2020 | 2023, heltid) | 2020 - 2023 | -]")]
+    [InlineData("Testledare (2020 - 2023) på Exempel AB", "[Testledare (2020 | 2023) på Exempel AB | 2020 - 2023 | -]")]
+    public void Segment_ANumberThatCanBePartOfAName_IsLeftWhereItStands(string header, string expected) =>
+        Show(Read("Arbetslivserfarenhet", header)).ShouldBe(expected);
 
     // The user's own section is kept word for word.
     [Fact]
@@ -189,6 +235,11 @@ public class EntryHeaderPeriodTests
 
         section.Entries.ShouldHaveSingleItem().Title.ShouldBe("Testledare, Exempel AB (2020 - 2023)");
     }
+
+    private static string Show(ParsedResumeContent content) => string.Join(' ', content.Experience
+        .Select(job => (job.Title, job.Organization, job.Period, job.Description))
+        .Concat(content.Education.Select(education => (education.Degree, education.Institution, education.Period, education.Description)))
+        .Select(entry => $"[{entry.Item1 ?? "-"} | {entry.Item2 ?? "-"} | {entry.Item3 ?? "-"} | {entry.Item4?.Replace("\n", " / ", StringComparison.Ordinal) ?? "-"}]"));
 
     private (string? Title, string? Organization, string? Period, string? Description)[] Jobs(string body) =>
         [.. Read("Arbetslivserfarenhet", body).Experience.Select(job => (job.Title, job.Organization, job.Period, job.Description))];

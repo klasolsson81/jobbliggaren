@@ -154,8 +154,8 @@ internal sealed partial class HeadingDrivenResumeSegmenter
 
         bool IsNoJobAsWritten(OccurrenceEntry entry)
         {
-            var (title, organization) = EntryFields(entry.Entry, period: null, vocabulary);
-            return !Builds(new EntryReading(title, organization, entry.Fields.Period), ParsedSectionKind.Experience)
+            var (title, organization) = SplitTitleOrganization(entry.Entry, vocabulary);
+            return !Builds(entry.Fields with { Title = WithoutListMark(title), Organization = WithoutListMark(organization) }, ParsedSectionKind.Experience)
                 || DottedHeader.HoldsADate(title!);
         }
     }

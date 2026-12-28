@@ -288,17 +288,19 @@ internal static class WordListLayouts
         let entry = Write("R, E|P", 0, education, known, 1, "", false)
         select new Layout(education, above.Body + (entriesApart ? "||" : "|") + entry.Body, [above.Entry, entry.Entry]);
 
-    /// <summary>A list below an entry whose period is written in a form that dates no line.</summary>
+    /// <summary>A list below an entry whose period is written in a form that dates no line, over an entry with its period on a
+    /// line of its own or in the same brackets, or with none.</summary>
     internal static IEnumerable<Layout> PeriodsInOtherForms() =>
         from education in Each(false, true)
         from known in Each(true, false)
-        from form in Each("R, E (#)", "R - E (#)", "R|E|(#)", "R, E|(#)", "# R, E", "#: R, E", "R, E|#, T", "R, E|#, heltid", "R, E 2023", "R, E (2023)", "R, E|Sommaren 2019", "R, E|2020 till 2023")
+        from form in Each("R, E (#)", "R - E (#)", "R (#), E", "R|E (#)", "R|E|(#)", "(#)|R, E", "R|(#)|E", "R, E|(#)", "# R, E", "#: R, E", "R, E|#, T", "R, E|#, heltid", "R, E 2023", "R, E (2023)", "R, E|Sommaren 2019", "R, E|2020 till 2023")
         from period in form.Contains('#', StringComparison.Ordinal) ? Each("2020 - 2023", "2020-2023") : Each("")
         from text in education ? Courses : Duties
         where text.StartsWith('*')
-        from second in Each("R, E|P", "R|E|P", "R|E")
-        from items in second == "R|E" ? Each(3) : Each(0)
-        let above = Write(form.Replace("Sommaren", "?", StringComparison.Ordinal).Replace("#", "?", StringComparison.Ordinal), 0, education, known, 0, text, true, limit: 0)
+        from second in Each("R, E|P", "R|E|P", "R, E (P)", "R|E", "R, E")
+        from items in second == "R|E" ? Each(3) : second == "R, E" ? Each(1) : Each(0)
+        from textApart in Each(true, false)
+        let above = Write(form.Replace("Sommaren", "?", StringComparison.Ordinal).Replace("#", "?", StringComparison.Ordinal), 0, education, known, 0, text, textApart, limit: 0)
         let below = Write(second, items, education, known, 1, "", false)
         let written = form.Contains("Sommaren", StringComparison.Ordinal) ? "Sommaren" : period
         select new Layout(
@@ -405,7 +407,14 @@ internal static class WordListLayouts
         let header = form.Replace("R", education ? "Civilekonom" : "Frilansfotograf", StringComparison.Ordinal).Replace("#", period, StringComparison.Ordinal)
         from text in (form.EndsWith("|2020 - 2023", StringComparison.Ordinal) ? [] : (education ? Courses : Duties).Where(text => text.StartsWith('*')).Concat(UndatedPairs(education)))
             .Concat(TextsWithALine.Where(text => text.StartsWith('*')))
-        select new Layout(education, $"{header}||{text}", [new Entry(education ? "Civilekonom" : "Frilansfotograf", "-", null, TextOf(text), TextOf(text), 0)]);
+        select new Layout(education, $"{header}||{text}", [new Entry(education ? "Civilekonom" : "Frilansfotograf", "-", PeriodOf(form, period), TextOf(text), TextOf(text), 0)]);
+
+    private static string? PeriodOf(string form, string period) =>
+        form.Contains('#', StringComparison.Ordinal) ? period
+            : form.Contains("2020 - 2023", StringComparison.Ordinal) ? "2020 - 2023"
+            : form.Contains("2019", StringComparison.Ordinal) ? "2019"
+            : form.Contains("(2023)", StringComparison.Ordinal) ? "2023"
+            : null;
 
     private static string[] TextOf(string text) =>
         UndatedPairs(false).Concat(UndatedPairs(true)).Contains(text) ? []

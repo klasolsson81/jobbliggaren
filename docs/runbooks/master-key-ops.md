@@ -187,8 +187,12 @@ recreate and reconcile that follow it. The rest of §3 is what it does by hand, 
 | **After every key rotation or new key** | `python scripts/box-restart.py save-keys` |
 
 - **The key copy** is `~/.jbl-escrow/box-keys/keys.json`, readable by Klas's account and SYSTEM only.
-  After a crash the box has no keys left to copy, so a copy older than the last rotation cannot bring
-  it back. `restart` refreshes the copy first; `recover` cannot. The script tells you when they differ.
+  After a crash the box has no keys left to compare with, so `recover` injects what the copy holds and
+  prints when it was saved. ⚠ Only the master key's name is checked against the database: a pepper or a
+  provider key rotated after that date goes in with its old value. `restart` refreshes the copy first.
+- `save-keys` refuses while `OLD_KEY` is on the box, and when the key's name differs from the database.
+  When the master key has changed it keeps the previous copy as `keys-before-<time>.json`, under the
+  retirement predicate in §5.3.
 - **The key identity** comes from the copy and is compared with `user_data_keys` before anything is
   written. If they differ it stops without injecting.
 - `recover` can be run again at any point. Keys that are in place are never overwritten.

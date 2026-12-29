@@ -39,6 +39,7 @@ INJECT = f"{SYSTEMD}/jobbliggaren-inject-secrets.sh"
 COMPOSE = "/opt/jobbliggaren/deploy/docker-compose.yml"
 LOCK = "/run/jobbliggaren-reconcile.lock"
 IDENTITY = "FieldEncryption__LocalMasterKeyId"
+MASTER_KEY = "FieldEncryption__LocalMasterKeyBase64"
 PANEL = "https://www.servercontrolpanel.de/"
 SERVICES = ("web", "api", "worker", "postgres", "redis", "redis-volatile")
 BACKUP_MAX_AGE_HOURS = 26
@@ -198,7 +199,7 @@ def problems_with(keys):
     """What makes a key copy unusable, as sentences without values."""
     found = []
     inject, redis = keys.get("inject", {}), keys.get("redis", {})
-    for name in (IDENTITY, "FieldEncryption__LocalMasterKeyBase64", "Backup__RcloneConfigBase64"):
+    for name in (IDENTITY, MASTER_KEY, "Backup__RcloneConfigBase64"):
         if not inject.get(name):
             found.append(f"{name} saknas")
     if len(redis) != 7:
@@ -219,17 +220,29 @@ def load_keys(path):
     return keys
 
 
-def differences(box, keys):
-    """Names whose value differs between the box and the copy. No value leaves the box."""
+def compare(box, keys):
+    """(names the box has with another value than the copy, names the box lacks). No value leaves the box."""
     nonce = secrets.token_hex(32)
     live = box.read_keys("fingerprint", nonce)
-    result = []
+    other, absent = [], []
     for group in ("inject", "redis"):
         mine = {name: hmac.new(bytes.fromhex(nonce), value.encode(), hashlib.sha256).hexdigest()
                 for name, value in keys[group].items()}
-        result += [name for name in sorted(mine.keys() | live[group].keys())
-                   if mine.get(name) != live[group].get(name)]
-    return result
+        other += [name for name in sorted(live[group]) if live[group][name] != mine.get(name)]
+        absent += sorted(mine.keys() - live[group].keys())
+    return other, absent
+
+
+def keep_previous_generation(path, keys):
+    """An older backup opens only with the master key of its time (master-key-ops.md §5.3)."""
+    if not path.exists():
+        return
+    old = json.loads(path.read_text(encoding="utf-8")).get("inject", {})
+    if all(old.get(name) == keys["inject"][name] for name in (IDENTITY, MASTER_KEY)):
+        return
+    kept = path.with_name(f"keys-before-{time.strftime('%Y%m%d-%H%M%S')}.json")
+    os.replace(path, kept)
+    say(f"Huvudnyckeln har bytts. Den förra kopian finns kvar som {kept.name}.")
 
 
 def save_keys(box, path):
@@ -240,14 +253,23 @@ def save_keys(box, path):
     keys = box.read_keys("values")
     if bad := problems_with(keys):
         raise Stop("Kopian sparades inte: " + "; ".join(bad))
+    if "OLD_KEY" in keys["inject"]:
+        raise Stop("Ett nyckelbyte pågår (OLD_KEY ligger kvar på servern). Gör klart det först, se "
+                   "master-key-ops.md §4. Kopian lämnas som den är.")
+    # A key stamped with the wrong name runs without a sign until the next boot. Found here, the box is
+    # still up and the good copy is still there.
+    confirm_identity(box, keys)
     keys["saved"] = time.strftime("%Y-%m-%d %H:%M")
     lock_folder(path.parent)
     fresh = path.with_suffix(".new")
-    fresh.write_text(json.dumps(keys, indent=1), encoding="utf-8")
-    if differences(box, json.loads(fresh.read_text(encoding="utf-8"))):
-        fresh.unlink()
-        raise Stop("Den sparade kopian stämde inte med servern. Den gamla ligger kvar.")
-    os.replace(fresh, path)
+    try:
+        fresh.write_text(json.dumps(keys, indent=1), encoding="utf-8")
+        if any(compare(box, json.loads(fresh.read_text(encoding="utf-8")))):
+            raise Stop("Den sparade kopian stämde inte med servern. Den gamla ligger kvar.")
+        keep_previous_generation(path, keys)
+        os.replace(fresh, path)
+    finally:
+        fresh.unlink(missing_ok=True)
     say(f"Klart: {len(keys['inject'])} nycklar och {len(keys['redis'])} Redis-lösenord, kontrollerade mot servern.")
     return keys
 
@@ -323,8 +345,8 @@ def check(box, path, site):
     reasons = readiness(box, site)
     try:
         keys = load_keys(path)
-        changed = differences(box, keys)
-        if changed:
+        other, absent = compare(box, keys)
+        if changed := other + absent:
             reasons.append("Nyckelkopian stämmer inte för: " + ", ".join(changed) + ". Kör save-keys")
         else:
             say(f"Nyckelkopian från {keys['saved']} stämmer med servern.")
@@ -346,7 +368,7 @@ def confirm_identity(box, keys):
     rows = answer.stdout.split()
     if rows and rows != [keys["inject"][IDENTITY]]:
         raise Stop(f"Databasen använder nyckeln {', '.join(rows)} men kopian har {keys['inject'][IDENTITY]}. "
-                   "Inga nycklar har lagts in. Ta hjälp av Claude innan du går vidare.")
+                   "Ingenting är ändrat. Ta hjälp av Claude innan du går vidare.")
 
 
 def inject(box, script_command, answers, env=None):
@@ -366,17 +388,26 @@ def recover(box, path, site, timers_before=None):
         raise Stop("Servern går inte att nå med SSH. Kontrollera i netcups panel att den är igång.\n"
                    "Är den det kan din hemadress på nätet ha bytts, och då släpper brandväggen inte in dig.")
 
-    if differences(box, keys):
+    say(f"Använder nyckelkopian från {keys['saved']}. Nycklar som har bytts efter det finns inte i den.")
+    other, absent = compare(box, keys)
+    if other:
+        raise Stop("Servern har redan andra värden än kopian för: " + ", ".join(other)
+                   + ".\nIngenting är ändrat. Fungerar servern är det kopian som är gammal: kör save-keys."
+                   "\nFungerar den inte: ta hjälp av Claude.")
+    if absent:
         step("Kontrollerar att nyckeln hör ihop med databasen")
         confirm_identity(box, keys)
         step("Lägger in nycklarna")
         answers = {name: value for name, value in keys["inject"].items() if name != IDENTITY}
         inject(box, INJECT, answers, {"JBL_MASTER_KEY_ID": keys["inject"][IDENTITY]})
         inject(box, f"{INJECT} --redis", keys["redis"])
-        if wrong := differences(box, keys):
-            raise Stop("Dessa nycklar stämmer inte på servern efteråt: " + ", ".join(wrong)
-                       + "\nEn nyckel som redan låg där skrivs aldrig över. Ta hjälp av Claude.")
-        say("Alla nycklar är på plats och kontrollerade.")
+        other, absent = compare(box, keys)
+        if other:
+            raise Stop("Dessa nycklar blev fel på servern: " + ", ".join(other) + ". Ta hjälp av Claude.")
+        # Both injection scripts ended well, so everything the box asks for is there.
+        if absent:
+            say("Servern bad inte om: " + ", ".join(absent) + ". Det stoppar ingenting.")
+        say("Alla nycklar som servern behöver är på plats och kontrollerade.")
     else:
         say("Nycklarna ligger redan på plats.")
 
@@ -409,7 +440,7 @@ def verify(box, keys, site, timers_before=None):
         left.append("Fungerar inte: " + ", ".join(down))
     if units := failed_units(box):
         left.append("Felmarkerade tjänster: " + ", ".join(units))
-    if wrong := differences(box, keys):
+    if wrong := compare(box, keys)[0]:
         left.append("Nycklar som inte stämmer: " + ", ".join(wrong))
     firewall = box.run("systemctl is-active nftables; sudo -n nft list ruleset", check=False).stdout
     if not firewall.startswith("active") or not re.search(r"hook input priority filter; policy drop", firewall):
@@ -442,8 +473,12 @@ def restart(box, path, site, power_cycle):
         raise Stop("Avbrutet. Inget är omstartat.")
 
     step("Stänger av servern" if power_cycle else "Startar om servern")
-    # The connection dies with the box, so its exit code says nothing; the boot id does.
-    box.run(f"sudo -n systemctl {'poweroff' if power_cycle else 'reboot'}", timeout=60, check=False)
+    # The connection dies with the box, and may hang instead of closing. Neither says anything about the
+    # restart; the boot id does.
+    try:
+        box.run(f"sudo -n systemctl {'poweroff' if power_cycle else 'reboot'}", timeout=60, check=False)
+    except Stop:
+        pass
     if power_cycle:
         if not wait_until(lambda: box.boot_id() is None, 180):
             raise Stop("Servern stängdes inte av. Kontrollera i netcups panel.")

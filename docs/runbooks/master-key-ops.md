@@ -173,6 +173,35 @@ does not exist here.
 
 ## 3. After every reboot — inject
 
+### 3.0 The script that does all of it
+
+`scripts/box-restart.py`, run by Klas on his own computer, does this section and the Redis
+recreate and reconcile that follow it. The rest of §3 is what it does by hand, for when it stops.
+
+| Situation | Command |
+|---|---|
+| The box restarted by itself, or crashed and is up again | `python scripts/box-restart.py recover` |
+| Planned restart, for a new kernel | `python scripts/box-restart.py restart` |
+| netcup asks for a power cycle (a new KVM version) | `python scripts/box-restart.py restart --power-cycle`, then press Start in the panel when told to |
+| Is everything ready? Changes nothing | `python scripts/box-restart.py check` |
+| **After every key rotation or new key** | `python scripts/box-restart.py save-keys` |
+
+- **The key copy** is `~/.jbl-escrow/box-keys/keys.json`, readable by Klas's account and SYSTEM only.
+  After a crash the box has no keys left to copy, so a copy older than the last rotation cannot bring
+  it back. `restart` refreshes the copy first; `recover` cannot. The script tells you when they differ.
+- **The key identity** comes from the copy and is compared with `user_data_keys` before anything is
+  written. If they differ it stops without injecting.
+- `recover` can be run again at any point. Keys that are in place are never overwritten.
+- A reboot from inside the box does not activate a new KVM version. Only a full stop and start does.
+- It does not enable or disable any timer, the log archive's pair included. If that pair is enabled,
+  read the warning below before running it.
+- It cannot rebuild a lost disk or a new machine. That is [`backup-restore.md`](backup-restore.md).
+
+First used 2026-12-29, when netcup power-cycled the box for a hypervisor security update: down 10:24,
+applied and healthy 10:28.
+
+### 3.1 By hand
+
 ⛔ **BEFORE YOU RUN THAT COMMAND — with the archive timers enabled, the injection IS the firing of
 the log archive, and there is no second gate after it.** The injection creates
 `Backup__RcloneConfigBase64`, both services' `ConditionPathExists` starts passing, and

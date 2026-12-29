@@ -582,6 +582,9 @@ jobs:
       - name: Resolved Redis Compose contracts
         run: python3 .github/scripts/redis-compose-contract.test.py
 
+      - name: Box restart script still answers the injection prompts
+        run: python3 scripts/box-restart.test.py
+
       - name: Development Redis policy parity
         shell: pwsh
         run: ./scripts/verify-dev-redis-policy.ps1

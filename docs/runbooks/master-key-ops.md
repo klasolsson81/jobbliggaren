@@ -194,6 +194,8 @@ recreate and reconcile that follow it. The rest of §3 is what it does by hand, 
   decision 2026-12-29: without them `recover` cannot finish alone). It is plaintext.
   ⚠ **If that computer or a backup of its disk is lost or stolen, every value in the copy is rotated**,
   together with the box's SSH key: the master key by §4, the others where §2 says.
+  Except the three peppers: replacing one permanently breaks what is stored under it (§5.3), so Klas
+  decides that separately.
 - **Klas runs every command in the table himself**, `check` included: each one reads all key files.
 - `save-keys` refuses while `OLD_KEY` is on the box, and when the key's name differs from the database.
   When the master key has changed it keeps the previous copy as `keys-before-<time>.json`, under the

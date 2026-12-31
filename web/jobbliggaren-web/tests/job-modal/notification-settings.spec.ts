@@ -206,7 +206,7 @@ for (const width of [320, 375] as const) {
 
 // ADR 0164 (#1665): each of the two switches ends the two consents under it, and says nothing about it.
 for (const { what, above, file, route, body } of [
-  { what: "e-mail", above: MAIL, file: "email", route: "notification-mail-consent", body: { textVersion: "2" } },
+  { what: "e-mail", above: MAIL, file: "email", route: "notification-mail-consent", body: { textVersion: "3" } },
   { what: "the report", above: REPORT, file: "report", route: "periodic-report-mail", body: {} },
 ]) {
   test(`${what} off by keyboard ends the consents to the watches' mails, and on again shows both off, across a reload`, async ({ page }) => {
@@ -383,10 +383,10 @@ for (const { grade, name, key, route } of CHOICES_IN_THE_REPORT) {
     await page.reload();
     await expect(switchNamed(page, name)).toHaveAttribute("aria-checked", "false");
     expect(harness.settingsWrites).toEqual([
-      { route: "PUT /api/v1/me/notification-mail-consent", body: { enabled: true, textVersion: "2" } },
+      { route: "PUT /api/v1/me/notification-mail-consent", body: { enabled: true, textVersion: "3" } },
       { route, body: { enabled: false } },
-      { route: "PUT /api/v1/me/notification-mail-consent", body: { enabled: false, textVersion: "2" } },
-      { route: "PUT /api/v1/me/notification-mail-consent", body: { enabled: true, textVersion: "2" } },
+      { route: "PUT /api/v1/me/notification-mail-consent", body: { enabled: false, textVersion: "3" } },
+      { route: "PUT /api/v1/me/notification-mail-consent", body: { enabled: true, textVersion: "3" } },
     ]);
   });
 

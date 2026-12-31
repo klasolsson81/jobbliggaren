@@ -49,12 +49,12 @@ const SAVED = /^Sparat \d{2}:\d{2}$/;
 
 // The e-mail consent's bound text, as security-auditor signed it (#2413, #1665).
 const MAIL_CONSENT =
-  "Slår du på det samtycker du till att vi mejlar dig toppmatchningar direkt och en rapport med toppmatchningar, starka matchningar och bra matchningar, när bevakningen av nya annonser är på. Rapporten kan också visa hur många andra matchningar du har fått. Samtycket gäller också nya annonser från företag du följer och från dina branschbevakningar om du har valt det. Vilka mejl du får väljer du själv. Du kan stänga av det när som helst.";
+  "Slår du på det samtycker du till att vi mejlar dig nya matchningar, direkt och i en rapport. Sedan väljer du vilka mejl du vill ha. Du kan stänga av det när som helst.";
 // Row 8's bound text (ADR 0144 Decision 4).
 const FOLLOW_CONSENT =
   "Nya annonser från företag du följer visas alltid i appen. Slår du på det samtycker du till att vi också mejlar dem till dig. Du kan dra tillbaka samtycket när som helst genom att stänga av det här.";
 // The version the catalogue gives that text (#1665): sent with every write of the consent.
-const TEXT_VERSION = "2";
+const TEXT_VERSION = "3";
 // Row 24's bound text, and row 23's (#1665).
 const TOP_IN_REPORT_TEXT =
   "Vi mejlar dig nya toppmatchningar med titel och arbetsgivare, även de du redan har fått direkt.";

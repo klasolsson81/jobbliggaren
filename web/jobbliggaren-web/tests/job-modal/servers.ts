@@ -752,7 +752,7 @@ export async function startHarness(informationFlows = false, applicationCopies =
       // #1665, as the API does it: a yes from "off" under the text that names the top and the good matches in the report
       // turns on each the user has not turned off.
       if (setting === "notificationMailConsentEnabled" && !harness.notificationSettings[setting] && value === true
-        && body.textVersion === "2")
+        && body.textVersion === "3")
         harness.notificationSettings = {
           ...harness.notificationSettings,
           goodMatchReportMailEnabled: !harness.goodMatchesTurnedOff,

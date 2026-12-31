@@ -191,6 +191,7 @@ public class NotificationMailConsentEndpointTests(ApiFactory factory)
     // stored.
     [Theory]
     [InlineData("2", true, "2")]
+    [InlineData("3", true, "3")]
     [InlineData("someone@example.com", false, "unknown")]
     public async Task PUT_grant_with_a_text_version_turns_the_top_and_good_matches_on_only_when_the_server_knows_it(
         string textVersion, bool turnedOn, string audited)

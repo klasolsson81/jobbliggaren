@@ -561,3 +561,11 @@ turned on. The switch stands first under "Innehåll". The Toppmatch mail's switc
 - **The e-mail command's off direction** writes the withdrawal of the two consents beside its own keys. That is a second exception to "a consent writes its own keys only", after the one for the Good and Top matches.
 - **D4:** `consent-write` carries seven routes: the three of D4, row 22, the choices of Good and Top matches, and the report's switch, which now withdraws consents. Its numbers follow the same derivation: a sweep is 14 writes, twice that is the burst of
   **28 tokens**, and one token still comes back every 3 seconds.
+
+## Amendment 2026-12-31 (#1665) — the elements of the e-mail consent's text
+
+[ADR 0144](./0144-copy-density-the-self-evident-is-not-explained.md), Amendment 2026-12-31, holds the strings. The elements (a) to (f) of D8 are replaced by four: that turning the switch on is a consent; that new matches are mailed, right away and in a report; that the user chooses which emails they want; and that it can be turned off at any time.
+
+- **"New matches" covers the grades that can be mailed today:** Good, Strong and Top. A new grade or a new kind of mail is decided anew.
+- **D9 (ii) stands:** a new yes under this text still turns on the Top and the Good matches in the report, and never one the user has turned off themself. The switches show what is on directly after the yes.
+- **Consents given earlier stand** and are not asked for again.

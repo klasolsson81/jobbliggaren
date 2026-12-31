@@ -257,3 +257,7 @@ hold back a mail that is promised within fifteen minutes.
 4. **The follow section lists only ads found after the consent**: `FollowedCompanyAdHit.CreatedAt` later than `FollowedCompanyNotificationConsentAt`, as the Branschbevakning section has done since D6. The bound is read when recipients are chosen, when the
    rows are read and before the claim, so a consent that ended and was given again during a run takes none of the rows read under the old one. Older rows stay Pending and are never mailed; they show in the app.
 5. **What waits while the report is off** is then matches only.
+
+## Amendment 2026-12-31 — two text versions cover the report
+
+[ADR 0144](./0144-copy-density-the-self-evident-is-not-explained.md), Amendment 2026-12-31. The e-mail consent's text is shorter and has version "3". Point 3 of Amendment 2026-12-26 holds for a closed set of versions, "2" and "3" (`UpdateNotificationMailConsentCommand.TextsCoveringTheReport`). The audit event carries the version that matched, and `unknown` for any other.

@@ -431,7 +431,7 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
             if (result.Count >= MaxEntries)
                 break;
 
-            var (entry, (title, organization, period), heading, routedBefore) = parsed;
+            var (entry, ((title, organization, period), _, _, _), heading, routedBefore) = parsed;
             result.Add(new ParsedExperience(
                 title, organization, period, entry.RawText, DescriptionOf(parsed),
                 SectionHeading: heading,
@@ -449,7 +449,7 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
             if (result.Count >= MaxEntries)
                 break;
 
-            var (entry, (degree, institution, period), heading, routedBefore) = parsed;
+            var (entry, ((degree, institution, period), _, _, _), heading, routedBefore) = parsed;
             result.Add(new ParsedEducation(
                 institution, degree, period, entry.RawText,
                 SectionHeading: heading,
@@ -473,19 +473,12 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
     // reading pass already has in hand, carried out so the automatic save can keep an entry it cannot
     // build in the user's own section, in its place. Never a routing decision: that is Application's.
     // Its fields are read here once, with the entry (#2574).
-    private readonly record struct OccurrenceEntry(
-        Entry Entry, EntryReading Fields, string Heading, int RoutedEntriesBefore);
-
-    private static string? DescriptionOf(OccurrenceEntry entry) => EntryDescription.Text(
-        entry.Entry.Text, entry.Fields.Title, entry.Fields.Organization, entry.Entry.Above, entry.Entry.BelowTexts);
+    private readonly record struct OccurrenceEntry(Entry Entry, HeaderReading Header, string Heading, int RoutedEntriesBefore)
+    {
+        public EntryReading Fields => Header.Fields;
+    }
 
     private readonly record struct EntryReading(string? Title, string? Organization, string? Period);
-
-    private static EntryReading ReadFields(Entry entry, EntryVocabulary vocabulary)
-    {
-        var (title, organization) = EntryFields(entry, vocabulary);
-        return new EntryReading(title, organization, ExtractPeriod(entry, vocabulary));
-    }
 
     private static TypedEntryParse TypedEntries(
         List<TypedSegment> segments, ParsedSectionKind kind, string? fullName, EntryVocabulary vocabulary, bool readsDots)
@@ -557,7 +550,7 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
         return new Occurrence(entries, routedEntries);
 
         void Add(Entry entry) =>
-            entries.Add(new OccurrenceEntry(entry, ReadFields(entry, vocabulary), heading, routedEntries.Count));
+            entries.Add(new OccurrenceEntry(entry, ReadFields(entry, kind, vocabulary), heading, routedEntries.Count));
 
         void Route(IReadOnlyList<string> group)
         {
@@ -811,7 +804,11 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
 
     /// <summary>The title and the employer that the entry these lines are is read with (#2556).</summary>
     internal static (string? Title, string? Organization) NamesOfTheEntry(
-        IReadOnlyList<CvLine> lines, EntryVocabulary vocabulary) => EntryFields(ToEntry(lines), vocabulary);
+        IReadOnlyList<CvLine> lines, EntryVocabulary vocabulary)
+    {
+        var fields = ReadFields(ToEntry(lines), ParsedSectionKind.Experience, vocabulary).Fields;
+        return (fields.Title, fields.Organization);
+    }
 
     // The lines a run opens with that lie in a label's scope (#2345, ADR 0195 D6).
     private static int LeadingLabelLines(List<CvLine> run)
@@ -845,23 +842,7 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
         return new Entry(source, lines, string.Join('\n', lines).Trim(), above, below);
     }
 
-    // An entry's two fields, without the list mark a field's line was written with (#2347,
-    // senior-cto-advisor 2026-11-30).
-    private static (string? Title, string? Organization) EntryFields(Entry entry, EntryVocabulary vocabulary)
-    {
-        var (title, organization) = SplitTitleOrganization(entry, vocabulary);
-        return (WithoutListMark(title), WithoutListMark(organization));
-    }
-
-    /// <summary>The employer or school of the entry these lines give, or null when that entry has not both its names or
-    /// cannot be saved (#2465).</summary>
-    internal static string? EmployerOfASavedEntry(
-        IReadOnlyList<CvLine> lines, ParsedSectionKind kind, EntryVocabulary vocabulary)
-    {
-        var fields = ReadFields(ToEntry(lines), vocabulary);
-        return Builds(fields, kind) ? fields.Organization : null;
-    }
-
+    // A field without the list mark its line was written with (#2347, senior-cto-advisor 2026-11-30).
     private static string? WithoutListMark(string? field) =>
         field is null ? null : NullIfEmpty(CvLineShapes.WithoutLeadMarker(field));
 

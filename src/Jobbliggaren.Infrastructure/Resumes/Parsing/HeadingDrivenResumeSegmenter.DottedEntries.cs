@@ -60,7 +60,13 @@ internal sealed partial class HeadingDrivenResumeSegmenter
         CvLine[] lines, Occurrence written, ParsedSectionKind kind, EntryVocabulary vocabulary)
     {
         var blocks = new List<Block>();
-        var entries = ByFirstRow(written);
+
+        // The names are asked as they are written: an entry whose names are read with its period moved (#2465) decides nothing
+        // else about the dotted entries below it than it did before.
+        var entries = ByFirstRow(written with
+        {
+            Entries = [.. written.Entries.Select(entry => entry with { Header = entry.Header with { Fields = entry.Header.AsWritten } })],
+        });
         var isBelowAnUnclearLine = false;
         var isBelowOnlyJobs = true;
         for (var start = 0; start < lines.Length; start++)

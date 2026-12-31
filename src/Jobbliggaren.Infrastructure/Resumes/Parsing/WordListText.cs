@@ -28,6 +28,7 @@ internal static partial class WordListText
 
         var result = new List<List<CvLine>>(runs.Count);
         var entryTakesText = false;
+        var entryIsDated = false;
         var entryIsAJob = false;
         var headerAbove = false;
         var periodFirst = false;
@@ -36,6 +37,10 @@ internal static partial class WordListText
             if (entryTakesText && IsText(run, kind, vocabulary))
             {
                 result.Add([.. run.Select(AsText)]);
+
+                // Below a header that is not dated, the lines below are read as if the list were still an entry of its own.
+                if (!entryIsDated)
+                    headerAbove = run.Exists(line => !line.IsListItem);
                 continue;
             }
 
@@ -50,12 +55,12 @@ internal static partial class WordListText
             if (entryTakesText && entryIsAJob && IsATaskListOverALine(run, kind, vocabulary))
             {
                 result.Add([.. run.Select(AsText)]);
-                entryTakesText = false;
+                entryTakesText = entryIsDated = false;
                 continue;
             }
 
             periodFirst |= !headerAbove && StartsWithPeriod(run, 0);
-            var opening = MarkItemsAboveAHeader(run, periodFirst, entryTakesText, vocabulary);
+            var opening = MarkItemsAboveAHeader(run, periodFirst, entryIsDated, vocabulary);
             if (entryTakesText && opening > 0)
             {
                 result.Add(run.GetRange(0, opening));
@@ -66,10 +71,13 @@ internal static partial class WordListText
                 result.Add(run);
             }
 
-            entryTakesText = TakesText(run);
-            entryIsAJob = !CanBeReadTwice(run)
-                && IsAJobThatIsSaved(run.GetRange(opening, run.Count - opening), kind, excludedName, vocabulary);
-            headerAbove = entryTakesText || run.Exists(line => !line.IsListItem);
+            entryIsDated = TakesText(run);
+            var saved = CanBeReadTwice(run)
+                ? null
+                : HeaderOfASavedEntry(run.GetRange(opening, run.Count - opening), kind, excludedName, vocabulary);
+            entryIsAJob = entryIsDated && saved is not null;
+            entryTakesText = entryIsDated || saved is { HasItsPeriodMoved: true };
+            headerAbove = entryIsDated || run.Exists(line => !line.IsListItem);
         }
 
         return result;
@@ -301,7 +309,8 @@ internal static partial class WordListText
         && !run[i + 1].IsListItem
         && ReadsAsHeader(run[i + 1]);
 
-    // Under an undated entry a list can be the next undated entry, so only a dated one is known to take it.
+    // Under an undated entry a list can be the next undated entry, so only a dated one is known to take it, or one whose names
+    // are read with its period moved: "Testledare, Exempel AB (2020 - 2023)" (#2465).
     private static bool TakesText(List<CvLine> run) =>
         run.Exists(line => EntryBoundaries.IsDated(line.Text))
         && !run.TrueForAll(line => DatePatterns.IsDateOnlyLine(line.Text));
@@ -315,13 +324,19 @@ internal static partial class WordListText
     // The entry the run gives has both names and can be saved, and a line above that entry is none of them: "Konsultuppdrag:"
     // over "Exempel AB, Göteborg". "Frilansfotograf" over "2018 - 2023" has one, and "Göteborg" or "heltid" after a comma
     // is no employer. A job that cannot be saved leaves the list, which can be all that is.
-    private static bool IsAJobThatIsSaved(
+    private static (string Employer, bool HasItsPeriodMoved)? HeaderOfASavedEntry(
         List<CvLine> run, ParsedSectionKind kind, string? excludedName, EntryVocabulary vocabulary)
     {
         var above = HeadingDrivenResumeSegmenter.LinesAboveTheEntry(run, kind, excludedName, vocabulary);
-        return HeadingDrivenResumeSegmenter.EmployerOfASavedEntry(run.GetRange(above, run.Count - above), kind, vocabulary) is { } employer
-            && !char.IsLower(employer[0])
-            && !vocabulary.IsPlace(employer);
+        IReadOnlyList<CvLine> own = run.GetRange(above, run.Count - above);
+        if (kind == ParsedSectionKind.Education)
+            own = EducationRuns.Read(own, [], vocabulary).Own;
+
+        return HeadingDrivenResumeSegmenter.EmployerOfASavedEntry(own, kind, vocabulary) is { } header
+            && !char.IsLower(header.Employer[0])
+            && !vocabulary.IsPlace(header.Employer)
+                ? header
+                : null;
     }
 
     // "Testare, Prov AB", or "Testare" over "Prov AB" in either order, or the degree "Fil. kand.", or a period in any item:

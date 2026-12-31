@@ -15,7 +15,7 @@ namespace Jobbliggaren.Application.JobSeekers.Commands.UpdateNotificationMailCon
 /// again on the fresh row, so it gives the outcome the winning write leaves room for (ADR 0146).
 /// <para>
 /// <b>The text's version (#1665).</b> The client sends the version of the consent text it showed. A new grant under
-/// <see cref="TextCoveringTheReport"/> also turns on the Top and the Good matches in the report
+/// a text in <see cref="TextsCoveringTheReport"/> also turns on the Top and the Good matches in the report
 /// (<see cref="JobSeeker.GrantNotificationMailConsentCoveringTheReport"/>). Without a version, or with one the server
 /// does not know, the consent is saved and nothing else is written.
 /// </para>
@@ -38,12 +38,18 @@ public sealed record UpdateNotificationMailConsentCommand(
       IAuditPayloadCommand<Result<NotificationMailConsentOutcome>>, IReplayOnConcurrencyConflict
 {
     /// <summary>
-    /// The version of the consent text that says Top and Good matches come in the report. The same value stands beside the text,
-    /// as <c>notificationMailConsent.textVersion</c> in <c>messages/{sv,en}/settings.json</c>. A changed text takes a new one.
+    /// The version of the consent text that is shown now. The same value stands beside the text, as
+    /// <c>notificationMailConsent.textVersion</c> in <c>messages/{sv,en}/settings.json</c>. A changed text takes a new one.
     /// </summary>
-    public const string TextCoveringTheReport = "2";
+    public const string CurrentTextVersion = "3";
 
-    internal bool TextCoversTheReport => TextVersion == TextCoveringTheReport;
+    /// <summary>
+    /// The versions whose text covers Top, Strong and Good matches in the report: "2" names the three grades, and "3" says
+    /// "new matches". "2" stays, for a page that was open when "3" was released. A new grade or kind of mail is decided anew.
+    /// </summary>
+    public static readonly IReadOnlyList<string> TextsCoveringTheReport = ["2", CurrentTextVersion];
+
+    internal bool TextCoversTheReport => TextVersion is not null && TextsCoveringTheReport.Contains(TextVersion);
 
     // Stable, append-only event name, read by EQUALITY and never by prefix: the rows named
     // "JobSeeker.NotificationMailUpdated" were written by the pause of every notification mail that this consent
@@ -58,7 +64,7 @@ public sealed record UpdateNotificationMailConsentCommand(
         => JsonSerializer.Serialize(new Dictionary<string, object?>
         {
             ["enabled"] = Enabled,
-            ["textVersion"] = TextVersion is null ? null : TextCoversTheReport ? TextCoveringTheReport : "unknown",
+            ["textVersion"] = TextVersion is null ? null : TextCoversTheReport ? TextVersion : "unknown",
             ["goodMatchReportMailTurnedOn"] = response.Value.TurnedOn.Good,
             ["topMatchReportMailTurnedOn"] = response.Value.TurnedOn.Top,
             ["followedCompanyConsentWithdrawn"] = response.Value.Withdrawn.FollowedCompany,

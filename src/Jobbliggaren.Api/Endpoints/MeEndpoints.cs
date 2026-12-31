@@ -111,7 +111,7 @@ public static class MeEndpoints
           .RequireRateLimiting(RateLimitingExtensions.ConsentWritePolicy);
 
         // #2413 — the e-mail consent: whether any notification mail may be sent. PUT = idempotent set of
-        // {enabled, textVersion?}; the aggregate owns the stamping. A new grant under the text version that names Top
+        // {enabled, textVersion?}; the aggregate owns the stamping. A new grant under a text version that covers Top
         // and Good matches in the report turns those on too, and a withdrawal takes the consents to mail about followed
         // companies and Branschbevakningar with it (#1665). READ via GET /profile. ConsentWritePolicy.
         group.MapPut("/notification-mail-consent", async (

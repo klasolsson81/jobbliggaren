@@ -200,15 +200,17 @@ public class UpdateNotificationMailConsentCommandHandlerTests
         return (result.Value.TurnedOn, StoredPreferences(db));
     }
 
-    // #1665: a first yes under the text that says Top and Good matches come in the report.
-    [Fact]
-    public async Task Handle_FirstGrantWithTheKnownTextVersion_TurnsTheTopAndGoodMatchesOnWithTheSameStamp()
+    // #1665: a first yes under a text that covers Top and Good matches in the report. "2" is a page still open over the release of "3".
+    [Theory]
+    [InlineData("2")]
+    [InlineData("3")]
+    public async Task Handle_FirstGrantWithAKnownTextVersion_TurnsTheTopAndGoodMatchesOnWithTheSameStamp(string textVersion)
     {
         var db = TestAppDbContextFactory.Create();
         await SeedSeekerAsync(db, _userId);
 
         var (turnedOn, stored) = await SendAsync(
-            db, ClockT1, enabled: true, UpdateNotificationMailConsentCommand.TextCoveringTheReport);
+            db, ClockT1, enabled: true, textVersion);
 
         turnedOn.ShouldBe(new ReportMatchesTurnedOn(Top: true, Good: true));
         stored.NotificationMailConsentEnabled.ShouldBeTrue();
@@ -223,8 +225,9 @@ public class UpdateNotificationMailConsentCommandHandlerTests
     [InlineData(null)]
     [InlineData("")]
     [InlineData("1")]
-    [InlineData("3")]
+    [InlineData("4")]
     [InlineData(" 2")]
+    [InlineData(" 3")]
     public async Task Handle_GrantWithoutAKnownTextVersion_SavesTheConsentAndLeavesTheTopAndGoodMatchesOff(string? textVersion)
     {
         var db = TestAppDbContextFactory.Create();
@@ -246,10 +249,10 @@ public class UpdateNotificationMailConsentCommandHandlerTests
     {
         var db = TestAppDbContextFactory.Create();
         await SeedSeekerAsync(db, _userId);
-        await SendAsync(db, ClockT1, enabled: true, UpdateNotificationMailConsentCommand.TextCoveringTheReport);
+        await SendAsync(db, ClockT1, enabled: true, UpdateNotificationMailConsentCommand.CurrentTextVersion);
 
         var (turnedOn, stored) = await SendAsync(
-            db, ClockT2, enabled: false, UpdateNotificationMailConsentCommand.TextCoveringTheReport);
+            db, ClockT2, enabled: false, UpdateNotificationMailConsentCommand.CurrentTextVersion);
 
         turnedOn.ShouldBe(new ReportMatchesTurnedOn(Top: false, Good: false));
         stored.NotificationMailConsentEnabled.ShouldBeFalse();
@@ -267,6 +270,7 @@ public class UpdateNotificationMailConsentCommandHandlerTests
     [InlineData(true, "2", true, false, "{\"enabled\":true,\"textVersion\":\"2\",\"goodMatchReportMailTurnedOn\":false,\"topMatchReportMailTurnedOn\":true,\"followedCompanyConsentWithdrawn\":false,\"criterionAdMailConsentWithdrawn\":false}")]
     [InlineData(true, "2", false, true, "{\"enabled\":true,\"textVersion\":\"2\",\"goodMatchReportMailTurnedOn\":true,\"topMatchReportMailTurnedOn\":false,\"followedCompanyConsentWithdrawn\":false,\"criterionAdMailConsentWithdrawn\":false}")]
     [InlineData(true, "2", true, true, "{\"enabled\":true,\"textVersion\":\"2\",\"goodMatchReportMailTurnedOn\":true,\"topMatchReportMailTurnedOn\":true,\"followedCompanyConsentWithdrawn\":false,\"criterionAdMailConsentWithdrawn\":false}")]
+    [InlineData(true, "3", true, true, "{\"enabled\":true,\"textVersion\":\"3\",\"goodMatchReportMailTurnedOn\":true,\"topMatchReportMailTurnedOn\":true,\"followedCompanyConsentWithdrawn\":false,\"criterionAdMailConsentWithdrawn\":false}")]
     [InlineData(true, "2", false, false, "{\"enabled\":true,\"textVersion\":\"2\",\"goodMatchReportMailTurnedOn\":false,\"topMatchReportMailTurnedOn\":false,\"followedCompanyConsentWithdrawn\":false,\"criterionAdMailConsentWithdrawn\":false}")]
     [InlineData(true, "anna@example.com", false, false, "{\"enabled\":true,\"textVersion\":\"unknown\",\"goodMatchReportMailTurnedOn\":false,\"topMatchReportMailTurnedOn\":false,\"followedCompanyConsentWithdrawn\":false,\"criterionAdMailConsentWithdrawn\":false}")]
     [InlineData(false, null, false, false, "{\"enabled\":false,\"textVersion\":null,\"goodMatchReportMailTurnedOn\":false,\"topMatchReportMailTurnedOn\":false,\"followedCompanyConsentWithdrawn\":false,\"criterionAdMailConsentWithdrawn\":false}")]

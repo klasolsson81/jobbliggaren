@@ -71,24 +71,30 @@ internal sealed class B1SectionsRule : ICriterionRule
         var hasEducation = content.Education.Count > 0;
         var hasContact = context.DetectedSections.Contains(ParsedSectionKind.Contact);
 
+        // #2556 (ADR 0196 amendment 2026-12-28): a kind the CV holds only as free text is not missing.
+        var experienceIsFreeText = ReviewText.IsHeldOnlyAsFreeText(context, ParsedSectionKind.Experience);
+        var educationIsFreeText = ReviewText.IsHeldOnlyAsFreeText(context, ParsedSectionKind.Education);
+        var lacksExperience = !hasExperience && !experienceIsFreeText;
+        var lacksEducation = !hasEducation && !educationIsFreeText;
+
         var missing = new List<string>();
         if (!hasContact)
         {
             missing.Add("kontakt");
         }
 
-        if (!hasExperience)
+        if (lacksExperience)
         {
             missing.Add("arbetslivserfarenhet");
         }
 
-        if (!hasEducation)
+        if (lacksEducation)
         {
             missing.Add("utbildning");
         }
 
         // Fail-signal: "Saknar erfarenhet/utbildning".
-        if (!hasExperience || !hasEducation)
+        if (lacksExperience || lacksEducation)
         {
             return CvCriterionVerdict.Assessed("B1", category, CriterionVerdict.Fail,
                 ReviewText.Cite(ReviewText.Structural($"Saknar kärnsektion(er): {string.Join(", ", missing)}.")));
@@ -98,6 +104,16 @@ internal sealed class B1SectionsRule : ICriterionRule
         {
             return CvCriterionVerdict.Assessed("B1", category, CriterionVerdict.Warn,
                 ReviewText.Cite(ReviewText.Structural($"Saknar sektion(er): {string.Join(", ", missing)}.")));
+        }
+
+        // Free text is written after every other section, so "in standard order" below would be untrue.
+        if (experienceIsFreeText || educationIsFreeText)
+        {
+            var held = experienceIsFreeText && educationIsFreeText
+                ? "Din erfarenhet och din utbildning är sparade som fritext"
+                : experienceIsFreeText ? "Din erfarenhet är sparad som fritext" : "Din utbildning är sparad som fritext";
+            return CvCriterionVerdict.NotAssessed("B1", category, NotAssessedKind.HeldAsFreeText,
+                $"{held}, så sektionerna och deras ordning kan inte bedömas.");
         }
 
         // Canonical arm: the content is app-managed and the linearizer emits the sections in

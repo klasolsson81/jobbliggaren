@@ -23,7 +23,9 @@ public sealed class DottedHeaderMeasurement
 /// <summary>
 /// #2574: the measurement PR 2591 rests on. Every generated CV is read with the middle dot and without it,
 /// and saved as the import saves it. A CV saved without the dot must keep every entry, with its description and
-/// in its order, and every word, and an entry the dot gives must hold the title, the employer and the period that were written. Every CV is invented.
+/// in its order, and every word, and an entry the dot gives must hold the title, the employer and the period that were written.
+/// A CV where no job or no education has both its names keeps them as text (ADR 0196, amendment 2026-12-28), with
+/// every word that was written. Only one with more jobs than are read is held back. Every CV is invented.
 /// </summary>
 [Collection(DottedHeaderMeasurement.Name)]
 public class DottedHeaderChangesNothingElseTests
@@ -40,7 +42,8 @@ public class DottedHeaderChangesNothingElseTests
     // Placements are the written entries that are right only as text: an occupation at a company is no education.
     private sealed record Cv(string Kind, string Text, Written[] Entries, int Placements);
 
-    private sealed record Saved(List<(Written Entry, string Description)> Entries, Dictionary<string, int> Words);
+    // KindIsText: every job, or every education, that was read is saved as text. Text: each heading and line of it.
+    private sealed record Saved(List<(Written Entry, string Description)> Entries, List<string> Text, Dictionary<string, int> Words, bool KindIsText);
 
     private static readonly (string Title, string Organization)[][] JobNames =
     [
@@ -169,11 +172,12 @@ public class DottedHeaderChangesNothingElseTests
             .Select(outcome => $"{outcome.Key}: {outcome.Count()}")
             .ShouldBe(
             [
-                "held back by both: 30859",
-                "held back without the dot, saved in full: 569",
-                "held back without the dot, saved in part: 3681",
-                "saved by both, entries gained: 1950",
-                "saved by both, unchanged: 66885",
+                "a kind is text in both: 30847",
+                "a kind is text without the dot, saved in full: 569",
+                "a kind is text without the dot, saved in part: 3681",
+                "entries in both, entries gained: 1950",
+                "entries in both, unchanged: 66885",
+                "held back by both: 12",
             ]);
     }
 
@@ -202,11 +206,19 @@ public class DottedHeaderChangesNothingElseTests
     {
         var before = Save(cv.Text, _without);
         var after = Save(cv.Text, _with);
-        if (after is null)
-            return before is null ? ("held back by both", null) : ("saved without the dot, held back with it", "held back");
+        if (before is null || after is null)
+            return ("held back by both", before is null && after is null ? null : "held back by one");
+        if (after.KindIsText)
+        {
+            return !before.KindIsText ? ("a kind becomes text", "a kind becomes text")
+                : ("a kind is text in both",
+                    !before.Entries.SequenceEqual(after.Entries) ? "an entry of the other kind is lost, changed or moved"
+                    : !before.Text.SequenceEqual(after.Text) ? "the text is not the same"
+                    : LosesAWrittenWord(before) || LosesAWrittenWord(after) ? "a written word is lost" : null);
+        }
 
-        // An entry main reads is main's, right or wrong. In a CV that was held back every entry counts.
-        var known = new Queue<(Written Entry, string Description)>(before?.Entries ?? []);
+        // An entry main reads is main's, right or wrong. In a CV where a kind was text every entry counts.
+        var known = new Queue<(Written Entry, string Description)>(before.KindIsText ? [] : before.Entries);
         List<(Written Entry, string Description)> gained = [];
         foreach (var entry in after.Entries)
         {
@@ -218,18 +230,20 @@ public class DottedHeaderChangesNothingElseTests
 
         var fault =
             known.Count > 0 ? "an entry is lost, changed or moved"
-            : before?.Words.Any(word => after.Words.GetValueOrDefault(word.Key) < word.Value) == true ? "a word is lost"
-            : before is null && Words([cv.Text]).Any(word => after.Words.GetValueOrDefault(word.Key) < word.Value) ? "a written word is lost"
+            : !before.KindIsText && before.Words.Any(word => after.Words.GetValueOrDefault(word.Key) < word.Value) ? "a word is lost"
+            : before.KindIsText && (LosesAWrittenWord(before) || LosesAWrittenWord(after)) ? "a written word is lost"
             : gained.Any(entry => !cv.Entries.Contains(entry.Entry)) ? "a field is not what was written"
             : gained.Any(entry => cv.Entries.Any(other => entry.Description.Contains(other.Title, StringComparison.Ordinal)
                 && entry.Description.Contains(other.Organization, StringComparison.Ordinal))) ? "a job stands in another job's text"
             : null;
 
-        var outcome = before is not null
-            ? gained.Count == 0 ? "saved by both, unchanged" : "saved by both, entries gained"
-            : cv.Placements == 0 && cv.Entries.All(entry => gained.Any(other => other.Entry == entry)) ? "held back without the dot, saved in full"
-            : "held back without the dot, saved in part";
+        var outcome = !before.KindIsText
+            ? gained.Count == 0 ? "entries in both, unchanged" : "entries in both, entries gained"
+            : cv.Placements == 0 && cv.Entries.All(entry => gained.Any(other => other.Entry == entry)) ? "a kind is text without the dot, saved in full"
+            : "a kind is text without the dot, saved in part";
         return (outcome, fault);
+
+        bool LosesAWrittenWord(Saved saved) => Words([cv.Text]).Any(word => saved.Words.GetValueOrDefault(word.Key) < word.Value);
     }
 
     // The gate the import saves through, and what the saved CV holds.
@@ -252,7 +266,9 @@ public class DottedHeaderChangesNothingElseTests
             .. content.Experiences.Select(job => (new Written(job.Role, job.Company, job.RawPeriod ?? ""), job.Description ?? "")),
             .. content.Educations.Select(edu => (new Written(edu.Degree, edu.Institution, edu.RawPeriod ?? ""), edu.Description ?? "")),
         ];
-        return new Saved(entries, Words(
+        List<string> sections =
+            [.. content.Sections.SelectMany(section => section.Entries.SelectMany(entry => entry.Lines.Prepend(entry.Title ?? "")).Prepend(section.Heading))];
+        return new Saved(entries, sections, Words(
         [
             .. entries.SelectMany(entry => new[] { entry.Item1.Title, entry.Item1.Organization, entry.Item1.Period, entry.Item2 }),
             .. content.Sections.SelectMany(section => section.Entries.SelectMany(entry => entry.Lines.Prepend(entry.Title ?? ""))),
@@ -260,7 +276,9 @@ public class DottedHeaderChangesNothingElseTests
             content.Summary, content.Preamble,
             // Neither is in an entry, and both readings hold the same.
             Contact, "Arbetslivserfarenhet Utbildning Kompetenser",
-        ]));
+        ]),
+            (result.Content.Experience.Count > 0 && content.Experiences.Count == 0)
+            || (result.Content.Education.Count > 0 && content.Educations.Count == 0));
     }
 
     private const string Contact = "Test Exempelsson test@example.com";

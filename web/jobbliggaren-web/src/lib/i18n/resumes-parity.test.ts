@@ -58,6 +58,8 @@ describe("resumes i18n-paritet (sv ↔ en)", () => {
       "review.notAssessedKind.InsufficientData",
       "review.notAssessedKind.NotInVersion",
       "review.notAssessedKind.RequiresJobAd",
+      "review.notAssessedKind.BeyondLimit",
+      "review.notAssessedKind.HeldAsFreeText",
     ];
     const sv = new Set(leafPaths(svResumes));
     const en = new Set(leafPaths(enResumes));

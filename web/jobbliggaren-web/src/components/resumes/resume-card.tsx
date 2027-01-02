@@ -130,9 +130,12 @@ export function ResumeCard({ resume }: ResumeCardProps) {
       )}
 
       <div className="jp-cv__meta">
-        <span className="jp-cv__meta__sections">
-          {t("card.sections", { count: resume.sectionCount })}
-        </span>
+        {/* The count leaves out sections saved as free text, so 0 can stand for a CV full of them (#2556). */}
+        {resume.sectionCount > 0 && (
+          <span className="jp-cv__meta__sections">
+            {t("card.sections", { count: resume.sectionCount })}
+          </span>
+        )}
         <span>{languageLabel}</span>
         <span>{t("card.updated", { date: updatedAt })}</span>
         {resume.origin === "Template" && (

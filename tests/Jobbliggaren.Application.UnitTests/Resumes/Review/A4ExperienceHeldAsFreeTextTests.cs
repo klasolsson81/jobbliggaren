@@ -71,7 +71,7 @@ public class A4ExperienceHeldAsFreeTextTests
     private static void ShouldAbstain(CvCriterionVerdict a4)
     {
         a4.Verdict.ShouldBe(CriterionVerdict.NotAssessed);
-        a4.NotAssessedKind.ShouldBe(NotAssessedKind.InsufficientData);
+        a4.NotAssessedKind.ShouldBe(NotAssessedKind.HeldAsFreeText);
         a4.NotAssessedReason.ShouldBe(Reason);
     }
 

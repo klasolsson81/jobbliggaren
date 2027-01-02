@@ -290,7 +290,7 @@ describe("/cv/granska/[parsedId] — the block reason reaches the page", () => {
     expect(
       screen.getByRole("heading", { name: "Därför är filen inte sparad som CV" }),
     ).toBeInTheDocument();
-    expect(screen.getByText(/anställning har arbetsgivare och titel/i)).toBeInTheDocument();
+    expect(screen.getByText(/En del av filen går inte att spara/i)).toBeInTheDocument();
   });
 
   it("renders the file-scoped cleared state when nothing blocks the artifact", async () => {

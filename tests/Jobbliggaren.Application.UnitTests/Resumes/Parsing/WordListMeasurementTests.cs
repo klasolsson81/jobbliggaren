@@ -12,6 +12,8 @@ namespace Jobbliggaren.Application.UnitTests.Resumes.Parsing;
 /// #2465, ADR 0192 D19: how many invented sections read better and worse when Word says which lines are list items.
 /// Each section is read twice, with that knowledge and without it. Without it a section reads as it did before the rule.
 /// A number that moves is a change of the rule, and the ADR's table moves with it.
+/// "Saved" counts the sections with an entry that has a role and an employer, and "held back" those with none. Since
+/// #2556 a CV of the second kind is saved too, with its entries as text (ADR 0196, amendment 2026-12-28).
 /// </summary>
 public partial class WordListMeasurementTests
 {
@@ -387,7 +389,6 @@ public partial class WordListMeasurementTests
         return [.. right, -wrong, -Math.Max(0, reading.Entries.Length - layout.Entries.Length), -strayed, home];
     }
 
-    // An automatic save asks for one entry with a role and an employer.
     private static bool IsSaved(Reading reading) => reading.Entries.Any(entry => entry.Role is not null && entry.Employer is not null);
 
     private static bool SavedARightEntry(Layout layout, Reading reading) =>

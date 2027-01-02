@@ -471,8 +471,9 @@ public class ImportResumeEndpointTests(ApiFactory factory)
     }
 
     // Known limit, ADR 0192 D19: below a dated entry that lacks a field, an undated entry written as two Word list
-    // items is text when no vocabulary knows its employer or school, so no entry is left that can be saved. The same
-    // lines without the list are saved. '*' opens a list item.
+    // items is text when no vocabulary knows its employer or school, so no entry is left that has both its names. The
+    // CV is saved with the section as text (ADR 0196, amendment 2026-12-28). Without the list the undated entry is
+    // saved as an entry. '*' opens a list item.
     [Theory]
     [InlineData("Arbetslivserfarenhet|2020 - 2023|Testledare|Exempelbutiken||*Säljare|*Provhuset")]
     [InlineData("Arbetslivserfarenhet|Testledare|2020 - 2023|Exempelbutiken||*Säljare|*Provhuset")]
@@ -481,21 +482,34 @@ public class ImportResumeEndpointTests(ApiFactory factory)
     [InlineData("Arbetslivserfarenhet|Föräldraledig 2019 - 2020||*Butiksbiträde|*Betahuset")]
     [InlineData("Utbildning|2020 - 2023|Civilekonom|Exempelskolan||*Gymnasieexamen|*Provgymnasiet")]
     [InlineData("Utbildning|Civilekonom|2020 - 2023||*Gymnasieexamen|*Provgymnasiet")]
-    public async Task POST_import_docx_with_its_only_whole_entry_as_two_list_items_holds_the_cv_back(string section)
+    public async Task POST_import_docx_with_its_only_whole_entry_as_two_list_items_saves_the_section_as_text(string section)
     {
         var ct = TestContext.Current.CancellationToken;
         await AuthenticateAsync(ct);
 
-        (await ImportAsync(asList: false)).ShouldBe(HttpStatusCode.Created);
-        (await ImportAsync(asList: true)).ShouldBe(HttpStatusCode.OK);
+        (await SavedAsync(asList: false)).Entries.ShouldBe(1);
 
-        async Task<HttpStatusCode> ImportAsync(bool asList)
+        var (entries, sections) = await SavedAsync(asList: true);
+        entries.ShouldBe(0);
+        var text = sections.ShouldHaveSingleItem();
+        text.GetProperty("heading").GetString().ShouldBe(section.Split('|')[0]);
+        text.GetProperty("entries").EnumerateArray()
+            .SelectMany(entry => entry.GetProperty("lines").EnumerateArray()).Select(line => line.GetString()!.TrimStart('•', ' '))
+            .ShouldBe(section.Split('|', StringSplitOptions.RemoveEmptyEntries)[1..].Select(line => line.TrimStart('*')));
+
+        // How many entries of the section's kind the saved CV has, and its text.
+        async Task<(int Entries, JsonElement[] Sections)> SavedAsync(bool asList)
         {
             string[] lines = ["Testa Testsson", "testa@example.com", "070-123 45 67", .. section.Split('|')];
             using var form = FileForm(
                 CvDocxFixtures.BuildDocx([.. lines.Select(line => Line(line, asList))]), "cv.docx", DocxContentType);
             using var response = await _client.PostAsync("/api/v1/resumes/import", form, ct);
-            return response.StatusCode;
+            response.StatusCode.ShouldBe(HttpStatusCode.Created);
+            var resumeId = (await response.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("resumeId").GetString();
+            var content = (await _client.GetFromJsonAsync<JsonElement>($"/api/v1/resumes/{resumeId}", ct))
+                .GetProperty("versions")[0].GetProperty("content");
+            return (content.GetProperty(section.StartsWith("Utbildning", StringComparison.Ordinal) ? "educations" : "experiences")
+                .GetArrayLength(), [.. content.GetProperty("sections").EnumerateArray()]);
         }
 
         static Paragraph Line(string line, bool asList)

@@ -57,10 +57,34 @@ internal static class ReviewText
     public static bool HasExperienceEntries(CriterionEvaluationContext context) =>
         context.Content.Experience.Count > 0;
 
+    /// <summary>True when the CV has no entry of <paramref name="kind"/> but holds the user's text
+    /// for it as free text (#2556, ADR 0196 amendment 2026-12-28). A rule asks this before it says
+    /// that the kind is missing.</summary>
+    public static bool IsHeldOnlyAsFreeText(CriterionEvaluationContext context, ParsedSectionKind kind) =>
+        context.FreeSectionKinds.Contains(kind)
+        && (kind == ParsedSectionKind.Education ? context.Content.Education.Count : context.Content.Experience.Count) == 0;
+
+    /// <summary>The verdict of a criterion that reads experience when all or part of the experience is
+    /// free text it does not read, or null when none is (#2357, #2556). It comes before every reason that
+    /// says the experience is missing something.</summary>
+    public static CvCriterionVerdict? ExperienceHeldAsFreeText(CriterionEvaluationContext context, string aspect) =>
+        !context.FreeSectionKinds.Contains(ParsedSectionKind.Experience)
+            ? null
+            : CvCriterionVerdict.NotAssessed(context.Criterion.Id, context.Criterion.Category, NotAssessedKind.HeldAsFreeText,
+                HasExperienceEntries(context)
+                    ? $"En del av din erfarenhet är sparad som fritext, så {aspect} kan inte bedömas säkert."
+                    : $"Din erfarenhet är sparad som fritext, så {aspect} kan inte bedömas.");
+
+    /// <summary>True when the experience is free text and no job has a text of its own, so what
+    /// <see cref="AllProse"/> reads is the profile alone (#2556). A verdict on it must not say that the
+    /// experience was read.</summary>
+    public static bool ReadsTheProfileAlone(CriterionEvaluationContext context) =>
+        context.FreeSectionKinds.Contains(ParsedSectionKind.Experience) && ExperienceBullets(context).Count == 0;
+
     /// <summary>The honest NotAssessed reason A1/A2/A6 carry when there are no scorable
     /// bullets — distinguishing "no experience stated" from "experience stated but no
-    /// description lines to score" (#487; civic Swedish, §10). <paramref name="subject"/> is
-    /// the criterion's aspect ("mätbarhet"/"handlingsverb"/"konkretion").</summary>
+    /// description lines to score" (#487; civic Swedish, §10). <paramref name="subject"/> is the criterion's aspect
+    /// ("mätbarhet"/"handlingsverb"/"konkretion").</summary>
     public static string NoBulletsReason(CriterionEvaluationContext context, string subject) =>
         HasExperienceEntries(context)
             ? $"Arbetslivserfarenheten saknar beskrivande punkter att bedöma {subject} på."
@@ -71,9 +95,11 @@ internal static class ReviewText
         $"Ingen arbetslivserfarenhet att bedöma {subject} på.";
 
     /// <summary>A1/A2/A6's NotAssessed verdict when there are no scorable bullets: the kind
-    /// travels with <see cref="NoBulletsReason"/> (InsufficientData, #2083).</summary>
+    /// travels with <see cref="NoBulletsReason"/> (InsufficientData, #2083), or the verdict for experience
+    /// held as free text.</summary>
     public static CvCriterionVerdict NoBullets(CriterionEvaluationContext context, string subject) =>
-        CvCriterionVerdict.NotAssessed(context.Criterion.Id, context.Criterion.Category,
+        ExperienceHeldAsFreeText(context, subject)
+        ?? CvCriterionVerdict.NotAssessed(context.Criterion.Id, context.Criterion.Category,
             NotAssessedKind.InsufficientData, NoBulletsReason(context, subject));
 
     /// <summary>The reason A4, B6 and B7 share when experience entries exist but none of their
@@ -81,10 +107,13 @@ internal static class ReviewText
     public const string UnparsedPeriodsReason = "Perioderna kunde inte tolkas till datum.";
 
     /// <summary>A4/B6/B7's NotAssessed verdict when no period parses (#2083): the periods are
-    /// unreadable, or the CV states no experience at all, told apart as <see cref="NoBulletsReason"/>
-    /// does (#487). <paramref name="subject"/> is the criterion's aspect.</summary>
+    /// unreadable, all experience is free text, or the CV states none, told apart as
+    /// <see cref="NoBulletsReason"/> does (#487). Unreadable periods keep their own reason beside free
+    /// text, because it names something the user can fix. <paramref name="subject"/> is the criterion's
+    /// aspect.</summary>
     public static CvCriterionVerdict UnparsedPeriods(CriterionEvaluationContext context, string subject) =>
-        CvCriterionVerdict.NotAssessed(context.Criterion.Id, context.Criterion.Category,
+        (HasExperienceEntries(context) ? null : ExperienceHeldAsFreeText(context, subject))
+        ?? CvCriterionVerdict.NotAssessed(context.Criterion.Id, context.Criterion.Category,
             NotAssessedKind.InsufficientData,
             HasExperienceEntries(context) ? UnparsedPeriodsReason : NoExperienceReason(subject));
 
@@ -161,9 +190,11 @@ internal static class ReviewText
         $"CV:t saknar profil- och erfarenhetstext, så {aspect} kan inte bedömas.";
 
     /// <summary>The prose rules' NotAssessed verdict over an empty corpus: the kind travels with
-    /// <see cref="NoProseReason"/> (InsufficientData, #2083).</summary>
+    /// <see cref="NoProseReason"/> (InsufficientData, #2083), or the verdict for experience held as
+    /// free text, which <see cref="AllProse"/> does not read.</summary>
     public static CvCriterionVerdict NoProse(CriterionEvaluationContext context, string aspect) =>
-        CvCriterionVerdict.NotAssessed(context.Criterion.Id, context.Criterion.Category,
+        ExperienceHeldAsFreeText(context, aspect)
+        ?? CvCriterionVerdict.NotAssessed(context.Criterion.Id, context.Criterion.Category,
             NotAssessedKind.InsufficientData, NoProseReason(aspect));
 
     public static bool ContainsDigit(string text) => text.Any(char.IsDigit);

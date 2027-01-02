@@ -126,7 +126,7 @@
       "blockReason": {
         "title": "Därför är filen inte sparad som CV",
         "ParseNotConfident": "Filen behöver innehålla text som går att markera. Är den en bild, ett skannat eller lösenordsskyddat dokument sparar du om den som PDF eller Word och laddar upp igen.",
-        "IncompleteContent": "En eller flera poster i filen är ofullständiga. Kontrollera att varje anställning har arbetsgivare och titel, och varje utbildning har lärosäte och examen. Komplettera dem och ladda upp filen igen.",
+        "IncompleteContent": "En del av filen går inte att spara. Det kan bero på att en text är för lång, till exempel en profiltext eller ett stycke på mer än 2 000 tecken. Korta i så fall texten och ladda upp filen igen.",
         "PersonnummerPresent": "Filen innehåller ett personnummer. Ta bort det ur filen och ladda upp den igen.",
         "clearedKicker": "Inga hinder i filen",
         "clearedTitle": "Inget i filen hindrar den",

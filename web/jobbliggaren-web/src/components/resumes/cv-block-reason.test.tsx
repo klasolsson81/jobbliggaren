@@ -34,16 +34,20 @@ describe("CvBlockReason", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("describes incomplete content across the whole validation set, not two branches of it", () => {
-    // The buildability check spans the whole content, not the experience labels alone.
-    // "arbetsgivare eller titel" sent a user whose EDUCATION entry lacked an institution to look
-    // in the wrong place. (No branch count here: it was "20+", which #1060 D3(β-2) made a claim
-    // about the wrong subject when thirteen arms moved to ResumeEntryBuildability — and the
-    // sentence never needed a quantifier to carry its point.)
+  it("says that a text may be too long, and never that an entry has to be completed", () => {
+    // ADR 0196, amendment 2026-12-28. Three things hold a CV back under this reason: a text over its cap,
+    // an import stored before headings were carried (uploading the file again saves it), and a list of 100
+    // jobs or educations with no complete one (neither helps). Only the first is too long, so both the
+    // cause and the advice to shorten are conditional.
     render(<CvBlockReason reason="IncompleteContent" />);
 
-    expect(screen.getByText(/anställning har arbetsgivare och titel/i)).toBeInTheDocument();
-    expect(screen.getByText(/utbildning har lärosäte och examen/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "En del av filen går inte att spara. Det kan bero på att en text är för lång, till exempel en profiltext eller ett stycke på mer än 2\u00a0000 tecken. Korta i så fall texten och ladda upp filen igen.",
+        { normalizer: (text) => text },
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/arbetsgivare|lärosäte|komplettera/i)).not.toBeInTheDocument();
   });
 
   it("gives every reason its own body, and covers the whole locked set", () => {

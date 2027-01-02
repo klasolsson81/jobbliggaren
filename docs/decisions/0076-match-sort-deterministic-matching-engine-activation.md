@@ -1675,7 +1675,7 @@ so that nothing is promised that is not shown.
 - Grades, sort order, counts, notifications and persisted matches. The title was evidence only: absent from `MatchGradeCalculator`, from every SQL
   rank and from `UserJobAdMatch`. There is no migration and no data change.
 - `Resume.LatestRole`, `JobSeeker.PrimaryResumeId`, `PUT /api/v1/resumes/{id}/set-as-primary` and the "Standard" pill in the CV list (ADR 0058,
-  ADR 0059). They are CV features. ADR 0196's floor for an emptied Experience list stands, for `LatestRole`.
+  ADR 0059). They are CV features. ADR 0196's floor for an emptied Experience list stands, for `LatestRole`. *Lifted 2026-12-28 (#2556, ADR 0196's amendment of that date).*
 - CV import still proposes occupations and skills, which the user confirms.
 
 ### Reopening

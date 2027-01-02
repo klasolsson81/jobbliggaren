@@ -259,11 +259,15 @@ public class GetParsedResumeQueryHandlerTests
         notStored.ShouldNotBeNull().HasOriginal.ShouldBeFalse();
     }
 
+    // A paragraph over SectionEntry.LinesMaxLength fits no free section, so the job stays where the
+    // canonical Resume refuses it.
     [Fact]
-    public async Task Handle_ShouldReportIncompleteContent_WhenTheCanonicalResumeRejectsAnEntry()
+    public async Task Handle_ShouldReportIncompleteContent_WhenNeitherTheResumeNorAFreeSectionCanHoldAnEntry()
     {
+        var paragraph = new string('a', SectionEntry.LinesMaxLength + 1);
         var content = CleanContent(
-            experience: [new ParsedExperience("Backend-utvecklare", null, "2021-2024", "raw", SectionHeading: "Arbetslivserfarenhet")]);
+            experience: [new ParsedExperience("Backend-utvecklare", null, "2021-2024", $"Backend-utvecklare\n2021-2024\n{paragraph}",
+                Description: paragraph, SectionHeading: "Arbetslivserfarenhet")]);
         var db = CreateHydratedDb(content);
         var parsed = await SeedHydratedAsync(db, content);
 

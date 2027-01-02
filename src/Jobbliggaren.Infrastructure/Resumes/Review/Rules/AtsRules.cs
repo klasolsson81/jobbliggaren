@@ -71,6 +71,13 @@ internal sealed class D6StandardHeadingsRule : ICriterionRule
         var category = context.Criterion.Category;
         var detected = context.DetectedSections;
 
+        // #2556 (ADR 0196 amendment 2026-12-28): the standard sections are there, as free text.
+        if (detected.Count == 0 && context.FreeSectionKinds.Count > 0)
+        {
+            return CvCriterionVerdict.NotAssessed("D6", category, NotAssessedKind.HeldAsFreeText,
+                "Det som står under standardrubrikerna är sparat som fritext, så rubrikerna kan inte bedömas.");
+        }
+
         if (detected.Count == 0)
         {
             // Staging: no heading heuristic hit (creative headings?). Canonical: the

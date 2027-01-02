@@ -108,8 +108,11 @@ public sealed class LayoutCorpusReportTests
     ///
     /// <para>Bumped to <c>bdc7ab8d</c> on 2026-12-27 (#2574), in the same commit as the regeneration that
     /// adds the five middle-dot arms.</para>
+    ///
+    /// <para>Bumped to <c>a199958b</c> on 2026-12-28 (#2556), in the same commit as the regeneration that
+    /// saves six arms with no complete job or no complete education: rows 35, 36 and 50–53.</para>
     /// </summary>
-    private const string BaseCommit = "bdc7ab8d";
+    private const string BaseCommit = "a199958b";
 
     [Fact]
     public async Task LayoutCorpus_FromBytes_EmitsReport()
@@ -212,13 +215,14 @@ public sealed class LayoutCorpusReportTests
         //
         // FROM #1060 β-3 UNTIL #2357 docx-irreducible-unattributed-experience blocked on
         // IncompleteContent and published Resume.ExperienceCompanyRequired. #2357 saves it with that
-        // block kept as free text (§2b), and the code-bearing rows are the two floor arms it added,
-        // docx-lone-unattributed-experience and pdf-lone-degreeless-education-line, whose only entry
-        // of its kind the save never moves.
+        // block kept as free text (§2b), and #2556 does the same for an entry that is the only one of
+        // its kind (docx-lone-unattributed-experience, pdf-lone-degreeless-education-line). So no row
+        // carries a Domain code again, and the propagation is held by the handler's own test
+        // (Handle_LeftPending_EmitsTheBlockDetailPropertyTheCorpusReadsByName).
         //
-        // WHAT THAT DOES AND DOES NOT RESTORE, because the distinction is the whole point of this
-        // assert. It restores the Domain-code COLUMN, and therefore the tracked baseline: a
-        // regression in that propagation now moves a published cell. It does NOT re-arm THIS
+        // WHAT A CODE-BEARING ROW DID AND DID NOT GIVE, because the distinction is the whole point of
+        // this assert. It gave the Domain-code COLUMN a published cell that a regression in that
+        // propagation would move. It did NOT re-arm THIS
         // assert, whose red condition is READABILITY (BlockDetailUnreadable).
         // There is exactly one LogLeftPending call site,
         // so a code-bearing row arms no second placeholder — a regression sending null or a

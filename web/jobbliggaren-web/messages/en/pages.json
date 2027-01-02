@@ -126,7 +126,7 @@
       "blockReason": {
         "title": "Why the file is not saved as a CV",
         "ParseNotConfident": "The file needs to contain text that can be selected. If it is an image, a scan or a password-protected document, save it again as PDF or Word and upload it.",
-        "IncompleteContent": "One or more entries in the file are incomplete. Check that every job has an employer and a job title, and every education has an institution and a degree. Complete them and upload the file again.",
+        "IncompleteContent": "Part of the file cannot be saved. A text may be too long, for example a profile or a paragraph of more than 2,000 characters. If so, shorten it and upload the file again.",
         "PersonnummerPresent": "The file contains a personal identity number. Remove it from the file and upload it again.",
         "clearedKicker": "No blockers in the file",
         "clearedTitle": "Nothing in the file blocks it",

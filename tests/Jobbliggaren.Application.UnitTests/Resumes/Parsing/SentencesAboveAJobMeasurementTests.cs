@@ -86,9 +86,11 @@ public class SentencesAboveAJobMeasurementTests
             "CVs with a right field lost: 45",
             "CVs with a wrong field more: 293",
             "CVs with a word lost: 0",
-            "CVs with a period lost: 30",
-            "saved before, held back now: 0",
-            "held back before, saved now: 153",
+            // Counts entries only. A job kept as text has no period field, so the 153 below cannot lose one.
+            "CVs with a period lost: 0",
+            "held back before or now: 0",
+            "every job was text, some are jobs now: 153",
+            "some were jobs, every job is text now: 0",
         ];
         string[] every17th = [
             "CVs: 8005",
@@ -98,9 +100,10 @@ public class SentencesAboveAJobMeasurementTests
             "CVs with a right field lost: 3",
             "CVs with a wrong field more: 10",
             "CVs with a word lost: 0",
-            "CVs with a period lost: 3",
-            "saved before, held back now: 0",
-            "held back before, saved now: 9",
+            "CVs with a period lost: 0",
+            "held back before or now: 0",
+            "every job was text, some are jobs now: 9",
+            "some were jobs, every job is text now: 0",
         ];
 
         Measure(Cvs().Where((_, i) => i % Every == 0)).ShouldBe(Every == 1 ? every : every17th);
@@ -127,8 +130,9 @@ public class SentencesAboveAJobMeasurementTests
             $"CVs with a wrong field more: {read.Count(r => WrongFields(r.Cv, r.Now) > WrongFields(r.Cv, r.Was))}",
             $"CVs with a word lost: {read.Count(r => LosesAWord(r.Cv, r.Was, r.Now))}",
             $"CVs with a period lost: {read.Count(r => PeriodsLost(r.Cv, r.Now) > (r.Was is null ? 0 : PeriodsLost(r.Cv, r.Was)))}",
-            $"saved before, held back now: {read.Count(r => r.Was is not null && r.Now is null)}",
-            $"held back before, saved now: {read.Count(r => r.Was is null && r.Now is not null)}",
+            $"held back before or now: {read.Count(r => r.Was is null || r.Now is null)}",
+            $"every job was text, some are jobs now: {read.Count(r => r.Was?.Experiences.Count == 0 && r.Now?.Experiences.Count > 0)}",
+            $"some were jobs, every job is text now: {read.Count(r => r.Was?.Experiences.Count > 0 && r.Now?.Experiences.Count == 0)}",
         ];
     }
 
@@ -225,7 +229,7 @@ public class SentencesAboveAJobMeasurementTests
             .Any(word => before.Contains(word, StringComparison.Ordinal) && !after.Contains(word, StringComparison.Ordinal));
     }
 
-    // The jobs of a saved CV whose period stands in no job. One that was held back had lost none.
+    // The jobs of a saved CV whose period stands in no job. One that is held back has lost none.
     private static int PeriodsLost(Cv cv, ResumeContent? saved) =>
         saved is null ? 0 : cv.Jobs.Count(job => saved.Experiences.All(e => e.RawPeriod != job.Period));
 

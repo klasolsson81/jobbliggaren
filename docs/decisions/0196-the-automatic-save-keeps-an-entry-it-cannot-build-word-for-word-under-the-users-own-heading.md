@@ -27,7 +27,7 @@ The review is deterministic and uses no AI (ADR 0071). The segmenter reads each 
 
 ## Decision
 
-**The automatic save keeps an entry the Domain cannot build, word for word, in a free section under the heading the user wrote, at the place the entry stood. One router in Application (D1) does it ahead of the mapper, on two facts each parsed entry carries from the segmenter: the verbatim heading of the occurrence it was read under and its place in that occurrence's section (D2). An entry moves when the Domain cannot build it and the aggregate could hold it as free text (D3), as one title-less entry, placed by that evidence (D4), and never when moving would empty its kind (D5). The lines of a job description past its cap move the same way (D6). An artifact stored before the carrier moves nothing (D7). The review abstains where the moved text may refute a verdict (D8), and the corpus publishes where every authored block lands (D9).**
+**The automatic save keeps an entry the Domain cannot build, word for word, in a free section under the heading the user wrote, at the place the entry stood. One router in Application (D1) does it ahead of the mapper, on two facts each parsed entry carries from the segmenter: the verbatim heading of the occurrence it was read under and its place in that occurrence's section (D2). An entry moves when the Domain cannot build it and the aggregate could hold it as free text (D3), as one title-less entry, placed by that evidence (D4), and never when moving would empty its kind (D5; *lifted 2026-12-28, see the amendment at the end*). The lines of a job description past its cap move the same way (D6). An artifact stored before the carrier moves nothing (D7). The review abstains where the moved text may refute a verdict (D8), and the corpus publishes where every authored block lands (D9).**
 
 ### D1 — Home and call point: one router in Application, before the mapper and the guard
 
@@ -63,6 +63,8 @@ Otherwise the entry stays where it is and the CV is held back on that entry's ow
 
 ### D5 — The floors: moving never empties a kind
 
+*Lifted 2026-12-28 (#2556); see the amendment at the end.*
+
 When no entry of a kind would remain, none of that kind moves, and the aggregate refuses the CV with the code it refused it with before. It is read causally: a kind with no entries to begin with has no floor (`Gate_AnEducationInACvWithNoExperienceSection_IsMoved_TheFloorIsCausal`).
 
 - **Experience.** Bind 6 of 2026-08-02: a promote whose structured Experience list would be empty after routing leaves `LatestRole` null and the match profile's title dimension empty. Klas, 2026-11-29, option (a): "a CV whose only job would be moved this way is still held back". *Note 2026-12-24 (#1871):* the title dimension is retired (ADR 0076, amendment 2026-12-24). The floor stands for `LatestRole`, which the CV list shows.
@@ -93,7 +95,7 @@ When no entry of a kind would remain, none of that kind moves, and the aggregate
 
 - **The §2b axis** (bind 8, d3-next §5.1) was authored in the first commit (`7e4ba6a7c`), before any router existed in the tree. It is keyed off the model's authored blocks, never off "the router fired", and `BlockFateTracer` measures where each block lands in the promoted CV from the model, the extracted text and the promoted `Resume` only, never from the parse or anything a router writes. A block's fate is the first that holds of `NotInExtractedText`, `NotAssessed`, `OwnField`, `InItsSectionNotAsItsField`, `DemotedToFreeSection` (with the heading, whether it is the document's own, and whether every carried text stands in one entry), `InAnotherSection`, `InPreamble`, `NotInPromotedCv`. The definitions were frozen in that commit; the tracer has a unit test per outcome; `CvGroundTruth.Validate` covers the new blocks.
 - `BaseCommit` was bumped once, to `d6dff3ee`, in that commit.
-- **Two floor arms,** rows 35 `docx-lone-unattributed-experience` and 36 `pdf-lone-degreeless-education-line`, witness D5 at document level and keep the Domain-code column measured after routing. Pre-registered Blocked on `Resume.ExperienceCompanyRequired` and `Resume.EducationDegreeRequired`, before and after.
+- **Two floor arms,** rows 35 `docx-lone-unattributed-experience` and 36 `pdf-lone-degreeless-education-line`, witness D5 at document level and keep the Domain-code column measured after routing. Pre-registered Blocked on `Resume.ExperienceCompanyRequired` and `Resume.EducationDegreeRequired`, before and after. *Since 2026-12-28 both are saved and the column is empty (#2556).*
 - **Three readings** (A at the base, B after the router and uncommitted, C the committed baseline; *Evidence*), with the floor arms' and every axis outcome pre-registered in this vocabulary before the run (R8). Rows 28 and 31 cite `PromotedFaithful` only together with their §2b row (β-3 §4.4).
 
 ## Klas's answers, verbatim
@@ -104,7 +106,7 @@ When no entry of a kind would remain, none of that kind moves, and the aggregate
 - On where the policy is recorded, Klas wrote "ADR-tillägg". `senior-cto-advisor` ruled a new ADR with dated pointers in 0193 and 0194 (R7; *Context* point 5).
 - **The corpus gate** (the layout-corpus row diff, every unchanged row included, and the notice below), 2026-12-01, after the session showed him reading C against reading A row by row in chat: "Ja, godkänn (Rek.)".
 
-The notice shown with the row diff (R10), verbatim; the line about gaps applies because D8's fix landed, and the bracketed labels of the ruling are left out:
+The notice shown with the row diff (R10), verbatim as it stood on 2026-12-01 (its sentence about a CV's only job or only education is lifted, see the amendment of 2026-12-28); the line about gaps applies because D8's fix landed, and the bracketed labels of the ruling are left out:
 
 > This PR regenerates the layout corpus and its verdicts move. Approving the diff also approves these behaviours:
 > - A job or an education the engine cannot complete — no employer, no job title, no degree, no school, or a field over its length limit — no longer holds back the whole CV. The CV is saved, and that entry is kept word for word in a section under the heading you wrote, at the place it stood. A CV whose only job, or only education, would be moved this way is still held back with the existing message. Rows 12, 13, 28 and 31 move from held back to saved; two new rows show the two floors still holding back.
@@ -209,7 +211,7 @@ Rejected (R7): it puts save policy under an entry-header title (*Context* point 
 - **A4 abstains more often than strictly needed,** in the honest direction, and differs between the staging and canonical arms (D8).
 - **An entry under a repeated identical heading can be misplaced** (*Accepted and known*).
 - **A CV held back before this release stays held back** within the retention window (D7).
-- **A CV that fails in both kinds reports the education code** where it reported the first experience code (D5).
+- **A CV that fails in both kinds reports the education code** where it reported the first experience code (D5; lifted 2026-12-28).
 - **The PR is large,** the review engine among its changes, under Klas's directive of 2026-11-26 that a defect in the same area is fixed in the same PR (quoted in ADR 0195), which the ruling's accepted trade-offs name as Klas's override of 2026-11-26 in favour of fewer PRs.
 
 ## Implementation
@@ -228,3 +230,43 @@ Domain: `ParsedExperience`, `ParsedEducation`, `ResumeEntryBuildability`, `Resum
 ## Amendment 2026-12-25 (#2358) — the education asymmetry is closed
 
 "An unbuildable education's own detail lines are now saved, and a buildable one's are not" no longer holds. A buildable education keeps them in `Education.Description`, and the lines past its cap are moved as a job's are (D6). An education that moves whole carries the paragraphs below it in its `RawText`. See ADR 0194's amendment of 2026-12-25.
+
+## Amendment 2026-12-28 (#2556) — D5 is lifted: a CV is saved also when its only job or only education has one of its two names
+
+Klas was asked: "Ska ett CV sparas även när dess enda jobb eller enda utbildning bara har ett av sina två namn?" He answered on 2026-12-28: **"Ja, spara ändå"**. This reverses his answers of 2026-11-29 (the only job) and 2026-12-01 (the only education), which D5 recorded.
+
+**What changes.** The router moves every entry that D3 says moves, also when none of its kind remains. One case keeps D5: a kind of 100 entries where none can be built. The segmenter reads no more than 100 of a kind and drops the rest, so entries past them may have been dropped, and the CV is held back (`AutoPromoteEntryRouter.MostEntriesRead`). D1–D4 and D6–D8 stand, and D9 apart from its two floor arms. D3 asks whether the Domain can build the entry, so "one of its two names" is the common case and not the only one: an entry with neither name (`2019 – 2021` alone), and one with both names and a field over its cap, move too. `ResumeEntryBuildability` and `Resume.ValidateContent` are unchanged, so an entry with one name is still no job and no education. No migration, and no CV already saved is changed.
+
+**What the user gets.** The CV, where the file was held back and could only be corrected and uploaded again. The entry stands word for word under the user's own heading.
+
+**What it costs.**
+- A CV whose only job is moved has no job: its bullets get no verdict, and the CV list shows no role (`LatestRole` is null).
+- A file that was read badly is saved as text where it was stopped before.
+- The CV is kept as any saved CV is. When the user deletes it, the original file is erased at once, but the CV's rows are only marked as deleted and stay until the account is erased: the content encrypted, the CV's name and up to five skills in plain text (#2448, open, older than this change). Held back, it was deleted with its import after 90 days.
+
+**The review abstains instead of saying that something is missing.** D5's ground for the education was that B1 and A10 would fail a CV for an education its text holds. They now ask `FreeSectionKinds`, as A4 does (D8). When a kind is held only as free text:
+- A1, A2, A4, A6, B6, B7 and the criteria that read prose are `NotAssessed(HeldAsFreeText)` with the reason that the experience is saved as free text. The kind is new, set by the engine alone, and the review tags it "Sparat som fritext". It is not stored. A criterion that has other text to read, such as the profile, still reads that text (*Accepted and known*), and A7 then names the profile alone.
+- A10 is `NotAssessed` when the education is free text, and still fails a CV with no education.
+- B1 fails only on a core section that is really missing, and names only that one. With none missing it is `NotAssessed`, because the order of the sections cannot be judged either.
+- The criterion D6 is `NotAssessed` when no standard section is read as structure and one is held as free text.
+
+The same reasons replace "saknar beskrivande punkter" and "saknar profil- och erfarenhetstext" when the jobs that were read have no text and something else stands as text under the heading. Where that is a job, the old reason was untrue since #2357. Where it is an introduction, the old reason was true and the new one is too, but it no longer says that the jobs have no descriptions. The heading is recognised by `CvHeadingDetector.KindOfHeadingLine`, which reads the stored heading alone, and that is enough: over every Experience and Education heading in the lexicon it answers the kind (`KindHeldOnlyAsFreeTextTests`). A heading that is one only by the two entries below it (ADR 0195 D4) has two entries with both their names, so its kind is never held only as text; a third entry under it can be, and the review knows it.
+
+**What still holds a CV back as `IncompleteContent`.** A text over its cap: one line over 2,000 characters in an entry that cannot be built or in a free section, or a profile over 2,000. A section with 100 entries of which none can be built. And an import stored before D2's carrier, whose entries have no heading (D7), until its 90 days are over. The notice (`pages.cv.review.blockReason.IncompleteContent`) said that jobs and educations must be completed. That is still the cause in the last two cases and in no other. It now says that a text may be too long, and to shorten it if so. In the last case uploading the file again is enough; for the 100 entries neither helps.
+
+**On CVs already saved.** No content changes, but a verdict can: B1 and A10 from Fail, and the criterion D6 from Warn, to `NotAssessed`, where the kind stands only under the user's own heading. The review page is worked out at each reading and shows it at once. The number on the CV card counts stored statuses, which are rewritten only when the CV is next written (`ResumeReviewReconciler`), so it can count a finding the page no longer shows. The rubric version is not stepped: no criterion, threshold or exempt term changed, and a step would drop every user's own marks on every finding without writing one new count.
+
+**Known limits.** Every CV here is invented.
+- **Text the import already cuts can be missing from a CV saved now, without a word to the user.** Text above the first heading past 2,000 characters, entries past the hundredth when one of the kind can be built, and introductions past the hundredth. Example: 3,000 characters under `Mina uppdrag genom åren`, a heading the lexicon does not know, above `Utbildning / Exempelgymnasiet / 2009 – 2012`. A CV that was saved before loses the same.
+- **Two moved jobs can change places** when the same heading stands twice and only the first has an introduction: `Erfarenhet / Jag har arbetat med foto i tio år. / Frilansande fotograf / 2019 – 2021 / Erfarenhet / Kock / 2016 – 2018` is saved with the cook first.
+- **The whole work history can stand last in the CV** (D4): with `Erfarenhet / Frilansande fotograf`, a complete education and `Referenser`, it stands after `Referenser`.
+- **With one complete job beside one kept as text, only the complete one is judged,** and the verdicts do not say so: `Testledare — Kund Ett AB` beside `Frilansande fotograf / Fotograferade 40 bröllop.` can get "inga siffror i erfarenheten". As before.
+- **The heading alone decides.** An introduction under `Arbetslivserfarenhet` above complete jobs gives "En del av din erfarenhet är sparad som fritext", and `Qualifications / Forklift licence` is called an education, because the lexicon reads that heading as one.
+- **A list of 100 or more jobs, none complete, gets no advice that helps:** `Uppdrag nummer 1 / Fotograferade bröllop.` a hundred times.
+- **The user is not told at upload that a job became text,** and the CV card shows no job title. The review says it.
+- **The release saves no file that is already held back.** An import stored from 2026-12-01 with `Frilansande fotograf` as its only obstacle then shows "Inget i filen hindrar den" and asks for a new upload. It is deleted after its 90 days as before.
+- **An entry of the other kind can be saved with its names in the wrong fields.** `Montör · Nordprov, Göteborg` beside `Kandidatexamen · Exempeluniversitetet` was held back on the education. It is saved with the town as the job's employer. ADR 0193's guard for a dot left in a name keeps the first reading, and no longer keeps the CV from being saved.
+
+**Superseded elsewhere on this point only:** the sentence in ADR 0076 (amendment 2026-12-24) that the floor for an emptied Experience list stands, and the statements in ADR 0192 (D19, limit 2 and its table), 0193 and 0194 that a CV is held back because no entry has all its fields. What those limits say about how the entry is read stands; the CV is now saved with the section as text. ADR 0193's 153 CVs, held back without its rule and saved with it, are saved either way: as text without the rule, with jobs with it (`SentencesAboveAJobMeasurementTests`). An entry kept as text has no period field, so that test's "CVs with a period lost: 0" says nothing of those 153.
+
+**Measured** (invented CVs, every layout weighted equally, so these are not shares of real CVs) by a throwaway outside the repository, on `fbd5e9410`: each CV was saved under the old rule and under the new one. Of the 103,944 CVs of `DottedHeaderChangesNothingElseTests`, 30,859 were held back. All are saved now except 12 with more than 100 jobs. Of the 889,864 layouts of `WordListLayouts`, 31,693 were held back and all are saved now. Every other CV, 73,085 and 858,171, is saved byte for byte as before, so no saved CV is held back and no saved entry became text. The review was read on 837 of the newly saved CVs, 401 from each of the two large sets and 35 from the smaller ones: no verdict calls a job or an education missing that is held as text. What CI holds, read on `a199958b4`: the 30,847 and the 12 (`DottedHeaderChangesNothingElseTests`, which also holds that the 30,847 have the same entries and the same text with the dot read and without), the 153, and the corpus rows. `WordListMeasurementTests` never saves a CV: its "held back" counts the sections with no entry that has both a role and an employer, which are now saved as text.

@@ -495,18 +495,27 @@ public class AutoPromoteParsedResumeCommandHandlerTests
     // Tier 2 — buildability through the ONE aggregate authority
     // ===============================================================
 
+    // A job with no employer and a paragraph over SectionEntry.LinesMaxLength: the Domain cannot build it
+    // and no free section can hold it, so it is what still holds a CV back.
+    private static ParsedExperience UnbuildableJobTooLongForText()
+    {
+        var paragraph = new string('a', SectionEntry.LinesMaxLength + 1);
+        return new ParsedExperience("Backend-utvecklare", null, "2019–2022", $"Backend-utvecklare\n2019–2022\n{paragraph}",
+            Description: paragraph, SectionHeading: "Arbetslivserfarenhet");
+    }
+
     /// <summary>A confident parse can still be un-buildable (the confidence is a section
-    /// verdict, not a per-entry field guarantee): an entry with no organization fails
-    /// CreateFromParsed's ValidateContent, and the honest disposition is "review", never a
-    /// 400 — the user submitted nothing.</summary>
+    /// verdict, not a per-entry field guarantee): an entry with no organization that is too long for a
+    /// free section fails CreateFromParsed's ValidateContent, and the honest disposition is "review",
+    /// never a 400 — the user submitted nothing.</summary>
     [Fact]
-    public async Task Handle_ExperienceMissingOrganization_LeftPendingIncompleteContent()
+    public async Task Handle_AnEntryNeitherTheDomainNorAFreeSectionCanHold_LeftPendingIncompleteContent()
     {
         var db = TestAppDbContextFactory.Create();
         var (parsed, _) = await SeedOwnedAsync(
             db, _userId,
             content: CleanParsedContent(
-                experience: [new ParsedExperience("Backend-utvecklare", null, "2019–2022", "raw", SectionHeading: "Arbetslivserfarenhet")]));
+                experience: [UnbuildableJobTooLongForText()]));
 
         var result = await CreateSut(db).Handle(
             Command(parsed.Id.Value), TestContext.Current.CancellationToken);
@@ -542,6 +551,30 @@ public class AutoPromoteParsedResumeCommandHandlerTests
             .ShouldBe(["Frilansare", "Byggde webbplatser åt småföretag."]);
     }
 
+    /// <summary>#2556 (ADR 0196 amendment 2026-12-28): the same job as the CV's only one. The CV is saved
+    /// without a job, so the card has no role to show, and the job stands word for word under its
+    /// heading.</summary>
+    [Fact]
+    public async Task Handle_OnlyJobWithoutEmployer_PromotesWithItInItsOwnSectionAndNoLatestRole()
+    {
+        var db = TestAppDbContextFactory.Create();
+        var (parsed, _) = await SeedOwnedAsync(
+            db, _userId,
+            content: CleanParsedContent(
+                experience: [new ParsedExperience("Frilansare", null, null, "Frilansare\nByggde webbplatser åt småföretag.",
+                    SectionHeading: "Arbetslivserfarenhet")]));
+
+        var result = await CreateSut(db).Handle(
+            Command(parsed.Id.Value), TestContext.Current.CancellationToken);
+
+        result.Value.ShouldBeOfType<AutoPromoteOutcome.Promoted>();
+        var resume = db.Resumes.Local.ShouldHaveSingleItem();
+        resume.LatestRole.ShouldBeNull();
+        resume.MasterVersion.Content.Experiences.ShouldBeEmpty();
+        resume.MasterVersion.Content.Sections.Single(s => s.Heading == "Arbetslivserfarenhet").Entries
+            .ShouldHaveSingleItem().Lines.ShouldBe(["Frilansare", "Byggde webbplatser åt småföretag."]);
+    }
+
     /// <summary>
     /// The STRUCTURED-PROPERTY pin for <c>{BlockDetail}</c> (#1060 D3(β) PR 2). It lives here
     /// rather than in <c>StructuredPropertyNameContractTests</c> because this is where the
@@ -562,7 +595,7 @@ public class AutoPromoteParsedResumeCommandHandlerTests
         var (parsed, _) = await SeedOwnedAsync(
             db, _userId,
             content: CleanParsedContent(
-                experience: [new ParsedExperience("Backend-utvecklare", null, "2019–2022", "raw", SectionHeading: "Arbetslivserfarenhet")]));
+                experience: [UnbuildableJobTooLongForText()]));
         var recorder = new RecordingLogger<AutoPromoteParsedResumeCommandHandler>();
 
         await CreateSut(db, recorder).Handle(
@@ -609,22 +642,26 @@ public class AutoPromoteParsedResumeCommandHandlerTests
         recorder.Latest.Properties.Single(p => p.Key == "BlockDetail").Value.ShouldBeNull();
     }
 
-    /// <summary>The projection never truncates: an over-cap period string must reach
-    /// ValidateContent verbatim and bounce the parse to review — a silent shorten would
-    /// promote a CV that says something different from the file.</summary>
+    /// <summary>The projection never truncates: a silent shorten would promote a CV that says something
+    /// different from the file. The Domain refuses an over-cap period, so the job is kept word for word
+    /// as text.</summary>
     [Fact]
-    public async Task Handle_OverlongPeriodString_LeftPendingIncompleteContent_NeverTruncated()
+    public async Task Handle_OverlongPeriodString_PromotesWithTheJobAsText_NeverTruncated()
     {
+        var period = new string('x', 101);
         var db = TestAppDbContextFactory.Create();
         var (parsed, _) = await SeedOwnedAsync(
             db, _userId,
             content: CleanParsedContent(
-                experience: [new ParsedExperience("Utvecklare", "Beta AB", new string('x', 101), "raw", SectionHeading: "Arbetslivserfarenhet")]));
+                experience: [new ParsedExperience("Utvecklare", "Beta AB", period, $"Utvecklare — Beta AB\n{period}", SectionHeading: "Arbetslivserfarenhet")]));
 
         var result = await CreateSut(db).Handle(
             Command(parsed.Id.Value), TestContext.Current.CancellationToken);
 
-        await AssertLeftPendingAsync(db, result, parsed, AutoPromoteBlockReason.IncompleteContent);
+        result.Value.ShouldBeOfType<AutoPromoteOutcome.Promoted>();
+        db.Resumes.Local.ShouldHaveSingleItem().MasterVersion.Content.Sections
+            .Single(s => s.Heading == "Arbetslivserfarenhet").Entries.ShouldHaveSingleItem().Lines
+            .ShouldBe(["Utvecklare — Beta AB", period]);
     }
 
     // ===============================================================

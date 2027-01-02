@@ -124,7 +124,8 @@
       "InsufficientData": "Too little to go on in the CV",
       "NotInVersion": "Not part of this version",
       "RequiresJobAd": "Assessed against a job ad",
-      "BeyondLimit": "More than we can review"
+      "BeyondLimit": "More than we can review",
+      "HeldAsFreeText": "Saved as free text"
     },
     "status": {
       "markResolved": "Mark as fixed",

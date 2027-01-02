@@ -183,15 +183,21 @@ public class AutoPromoteGateTests
         blocked.DomainErrorCode.ShouldBeNull();
     }
 
-    [Fact]
-    public void Evaluate_ExperienceEntryWithoutOrganization_BlocksOnIncompleteContent()
+    // A job with no employer and a paragraph over SectionEntry.LinesMaxLength: the Domain cannot build it
+    // and no free section can hold it, so it is what still holds a CV back.
+    private static ParsedExperience UnbuildableJobTooLongForText()
     {
-        // The canonical Resume rejects an entry without an organization; the mapper never drops
-        // the entry to make it fit (that would promote a CV saying less than the file did). It is the
-        // CV's only job, so AutoPromoteEntryRouter does not move it either (the floor, #2357).
-        var parsed = BuildParsed(
-            content: CleanContent(
-                experience: [new ParsedExperience("Backend-utvecklare", null, "2019–2022", "raw", SectionHeading: "Arbetslivserfarenhet")]));
+        var paragraph = new string('a', SectionEntry.LinesMaxLength + 1);
+        return new ParsedExperience("Backend-utvecklare", null, "2019–2022", $"Backend-utvecklare\n2019–2022\n{paragraph}",
+            Description: paragraph, SectionHeading: "Arbetslivserfarenhet");
+    }
+
+    [Fact]
+    public void Evaluate_AnEntryNeitherTheDomainNorAFreeSectionCanHold_BlocksOnIncompleteContent()
+    {
+        // The mapper never drops the entry to make it fit (that would promote a CV saying less than
+        // the file did).
+        var parsed = BuildParsed(content: CleanContent(experience: [UnbuildableJobTooLongForText()]));
 
         Evaluate(parsed).BlockReason.ShouldBe(AutoPromoteBlockReason.IncompleteContent);
     }
@@ -207,8 +213,7 @@ public class AutoPromoteGateTests
         // PII rule, it is what the user must act on, and "complete your file" would be advice
         // that does not fix anything (CLAUDE.md §5 — never mis-report a verdict).
         var parsed = BuildParsed(
-            content: CleanContent(
-                experience: [new ParsedExperience("Backend-utvecklare", null, "2019–2022", "raw", SectionHeading: "Arbetslivserfarenhet")]),
+            content: CleanContent(experience: [UnbuildableJobTooLongForText()]),
             pnr: Flagged());
 
         Evaluate(parsed).BlockReason.ShouldBe(AutoPromoteBlockReason.PersonnummerPresent);
@@ -218,8 +223,7 @@ public class AutoPromoteGateTests
     public void Evaluate_FailedExtractionThatIsAlsoUnbuildable_ReportsParseNotConfident()
     {
         var parsed = BuildParsed(
-            content: CleanContent(
-                experience: [new ParsedExperience("Backend-utvecklare", null, "2019–2022", "raw", SectionHeading: "Arbetslivserfarenhet")]),
+            content: CleanContent(experience: [UnbuildableJobTooLongForText()]),
             confidence: ParseConfidence.Failed(ParseFallbackReason.ExtractionFailed));
 
         Evaluate(parsed).BlockReason.ShouldBe(AutoPromoteBlockReason.ParseNotConfident);
@@ -261,9 +265,7 @@ public class AutoPromoteGateTests
         // `ValidateContent` and `CreateFromParsed`'s own preconditions declare the rest.
         // The gate transports `created.Error.Code` unexamined — no predicate is re-encoded
         // here, so this asserts transport, not a second opinion about what the Domain decided.
-        var parsed = BuildParsed(
-            content: CleanContent(
-                experience: [new ParsedExperience("Backend-utvecklare", null, "2019–2022", "raw", SectionHeading: "Arbetslivserfarenhet")]));
+        var parsed = BuildParsed(content: CleanContent(experience: [UnbuildableJobTooLongForText()]));
 
         var blocked = Evaluate(parsed).ShouldBeOfType<AutoPromoteGateVerdict.Blocked>();
 

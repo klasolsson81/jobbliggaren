@@ -139,7 +139,7 @@
     <PackageVersion Include="Refit" Version="11.2.0" />
     <PackageVersion Include="Refit.HttpClientFactory" Version="11.2.0" />
     <PackageVersion Include="Microsoft.Extensions.Http.Resilience" Version="11.1.0" />
-    <PackageVersion Include="WireMock.Net" Version="2.38.0" />
+    <PackageVersion Include="WireMock.Net" Version="2.39.0" />
     <!-- Fas 4 lokal NLP-tier (ADR 0071 Beslut 6, BUILD.md §3.1 — INLÅST Pre-4 STEG 4;
          version-pin = Fas 4 STEG 0/F4-0). Deterministisk svensk NLP, ingen AI/LLM, körs
          lokalt på VPS:en. Catalyst medvetet UTE v1 (ADR 0071 Open Question 1, CTO-dom:
@@ -253,6 +253,6 @@
          TreatWarningsAsErrors until it is pinned or bumped. GHSA-9j88-vvj5-vhgr (STARTTLS response injection),
          graded high by GitHub, affected MailKit <= 4.15.1 and is fixed in 4.16.0; the adapter connects with
          SslOnConnect only, so the STARTTLS path is never exercised either way. -->
-    <PackageVersion Include="MailKit" Version="5.2.0" />
+    <PackageVersion Include="MailKit" Version="5.2.1" />
   </ItemGroup>
 </Project>

@@ -342,7 +342,7 @@ internal sealed class A7ClicheRule : ICriterionRule
         {
             // A single cliché is under the rubric's Pass threshold — cite it so the pass is
             // transparent (§5 explainability), never a hidden flag.
-            return CvCriterionVerdict.Assessed("A7", category, CriterionVerdict.Pass,
+            return ReviewText.PassOnProse(context,
                 ReviewText.Cite(ReviewText.SpanWord(prose, hits[0].Phrase,
                     $"enstaka klyscha under gränsen (<{passBelow:0}): \"{hits[0].Phrase}\"")));
         }
@@ -463,7 +463,7 @@ internal sealed class A9SoftSkillsRule : ICriterionRule
 
         if (softHits.Count == 0)
         {
-            return CvCriterionVerdict.Assessed("A9", category, CriterionVerdict.Pass,
+            return ReviewText.PassOnProse(context,
                 ReviewText.Cite(ReviewText.Structural("Inga obestyrkta personlighetsadjektiv funna.")));
         }
 
@@ -476,7 +476,7 @@ internal sealed class A9SoftSkillsRule : ICriterionRule
 
         if (unsupported.Count == 0)
         {
-            return CvCriterionVerdict.Assessed("A9", category, CriterionVerdict.Pass,
+            return ReviewText.PassOnProse(context,
                 ReviewText.Cite(ReviewText.Structural(
                     "Personlighetsadjektiv styrks med konkret exempel i samma mening.")));
         }

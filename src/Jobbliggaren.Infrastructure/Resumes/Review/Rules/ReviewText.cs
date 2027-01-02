@@ -81,6 +81,19 @@ internal static class ReviewText
     public static bool ReadsTheProfileAlone(CriterionEvaluationContext context) =>
         context.FreeSectionKinds.Contains(ParsedSectionKind.Experience) && ExperienceBullets(context).Count == 0;
 
+    /// <summary>The Pass of a criterion that reads <see cref="AllProse"/>. Where that is the profile alone, a
+    /// last line says so, because the free text may hold what the criterion did not find (#2556, ADR 0196
+    /// D8). A Warn or a Fail cites the text it found and stands as it is.</summary>
+    public static CvCriterionVerdict PassOnProse(CriterionEvaluationContext context, IReadOnlyList<CitedEvidence> evidence) =>
+        CvCriterionVerdict.Assessed(context.Criterion.Id, context.Criterion.Category, CriterionVerdict.Pass,
+            !ReadsTheProfileAlone(context) ? evidence :
+            [
+                .. evidence,
+                Structural(HasExperienceEntries(context)
+                    ? "Bara profiltexten är bedömd, eftersom en del av din erfarenhet är sparad som fritext."
+                    : "Bara profiltexten är bedömd, eftersom din erfarenhet är sparad som fritext."),
+            ]);
+
     /// <summary>The honest NotAssessed reason A1/A2/A6 carry when there are no scorable
     /// bullets — distinguishing "no experience stated" from "experience stated but no
     /// description lines to score" (#487; civic Swedish, §10). <paramref name="subject"/> is the criterion's aspect

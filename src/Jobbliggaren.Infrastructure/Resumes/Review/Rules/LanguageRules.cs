@@ -53,7 +53,7 @@ internal sealed partial class C2ToneRule : ICriterionRule
                 ReviewText.Cite(ReviewText.Structural($"{exclamations} utropstecken: håll en saklig, neutral ton.")));
         }
 
-        return CvCriterionVerdict.Assessed("C2", category, CriterionVerdict.Pass,
+        return ReviewText.PassOnProse(context,
             ReviewText.Cite(ReviewText.Structural("Saklig, neutral ton (inga 'skrik' eller överdrivna utropstecken).")));
     }
 }
@@ -118,7 +118,7 @@ internal sealed partial class C3ActiveVoiceRule : ICriterionRule
                 ReviewText.Cite(ReviewText.Span(prose, passives[0], "passiv konstruktion, föredra aktivt språk")));
         }
 
-        return CvCriterionVerdict.Assessed("C3", category, CriterionVerdict.Pass,
+        return ReviewText.PassOnProse(context,
             ReviewText.Cite(ReviewText.Structural("Övervägande aktivt språk (få eller inga passiveringar).")));
     }
 
@@ -177,7 +177,7 @@ internal sealed partial class C4PerspectiveRule : ICriterionRule
         // narration ("Anna är en driven …") carries no pronoun and is out of scope for v1, so the
         // Pass claim is worded "inga tredje-persons-pronomen", never over-claiming that all
         // third-person narration was ruled out (§5 honesty, parity with the #488 C5 ruling).
-        return CvCriterionVerdict.Assessed("C4", category, CriterionVerdict.Pass,
+        return ReviewText.PassOnProse(context,
             ReviewText.Cite(ReviewText.Structural("Konsekvent perspektiv (inga tredje-persons-pronomen).")));
     }
 }
@@ -287,7 +287,7 @@ internal sealed partial class C6AbbreviationsRule : ICriterionRule
             : Pass(ReviewText.CiteWords(unexplained, $"{found}, gränsen är {max:0}", notCounted));
 
         CvCriterionVerdict Pass(IReadOnlyList<CitedEvidence> evidence) =>
-            CvCriterionVerdict.Assessed("C6", category, CriterionVerdict.Pass, evidence);
+            ReviewText.PassOnProse(context, evidence);
     }
 
     private static HashSet<string> WrittenOutAcronyms(string prose)
@@ -436,11 +436,11 @@ internal sealed partial class C7SpellingRule : ICriterionRule
         // there was no suspected misspelling (A7's below-threshold Pass form).
         if (misspelled.Count > 0)
         {
-            return CvCriterionVerdict.Assessed("C7", category, CriterionVerdict.Pass,
+            return ReviewText.PassOnProse(context,
                 ReviewText.CiteWords(misspelled, $"{found}, gränsen är {warnFrom:0}"));
         }
 
-        return CvCriterionVerdict.Assessed("C7", category, CriterionVerdict.Pass,
+        return ReviewText.PassOnProse(context,
             ReviewText.Cite(ReviewText.Structural("Inga misstänkta stavfel mot ordlistan.")));
     }
 

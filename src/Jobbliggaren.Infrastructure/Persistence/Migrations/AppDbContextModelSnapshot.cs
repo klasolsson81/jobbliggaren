@@ -2556,9 +2556,11 @@ namespace Jobbliggaren.Infrastructure.Persistence.Migrations
                             b1.Property<string>("Language")
                                 .IsRequired();
 
-                            b1.Property<DateTimeOffset?>("MatchSummaryMailOffAt");
+                            b1.Property<DateTimeOffset?>("MailChoicesCarriedOverAt");
 
                             b1.Property<DateTimeOffset?>("NotificationConsentAt");
+
+                            b1.Property<bool>("NotificationConsentGivenWithMail");
 
                             b1.Property<DateTimeOffset?>("NotificationConsentLastWithdrawnAt");
 
@@ -2578,13 +2580,19 @@ namespace Jobbliggaren.Infrastructure.Persistence.Migrations
 
                             b1.Property<DateTimeOffset?>("NotificationMailConsentCarriedOverAt");
 
-                            b1.Property<bool>("NotificationMailConsentEnabled");
-
                             b1.Property<DateTimeOffset?>("NotificationMailConsentWithdrawnAt");
 
-                            b1.Property<DateTimeOffset?>("PeriodicReportMailOffAt");
+                            b1.Property<DateTimeOffset?>("StrongMatchReportMailAt");
 
-                            b1.Property<DateTimeOffset?>("TopMatchMailOffAt");
+                            b1.Property<bool>("StrongMatchReportMailEnabled");
+
+                            b1.Property<DateTimeOffset?>("StrongMatchReportMailWithdrawnAt");
+
+                            b1.Property<DateTimeOffset?>("TopMatchMailAt");
+
+                            b1.Property<bool>("TopMatchMailEnabled");
+
+                            b1.Property<DateTimeOffset?>("TopMatchMailWithdrawnAt");
 
                             b1.Property<DateTimeOffset?>("TopMatchReportMailAt");
 

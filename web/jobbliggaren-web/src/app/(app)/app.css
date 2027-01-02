@@ -184,6 +184,12 @@ a.jp-settingsnav__item[aria-current="page"] .jp-settingsnav__icon {
   padding-left: 16px;
   border-left: 2px solid var(--jp-border-soft);
 }
+/* The switches' press areas are 44px here, so the rows stand that far apart. */
+@media (max-width: 768px) {
+  .jp-settings-parts .jp-settings-control + .jp-settings-control {
+    margin-top: 24px;
+  }
+}
 .jp-settings-parts__label {
   margin: 0 0 12px;
   font-size: var(--text-label);

@@ -7,6 +7,7 @@ import {
   jobSeekerProfileSchema,
   type DigestCadence,
   type JobSeekerProfileDto,
+  type MailName,
 } from "@/lib/dto/me";
 import {
   parseRetryAfter,
@@ -32,7 +33,7 @@ export const getMyProfile = cache(
   }
 );
 
-// The notification-settings writes share one wire shape: `PUT` + JSON body, idempotent set, 204 on
+// The notification-settings writes share one wire shape: `PUT` or `PATCH` + JSON body, idempotent set, 204 on
 // success (the status code is the whole truth — the body is NEVER read,
 // TD-10). The current state is READ via `getMyProfile()`; there is no dedicated read endpoint.
 // Server-only (the Bearer session never reaches the client).
@@ -40,7 +41,15 @@ export const getMyProfile = cache(
 /** `conflict`: refused because of what is saved now, so the caller's page shows something older (#1665). */
 export type NotificationSettingResult = ApiResult<void> | { kind: "conflict" };
 
-async function putNotificationSetting(
+function putNotificationSetting(
+  path: string,
+  body: Record<string, unknown>
+): Promise<NotificationSettingResult> {
+  return writeNotificationSetting("PUT", path, body);
+}
+
+async function writeNotificationSetting(
+  method: "PUT" | "PATCH",
   path: string,
   body: Record<string, unknown>
 ): Promise<NotificationSettingResult> {
@@ -49,7 +58,7 @@ async function putNotificationSetting(
 
   try {
     const res = await authedFetch(sessionId, path, {
-      method: "PUT",
+      method,
       body: JSON.stringify(body),
     });
 
@@ -85,94 +94,18 @@ export function updateNotificationConsent(input: {
 }
 
 /**
- * Bevakning F4 (#803, CTO RF-12=12C) — sets the current user's consent for the
- * followed-company email digest (GDPR Art. 6(1)(a)/7, default OFF; turning it
- * off is the Art. 7(3) withdrawal). A DISTINCT purpose from the background-match
- * consent above, hence its own endpoint. The body carries only `{ enabled }`.
+ * ADR 0217 (#1665) — turns the named mails on, or off, in one transaction (GDPR Art. 6(1)(a)/7, default OFF; off is the
+ * Art. 7(3) withdrawal). A mail about matches needs the watch for new ads: `grantsWatch` says the user was shown the text
+ * that covers it, and the same act then turns it on. Without it the API answers 409 where the watch is off.
  */
-export function updateFollowedCompanyNotificationConsent(input: {
+export function updateMailChoices(input: {
+  mails: ReadonlyArray<MailName>;
   enabled: boolean;
+  grantsWatch: boolean;
 }): Promise<NotificationSettingResult> {
-  return putNotificationSetting(
-    "/api/v1/me/followed-company-notification-consent",
-    { enabled: input.enabled }
-  );
-}
-
-/**
- * #2413 — sets the current user's e-mail consent, the channel every notification mail passes
- * through (GDPR Art. 6(1)(a)/7, default OFF; turning it off is the Art. 7(3) withdrawal). A
- * consent of its own beside the two above, hence its own endpoint. Turning it off also withdraws the followed-company
- * and the Branschbevakning mail consents, which cannot be given while it is off (ADR 0164). The body carries `{ enabled }` and, when the
- * caller has one, the version of the text it was given under (#1665).
- */
-export function updateNotificationMailConsent(input: {
-  enabled: boolean;
-  textVersion?: string;
-}): Promise<NotificationSettingResult> {
-  return putNotificationSetting("/api/v1/me/notification-mail-consent", {
-    enabled: input.enabled,
-    ...(input.textVersion !== undefined && { textVersion: input.textVersion }),
-  });
-}
-
-/** #1665 — whether the report lists the current user's good matches (default OFF). Its own choice, hence its own endpoint. */
-export function updateGoodMatchReportMail(input: {
-  enabled: boolean;
-}): Promise<NotificationSettingResult> {
-  return putNotificationSetting("/api/v1/me/good-match-report-mail", {
-    enabled: input.enabled,
-  });
-}
-
-/** #1665 — whether the report lists the current user's top matches (default OFF). Its own choice, hence its own endpoint. */
-export function updateTopMatchReportMail(input: {
-  enabled: boolean;
-}): Promise<NotificationSettingResult> {
-  return putNotificationSetting("/api/v1/me/top-match-report-mail", {
-    enabled: input.enabled,
-  });
-}
-
-/**
- * #1665 — sets the current user's consent to new ads from their Branschbevakningar in the report (GDPR Art. 6(1)(a)/7,
- * default OFF; turning it off is the Art. 7(3) withdrawal). Never the follow consent, hence its own endpoint.
- */
-export function updateCriterionAdMailConsent(input: {
-  enabled: boolean;
-}): Promise<NotificationSettingResult> {
-  return putNotificationSetting("/api/v1/me/criterion-ad-mail-consent", {
-    enabled: input.enabled,
-  });
-}
-
-/** ADR 0164 (#2107) — the Toppmatch mail on or off, inside the background-match consent. */
-export function updateTopMatchMail(input: {
-  enabled: boolean;
-}): Promise<NotificationSettingResult> {
-  return putNotificationSetting("/api/v1/me/top-match-mail", {
-    enabled: input.enabled,
-  });
-}
-
-/** ADR 0164 (#2107) — the summary mail on or off, inside the background-match consent. */
-export function updateMatchSummaryMail(input: {
-  enabled: boolean;
-}): Promise<NotificationSettingResult> {
-  return putNotificationSetting("/api/v1/me/match-summary-mail", {
-    enabled: input.enabled,
-  });
-}
-
-/**
- * #1665 — the periodic report on or off. The match choices under it keep their values. Off also withdraws the consents to
- * mail about followed companies and Branschbevakningar, and on restores neither (ADR 0164).
- */
-export function updatePeriodicReportMail(input: {
-  enabled: boolean;
-}): Promise<NotificationSettingResult> {
-  return putNotificationSetting("/api/v1/me/periodic-report-mail", {
-    enabled: input.enabled,
+  return writeNotificationSetting("PATCH", "/api/v1/me/mail-choices", {
+    ...Object.fromEntries(input.mails.map((mail) => [mail, input.enabled])),
+    grantsWatch: input.grantsWatch,
   });
 }
 
@@ -208,8 +141,7 @@ export function updateNotificationFeedCriterionAds(input: {
 }
 
 /**
- * ADR 0087 D2 — sets the digest cadence the two notification consents share and
- * neither owns. The body carries only `{ cadence }`, never a consent value.
+ * ADR 0087 D2 — sets how often the report comes, which no consent owns. The body carries only `{ cadence }`, never a consent value.
  */
 export function updateDigestCadence(input: {
   cadence: DigestCadence;

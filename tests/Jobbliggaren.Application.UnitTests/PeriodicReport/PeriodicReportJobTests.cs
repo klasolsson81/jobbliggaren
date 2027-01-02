@@ -62,33 +62,49 @@ public partial class PeriodicReportJobTests
     // ---------- seeding ----------
 
     /// <summary>
-    /// A recipient. The followed companies' consent was given <paramref name="followAge"/> ago, by default a month, so
-    /// before every row a test seeds. It cannot stand without the e-mail consent.
+    /// A recipient. With <paramref name="matching"/> the watch, the Toppmatch mail and the Strong matches of the report are
+    /// on. Every mail was turned on before every row a test seeds: twenty days ago, and the followed companies'
+    /// <paramref name="followAge"/> ago, by default a month.
     /// </summary>
     private async Task<Guid> SeekerAsync(
-        DigestCadence? cadence = null, bool matching = true, bool follow = false, bool mail = true, bool good = false,
-        bool top = false, TimeSpan? followAge = null)
+        DigestCadence? cadence = null, bool matching = true, bool follow = false, bool good = false,
+        bool top = false, bool strong = true, TimeSpan? followAge = null)
     {
         var userId = Guid.NewGuid();
-        // Who has chosen Good or Top matches did so before every row a test seeds, unless it says otherwise.
-        var registered = good || top ? new MutableClock(_clock.UtcNow - TimeSpan.FromDays(20)) : _clock;
+        var registered = new MutableClock(_clock.UtcNow - TimeSpan.FromDays(60));
+        var chosen = new MutableClock(_clock.UtcNow - TimeSpan.FromDays(20));
         var seeker = JobSeeker.Register(userId, TermsAcceptance.AcceptCurrent(registered), registered).Value;
-        if (good)
-            seeker.UpdateGoodMatchReportMail(enabled: true, registered);
-        if (top)
-            seeker.UpdateTopMatchReportMail(enabled: true, registered);
-        seeker.SetDigestCadence(cadence ?? DigestCadence.Weekly, _clock).IsSuccess.ShouldBeTrue();
-        if (matching)
-            seeker.UpdateNotificationConsent(enabled: true, _clock);
-        if (mail)
-            seeker.UpdateNotificationMailConsent(enabled: true, _clock);
+        seeker.SetDigestCadence(cadence ?? DigestCadence.Weekly, registered).IsSuccess.ShouldBeTrue();
         if (follow)
-            seeker.UpdateFollowedCompanyNotificationConsent(enabled: true, new MutableClock(_clock.UtcNow - (followAge ?? Month)))
-                .IsSuccess.ShouldBeTrue();
+            seeker.SetMail(MailChoice.FollowedCompany, on: true, new MutableClock(_clock.UtcNow - (followAge ?? Month)));
+        if (matching)
+        {
+            seeker.UpdateNotificationConsent(enabled: true, chosen);
+            seeker.SetMail(MailChoice.TopMatch, on: true, chosen);
+            if (strong)
+                seeker.SetMail(MailChoice.StrongMatchInReport, on: true, chosen);
+            if (good)
+                seeker.SetMail(MailChoice.GoodMatchInReport, on: true, chosen);
+            if (top)
+                seeker.SetMail(MailChoice.TopMatchInReport, on: true, chosen);
+        }
+
         _db.JobSeekers.Add(seeker);
         await _db.SaveChangesAsync(Ct);
         return userId;
     }
+
+    private Task SetMailAsync(Guid userId, MailChoice mail, bool on, TimeSpan ago) =>
+        ChangeSeekerAsync(userId, seeker => seeker.SetMail(mail, on, new MutableClock(_clock.UtcNow - ago)));
+
+    /// <summary>The report's own switch for a grade.</summary>
+    private static MailChoice ReportMailOf(NotifiableMatchGrade grade) => grade switch
+    {
+        NotifiableMatchGrade.Top => MailChoice.TopMatchInReport,
+        NotifiableMatchGrade.Strong => MailChoice.StrongMatchInReport,
+        NotifiableMatchGrade.Good => MailChoice.GoodMatchInReport,
+        _ => throw new ArgumentOutOfRangeException(nameof(grade), grade, null),
+    };
 
     private async Task ChangeSeekerAsync(Guid userId, Action<JobSeeker> change)
     {
@@ -292,14 +308,14 @@ public partial class PeriodicReportJobTests
             (await StatusAsync(row)).ShouldBe(NotificationStatus.Sent, "a row that was only counted never comes back");
     }
 
-    // ---------- the choice of Good matches (#1665) ----------
+    // ---------- each grade's own choice (#1665, ADR 0217) ----------
 
-    // Every consent and switch is on but the choice of its own.
+    // Every other mail that says nothing about Top is on.
     [Fact]
     public async Task RunAsync_WithTheGoodChoiceOff_GoodIsNeitherAReportNorListed_OnlyANumberBesideAStrongMatch()
     {
         var userId = await SeekerAsync(DigestCadence.Daily, follow: true);
-        await ChangeSeekerAsync(userId, seeker => seeker.UpdateCriterionAdMailConsent(enabled: true, _clock));
+        await SetMailAsync(userId, MailChoice.CriterionAds, on: true, TimeSpan.Zero);
         var good = await MatchAsync(userId, await AdAsync("Bra"), NotifiableMatchGrade.Good);
 
         (await RunAsync()).ShouldBe(0);
@@ -317,56 +333,92 @@ public partial class PeriodicReportJobTests
 
     // A late "on" lists nothing that was stored before it, and the bound is strict.
     [Theory]
-    [InlineData(-1, false)]
-    [InlineData(0, false)]
-    [InlineData(1, true)]
-    public async Task RunAsync_AGoodMatchStoredAroundTheChoice_IsListedOnlyWhenItCameAfter(int seconds, bool listed)
+    [InlineData(NotifiableMatchGrade.Good, -1, false)]
+    [InlineData(NotifiableMatchGrade.Good, 0, false)]
+    [InlineData(NotifiableMatchGrade.Good, 1, true)]
+    [InlineData(NotifiableMatchGrade.Strong, -1, false)]
+    [InlineData(NotifiableMatchGrade.Strong, 0, false)]
+    [InlineData(NotifiableMatchGrade.Strong, 1, true)]
+    public async Task RunAsync_AMatchStoredAroundItsGradesChoice_IsListedOnlyWhenItCameAfter(
+        NotifiableMatchGrade grade, int seconds, bool listed)
     {
-        var userId = await SeekerAsync();
-        var chosen = _clock.UtcNow - TimeSpan.FromDays(2);
-        await ChangeSeekerAsync(userId, seeker => seeker.UpdateGoodMatchReportMail(enabled: true, new MutableClock(chosen)));
-        var row = await MatchAsync(userId, await AdAsync("Bra"), NotifiableMatchGrade.Good,
-            age: _clock.UtcNow - chosen.AddSeconds(seconds));
+        var userId = await SeekerAsync(strong: false);
+        var chosen = TimeSpan.FromDays(2);
+        await SetMailAsync(userId, ReportMailOf(grade), on: true, chosen);
+        var row = await MatchAsync(userId, await AdAsync("Match"), grade, age: chosen - TimeSpan.FromSeconds(seconds));
 
         (await RunAsync()).ShouldBe(listed ? 1 : 0);
 
         (await StatusAsync(row)).ShouldBe(listed ? NotificationStatus.Sent : NotificationStatus.Pending);
     }
 
-    [Fact]
-    public async Task RunAsync_TheChoiceTurnedOffAndOn_NeverListsWhatCameWhileItWasOff()
+    [Theory]
+    [InlineData(NotifiableMatchGrade.Good)]
+    [InlineData(NotifiableMatchGrade.Strong)]
+    public async Task RunAsync_TheChoiceTurnedOffAndOn_NeverListsWhatCameWhileItWasOff(NotifiableMatchGrade grade)
     {
         var userId = await SeekerAsync(good: true);
-        MutableClock Ago(int hours) => new(_clock.UtcNow - TimeSpan.FromHours(hours));
-        await MatchAsync(userId, await AdAsync("Före"), NotifiableMatchGrade.Good, TimeSpan.FromHours(9));
-        await ChangeSeekerAsync(userId, seeker => seeker.UpdateGoodMatchReportMail(enabled: false, Ago(8)));
-        var offPeriod = await MatchAsync(userId, await AdAsync("Under tiden"), NotifiableMatchGrade.Good, TimeSpan.FromHours(6));
-        await ChangeSeekerAsync(userId, seeker => seeker.UpdateGoodMatchReportMail(enabled: true, Ago(4)));
-        await MatchAsync(userId, await AdAsync("Efter"), NotifiableMatchGrade.Good, TimeSpan.FromHours(2));
+        var before = await MatchAsync(userId, await AdAsync("Före"), grade, TimeSpan.FromHours(9));
+        await SetMailAsync(userId, ReportMailOf(grade), on: false, TimeSpan.FromHours(8));
+        var offPeriod = await MatchAsync(userId, await AdAsync("Under tiden"), grade, TimeSpan.FromHours(6));
+        await SetMailAsync(userId, ReportMailOf(grade), on: true, TimeSpan.FromHours(4));
+        await MatchAsync(userId, await AdAsync("Efter"), grade, TimeSpan.FromHours(2));
 
         (await RunAsync()).ShouldBe(1);
 
-        var good = _sent.ShouldHaveSingleItem().Mail.Matches.ShouldNotBeNull().Good.ShouldNotBeNull();
-        Titles(good).ShouldBe(["Efter"]);
-        good.Count.Total.ShouldBe(1);
+        var matches = _sent.ShouldHaveSingleItem().Mail.Matches.ShouldNotBeNull();
+        Titles(matches).ShouldBe(["Efter"]);
+        matches.Total.ShouldBe(1);
+        (await StatusAsync(before)).ShouldBe(NotificationStatus.Pending);
         (await StatusAsync(offPeriod)).ShouldBe(NotificationStatus.Pending);
     }
 
-    // The same for the e-mail consent: a new yes to e-mail stamps the choice anew.
-    [Fact]
-    public async Task RunAsync_EmailTurnedOffAndOn_NeverListsGoodMatchesFromTheOffPeriod()
+    // The watch off ends the mails about matches. On again by its own switch, the scan stores matches and no mail goes until
+    // the mail is chosen again.
+    [Theory]
+    [InlineData(NotifiableMatchGrade.Top)]
+    [InlineData(NotifiableMatchGrade.Strong)]
+    [InlineData(NotifiableMatchGrade.Good)]
+    public async Task RunAsync_TheWatchTurnedOffAndOn_MailsNothingStoredBeforeTheMailIsChosenAgain(NotifiableMatchGrade grade)
     {
-        var userId = await SeekerAsync(good: true);
-        MutableClock Ago(int hours) => new(_clock.UtcNow - TimeSpan.FromHours(hours));
-        await ChangeSeekerAsync(userId, seeker => seeker.UpdateNotificationMailConsent(enabled: false, Ago(8)));
-        await MatchAsync(userId, await AdAsync("Under tiden"), NotifiableMatchGrade.Good, TimeSpan.FromHours(6));
-        await ChangeSeekerAsync(
-            userId, seeker => seeker.GrantNotificationMailConsentCoveringTheReport(Ago(4)).Good.ShouldBeTrue());
-        await MatchAsync(userId, await AdAsync("Efter"), NotifiableMatchGrade.Good, TimeSpan.FromHours(2));
+        var userId = await SeekerAsync(DigestCadence.Daily, good: true, top: true);
+        await ChangeSeekerAsync(userId, seeker =>
+        {
+            seeker.UpdateNotificationConsent(enabled: false, new MutableClock(_clock.UtcNow - TimeSpan.FromHours(8)));
+            seeker.UpdateNotificationConsent(enabled: true, new MutableClock(_clock.UtcNow - TimeSpan.FromHours(7)));
+        });
+        var unchosen = await MatchAsync(userId, await AdAsync("Under tiden"), grade, TimeSpan.FromHours(6));
+        (await RunAsync()).ShouldBe(0, "the watch gives back no mail");
 
+        await SetMailAsync(userId, ReportMailOf(grade), on: true, TimeSpan.FromHours(4));
+        await MatchAsync(userId, await AdAsync("Efter"), grade, TimeSpan.FromHours(2));
         (await RunAsync()).ShouldBe(1);
 
         Titles(_sent.ShouldHaveSingleItem().Mail.Matches).ShouldBe(["Efter"]);
+        (await StatusAsync(unchosen)).ShouldBe(NotificationStatus.Pending);
+    }
+
+    // The same as for Good below, with the grades the other way round.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RunAsync_TheStrongChoiceChangesAfterTheClaim_StrongIsLeftOut_AndGoodStillGoes(bool turnedOnAgain)
+    {
+        var userId = await SeekerAsync(DigestCadence.Daily, good: true);
+        var strong = await MatchAsync(userId, await AdAsync("Stark"));
+        var good = await MatchAsync(userId, await AdAsync("Bra"), NotifiableMatchGrade.Good);
+        AfterTheClaimOf(userId, seeker => TurnOff(seeker, MailChoice.StrongMatchInReport, turnedOnAgain));
+
+        (await RunAsync()).ShouldBe(1);
+
+        var matches = _sent.ShouldHaveSingleItem().Mail.Matches.ShouldNotBeNull();
+        Titles(matches).ShouldBe(["Bra"]);
+        matches.Strong.ShouldBeNull();
+        (await StatusAsync(good)).ShouldBe(NotificationStatus.Sent);
+        (await StatusAsync(strong)).ShouldBe(NotificationStatus.Queued, "it was claimed, so it is never mailed");
+
+        _clock.UtcNow = MondayNight.AddDays(1);
+        (await RunAsync()).ShouldBe(0);
     }
 
     // Off, and off and on again: a new stamp means the rows were read under a choice that no longer stands.
@@ -456,11 +508,14 @@ public partial class PeriodicReportJobTests
         (await StatusAsync(hit)).ShouldBe(FollowedCompanyAdHitStatus.Sent);
     }
 
-    private void ChangeTheChoice(JobSeeker seeker, bool turnedOnAgain)
+    private void ChangeTheChoice(JobSeeker seeker, bool turnedOnAgain) =>
+        TurnOff(seeker, MailChoice.GoodMatchInReport, turnedOnAgain);
+
+    private void TurnOff(JobSeeker seeker, MailChoice mail, bool turnedOnAgain)
     {
-        seeker.UpdateGoodMatchReportMail(enabled: false, _clock);
+        seeker.SetMail(mail, on: false, _clock);
         if (turnedOnAgain)
-            seeker.UpdateGoodMatchReportMail(enabled: true, _clock);
+            seeker.SetMail(mail, on: true, _clock);
     }
 
     // ---------- when a report is due ----------
@@ -610,20 +665,16 @@ public partial class PeriodicReportJobTests
     [Theory]
     [InlineData("never opted in")]
     [InlineData("matching withdrawn")]
-    [InlineData("report paused")]
+    [InlineData("strong matches never on")]
     [InlineData("strong matches off")]
-    [InlineData("e-mail never granted")]
-    [InlineData("e-mail withdrawn")]
     public async Task RunAsync_AClosedMatchGate_SendsNothingAndLeavesTheRowPending(string why)
     {
-        var userId = await SeekerAsync(matching: why != "never opted in", mail: why != "e-mail never granted");
+        var userId = await SeekerAsync(matching: why != "never opted in", strong: why != "strong matches never on");
         var row = await MatchAsync(userId, await AdAsync());
         await ChangeSeekerAsync(userId, seeker =>
         {
             if (why == "matching withdrawn") seeker.UpdateNotificationConsent(enabled: false, _clock);
-            if (why == "report paused") seeker.SetPeriodicReportMail(on: false, _clock);
-            if (why == "strong matches off") seeker.SetMatchSummaryMail(on: false, _clock);
-            if (why == "e-mail withdrawn") seeker.UpdateNotificationMailConsent(enabled: false, _clock);
+            if (why == "strong matches off") seeker.SetMail(MailChoice.StrongMatchInReport, on: false, _clock);
         });
 
         (await RunAsync()).ShouldBe(0);
@@ -638,12 +689,7 @@ public partial class PeriodicReportJobTests
     [InlineData(false)]
     public async Task RunAsync_OneGradeOff_TheOtherIsStillListed_AndTheOffOneWaits(bool strongOn)
     {
-        var userId = await SeekerAsync(good: true);
-        await ChangeSeekerAsync(userId, seeker =>
-        {
-            seeker.SetMatchSummaryMail(strongOn, _clock);
-            seeker.UpdateGoodMatchReportMail(!strongOn, _clock);
-        });
+        var userId = await SeekerAsync(strong: strongOn, good: !strongOn);
         var strong = await MatchAsync(userId, await AdAsync("Stark"));
         var good = await MatchAsync(userId, await AdAsync("Bra"), NotifiableMatchGrade.Good);
 
@@ -656,33 +702,32 @@ public partial class PeriodicReportJobTests
         (await StatusAsync(good)).ShouldBe(strongOn ? NotificationStatus.Pending : NotificationStatus.Sent);
     }
 
-    // #1665: one switch stops every section, before the follow section reads the CV for a mail that is not sent.
+    // #1665: with every mail off no section is read, the follow section's CV profile included, and a new yes reaches back
+    // over nothing.
     [Fact]
-    public async Task RunAsync_TheReportIsOff_SendsNoSection_AndBuildsNoProfile_AndOnlyTheMatchesReturnWithIt()
+    public async Task RunAsync_EveryMailTurnedOff_SendsNoSection_AndBuildsNoProfile_AndOnAgainMailsNothingFromBefore()
     {
         var userId = await SeekerAsync(DigestCadence.Daily, follow: true, good: true);
-        var strong = await MatchAsync(userId, await AdAsync("Stark"));
-        var good = await MatchAsync(userId, await AdAsync("Bra"), NotifiableMatchGrade.Good);
+        var strong = await MatchAsync(userId, await AdAsync("Stark"), age: TimeSpan.FromHours(3));
+        var good = await MatchAsync(userId, await AdAsync("Bra"), NotifiableMatchGrade.Good, TimeSpan.FromHours(4));
         var ad = await AdAsync("Följd");
-        var hit = await HitAsync(userId, ad, await WatchAsync(userId, OnlyMatched));
+        var hit = await HitAsync(userId, ad, await WatchAsync(userId, OnlyMatched), TimeSpan.FromHours(5));
         Profile(assessable: true, ad);
-        await ChangeSeekerAsync(userId, seeker => seeker.SetPeriodicReportMail(on: false, _clock));
+        await ChangeSeekerAsync(userId, seeker => seeker.TurnMailOff(
+            Enum.GetValues<MailChoice>(), new MutableClock(_clock.UtcNow - TimeSpan.FromHours(2))));
 
         (await RunAsync()).ShouldBe(0);
 
         _sent.ShouldBeEmpty();
         await _profiles.DidNotReceive().BuildFullForUserIdAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>());
+
+        await ChangeSeekerAsync(userId, seeker => seeker.TurnMailOn(
+                Enum.GetValues<MailChoice>(), grantsWatch: false, new MutableClock(_clock.UtcNow - TimeSpan.FromHours(1)))
+            .IsSuccess.ShouldBeTrue());
+        (await RunAsync()).ShouldBe(0);
+
         (await StatusAsync(strong)).ShouldBe(NotificationStatus.Pending);
         (await StatusAsync(good)).ShouldBe(NotificationStatus.Pending);
-        (await StatusAsync(hit)).ShouldBe(FollowedCompanyAdHitStatus.Pending);
-
-        await ChangeSeekerAsync(userId, seeker => seeker.SetPeriodicReportMail(on: true, _clock));
-        (await RunAsync()).ShouldBe(1);
-
-        var mail = _sent.ShouldHaveSingleItem().Mail;
-        mail.Matches.ShouldNotBeNull().Strong.ShouldNotBeNull();
-        mail.Matches.Good.ShouldNotBeNull();
-        mail.FollowedCompanies.ShouldBeNull("the consent to that mail was withdrawn with the report");
         (await StatusAsync(hit)).ShouldBe(FollowedCompanyAdHitStatus.Pending);
     }
 
@@ -734,10 +779,10 @@ public partial class PeriodicReportJobTests
         var hit = await HitAsync(userId, ad, await WatchAsync(userId, OnlyMatched));
         Profile(assessable: true, ad);
 
-        // The recipient pauses the match section while the job is grading, after it has read the match rows.
+        // The recipient turns the Strong matches off while the job is grading, after it has read the match rows.
         _search.When(search => search.FilterToMatchingAsync(
                 Arg.Any<FullCandidateMatchProfile>(), Arg.Any<IReadOnlyCollection<JobAdId>>(), Arg.Any<CancellationToken>()))
-            .Do(_ => ChangeSeekerAsync(userId, seeker => seeker.SetMatchSummaryMail(on: false, _clock)).GetAwaiter().GetResult());
+            .Do(_ => SetMailAsync(userId, MailChoice.StrongMatchInReport, on: false, TimeSpan.Zero).GetAwaiter().GetResult());
 
         (await RunAsync()).ShouldBe(1);
 
@@ -755,7 +800,7 @@ public partial class PeriodicReportJobTests
         var sharedAd = await AdAsync("I båda");
         var match = await MatchAsync(userId, sharedAd);
         var hit = await HitAsync(userId, sharedAd, await WatchAsync(userId));
-        AfterTheClaimOf(userId, seeker => seeker.SetMatchSummaryMail(on: false, _clock));
+        AfterTheClaimOf(userId, seeker => seeker.SetMail(MailChoice.StrongMatchInReport, on: false, _clock));
 
         (await RunAsync()).ShouldBe(1);
 
@@ -767,42 +812,26 @@ public partial class PeriodicReportJobTests
     }
 
     [Fact]
-    public async Task RunAsync_EverySectionClosedAfterTheClaim_SendsNothing_NowOrLater()
-    {
-        var userId = await SeekerAsync(DigestCadence.Daily, follow: true);
-        var match = await MatchAsync(userId, await AdAsync());
-        AfterTheClaimOf(userId, seeker => seeker.UpdateNotificationMailConsent(enabled: false, _clock));
-
-        (await RunAsync()).ShouldBe(0);
-        (await StatusAsync(match)).ShouldBe(NotificationStatus.Queued);
-
-        _accounts.GetEmailAsync(userId, Arg.Any<CancellationToken>()).Returns(ToEmail);
-        await ChangeSeekerAsync(userId, seeker => seeker.UpdateNotificationMailConsent(enabled: true, _clock));
-        _clock.UtcNow = MondayNight.AddDays(1);
-        (await RunAsync()).ShouldBe(0);
-        _sent.ShouldBeEmpty();
-    }
-
-    [Fact]
-    public async Task RunAsync_TheReportIsTurnedOffAfterTheClaim_SendsNothing_AndTheRowsAreNeverMailed()
+    public async Task RunAsync_EveryMailTurnedOffAfterTheClaim_SendsNothing_NowOrWhenTheyAreOnAgain()
     {
         var userId = await SeekerAsync(DigestCadence.Daily, follow: true, good: true);
         var strong = await MatchAsync(userId, await AdAsync("Stark"));
         var good = await MatchAsync(userId, await AdAsync("Bra"), NotifiableMatchGrade.Good);
         var hit = await HitAsync(userId, await AdAsync("Följd"), await WatchAsync(userId));
-        AfterTheClaimOf(userId, seeker => seeker.SetPeriodicReportMail(on: false, _clock));
+        AfterTheClaimOf(userId, seeker => seeker.TurnMailOff(Enum.GetValues<MailChoice>(), _clock));
 
         (await RunAsync()).ShouldBe(0);
 
+        _accounts.GetEmailAsync(userId, Arg.Any<CancellationToken>()).Returns(ToEmail);
+        await ChangeSeekerAsync(userId, seeker =>
+            seeker.TurnMailOn(Enum.GetValues<MailChoice>(), grantsWatch: false, _clock).IsSuccess.ShouldBeTrue());
+        _clock.UtcNow = MondayNight.AddDays(1);
+        (await RunAsync()).ShouldBe(0);
         _sent.ShouldBeEmpty();
         (await StatusAsync(strong)).ShouldBe(NotificationStatus.Queued);
         (await StatusAsync(good)).ShouldBe(NotificationStatus.Queued);
         (await StatusAsync(hit)).ShouldBe(FollowedCompanyAdHitStatus.Queued);
     }
-
-    private Task FollowConsentAsync(Guid userId, bool on, TimeSpan age) =>
-        ChangeSeekerAsync(userId, seeker => seeker
-            .UpdateFollowedCompanyNotificationConsent(on, new MutableClock(_clock.UtcNow - age)).IsSuccess.ShouldBeTrue());
 
     // #1665: only what is found after the yes, and the instant itself is not after it.
     [Theory]
@@ -821,38 +850,18 @@ public partial class PeriodicReportJobTests
         (await StatusAsync(hit)).ShouldBe(mailed ? FollowedCompanyAdHitStatus.Sent : FollowedCompanyAdHitStatus.Pending);
     }
 
-    // Off with its own switch, the report or the e-mail, then on again: the new yes starts from itself, and what is counted
-    // is counted from there.
-    [Theory]
-    [InlineData("its own switch")]
-    [InlineData("the report")]
-    [InlineData("the e-mail")]
-    public async Task RunAsync_FollowedCompaniesOffAndOnAgain_MailsNothingFoundBeforeTheNewConsent(string offWith)
+    // The new yes starts from itself, and what is counted is counted from there.
+    [Fact]
+    public async Task RunAsync_FollowedCompaniesOffAndOnAgain_MailsNothingFoundBeforeTheNewConsent()
     {
         var userId = await SeekerAsync(DigestCadence.Daily, matching: false, follow: true);
         var watch = await WatchAsync(userId);
         await HitAsync(userId, await AdAsync("Under första samtycket"), watch, age: TimeSpan.FromDays(6));
-        await ChangeSeekerAsync(userId, seeker =>
-        {
-            var off = new MutableClock(_clock.UtcNow - TimeSpan.FromDays(5));
-            var on = new MutableClock(_clock.UtcNow - TimeSpan.FromDays(4));
-            if (offWith == "its own switch") seeker.UpdateFollowedCompanyNotificationConsent(enabled: false, off);
-            if (offWith == "the report")
-            {
-                seeker.SetPeriodicReportMail(on: false, off);
-                seeker.SetPeriodicReportMail(on: true, on);
-            }
-
-            if (offWith == "the e-mail")
-            {
-                seeker.UpdateNotificationMailConsent(enabled: false, off);
-                seeker.UpdateNotificationMailConsent(enabled: true, on);
-            }
-        });
+        await SetMailAsync(userId, MailChoice.FollowedCompany, on: false, TimeSpan.FromDays(5));
         await HitAsync(userId, await AdAsync("Medan det var återkallat"), watch, age: TimeSpan.FromDays(3));
-        (await RunAsync()).ShouldBe(0, "neither switch gives the consent back");
+        (await RunAsync()).ShouldBe(0);
 
-        await FollowConsentAsync(userId, on: true, TimeSpan.FromDays(2));
+        await SetMailAsync(userId, MailChoice.FollowedCompany, on: true, TimeSpan.FromDays(2));
         (await RunAsync()).ShouldBe(0);
 
         await HitAsync(userId, await AdAsync("Efter det nya"), watch, age: TimeSpan.FromDays(1));
@@ -870,12 +879,7 @@ public partial class PeriodicReportJobTests
     {
         var userId = await SeekerAsync(DigestCadence.Daily, matching: false, follow: true);
         var hit = await HitAsync(userId, await AdAsync("Följd"), await WatchAsync(userId));
-        AfterTheClaimOf(userId, seeker =>
-        {
-            seeker.UpdateFollowedCompanyNotificationConsent(enabled: false, _clock);
-            if (givenAgain)
-                seeker.UpdateFollowedCompanyNotificationConsent(enabled: true, _clock).IsSuccess.ShouldBeTrue();
-        });
+        AfterTheClaimOf(userId, seeker => TurnOff(seeker, MailChoice.FollowedCompany, givenAgain));
 
         (await RunAsync()).ShouldBe(0);
 
@@ -1066,7 +1070,9 @@ public partial class PeriodicReportJobTests
         (await StatusAsync(hit)).ShouldBe(FollowedCompanyAdHitStatus.Sent);
 
         _clock.UtcNow = MondayNight.AddDays(7);
-        await ChangeSeekerAsync(userId, seeker => seeker.UpdateNotificationConsent(enabled: true, _clock));
+        await ChangeSeekerAsync(userId, seeker => seeker.TurnMailOn(
+                [MailChoice.StrongMatchInReport], grantsWatch: true, new MutableClock(_clock.UtcNow - TimeSpan.FromHours(1)))
+            .Value.ShouldBeTrue());
         var match = await MatchAsync(userId, countedOnly);
         await MatchAsync(userId, await AdAsync("Ny"));
 

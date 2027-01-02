@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { useTranslations } from "next-intl";
 import { challengeIdInputSchema, codeInputSchema } from "@/lib/auth/challenge-schemas";
-import { digestCadenceSchema } from "@/lib/dto/me";
+import { MAIL_NAMES, digestCadenceSchema } from "@/lib/dto/me";
 
 // next-intl translator scoped to the `validation` namespace (see
 // `application-schemas.ts` for the shared rationale). Callers build the schema
@@ -55,77 +55,16 @@ export type UpdateNotificationConsentInput = z.infer<
   ReturnType<typeof makeUpdateNotificationConsentSchema>
 >;
 
-/** Bevakning F4 (#803) — `updateFollowedCompanyNotificationConsentAction`: that consent alone. */
-export function makeUpdateFollowedCompanyNotificationConsentSchema(
-  _t: ValidationTranslator
-) {
+/** ADR 0217 (#1665) — `updateMailChoicesAction`: the named mails, all on or all off, and whether the act covers the watch. */
+export function makeUpdateMailChoicesSchema(_t: ValidationTranslator) {
   return z.strictObject({
+    mails: z.array(z.enum(MAIL_NAMES)).min(1).max(MAIL_NAMES.length),
     enabled: z.boolean(),
+    grantsWatch: z.boolean(),
   });
 }
 
-export type UpdateFollowedCompanyNotificationConsentInput = z.infer<
-  ReturnType<typeof makeUpdateFollowedCompanyNotificationConsentSchema>
->;
-
-/**
- * #2413, #1665 — `updateNotificationMailConsentAction`: the e-mail consent, and the version of the text it was given
- * under. A tab on a build before #1665 sends no version.
- */
-export function makeUpdateNotificationMailConsentSchema(_t: ValidationTranslator) {
-  return z.strictObject({
-    enabled: z.boolean(),
-    textVersion: z.string().max(16).optional(),
-  });
-}
-
-export type UpdateNotificationMailConsentInput = z.infer<
-  ReturnType<typeof makeUpdateNotificationMailConsentSchema>
->;
-
-/** #1665 — `updateCriterionAdMailConsentAction`: the Branschbevakning mail consent alone. */
-export function makeUpdateCriterionAdMailConsentSchema(_t: ValidationTranslator) {
-  return z.strictObject({
-    enabled: z.boolean(),
-  });
-}
-
-export type UpdateCriterionAdMailConsentInput = z.infer<
-  ReturnType<typeof makeUpdateCriterionAdMailConsentSchema>
->;
-
-/** #1665 — `updateGoodMatchReportMailAction`: whether the report lists the good matches, alone. */
-export function makeUpdateGoodMatchReportMailSchema(_t: ValidationTranslator) {
-  return z.strictObject({
-    enabled: z.boolean(),
-  });
-}
-
-export type UpdateGoodMatchReportMailInput = z.infer<
-  ReturnType<typeof makeUpdateGoodMatchReportMailSchema>
->;
-
-/** #1665 — `updateTopMatchReportMailAction`: whether the report lists the top matches, alone. */
-export function makeUpdateTopMatchReportMailSchema(_t: ValidationTranslator) {
-  return z.strictObject({
-    enabled: z.boolean(),
-  });
-}
-
-export type UpdateTopMatchReportMailInput = z.infer<
-  ReturnType<typeof makeUpdateTopMatchReportMailSchema>
->;
-
-/** ADR 0164 (#2107) — `updateTopMatchMailAction`: the Toppmatch mail alone. */
-export function makeUpdateTopMatchMailSchema(_t: ValidationTranslator) {
-  return z.strictObject({
-    enabled: z.boolean(),
-  });
-}
-
-export type UpdateTopMatchMailInput = z.infer<
-  ReturnType<typeof makeUpdateTopMatchMailSchema>
->;
+export type UpdateMailChoicesInput = z.infer<ReturnType<typeof makeUpdateMailChoicesSchema>>;
 
 /** ADR 0168 (#2130) — `updateNotificationFeedMatchesAction`: whether new matches reach the bell. */
 export function makeUpdateNotificationFeedMatchesSchema(_t: ValidationTranslator) {
@@ -158,28 +97,6 @@ export function makeUpdateNotificationFeedCriterionAdsSchema(_t: ValidationTrans
 
 export type UpdateNotificationFeedCriterionAdsInput = z.infer<
   ReturnType<typeof makeUpdateNotificationFeedCriterionAdsSchema>
->;
-
-/** ADR 0164 (#2107) — `updateMatchSummaryMailAction`: the summary mail alone. */
-export function makeUpdateMatchSummaryMailSchema(_t: ValidationTranslator) {
-  return z.strictObject({
-    enabled: z.boolean(),
-  });
-}
-
-export type UpdateMatchSummaryMailInput = z.infer<
-  ReturnType<typeof makeUpdateMatchSummaryMailSchema>
->;
-
-/** #1665 — `updatePeriodicReportMailAction`: the whole report alone. */
-export function makeUpdatePeriodicReportMailSchema(_t: ValidationTranslator) {
-  return z.strictObject({
-    enabled: z.boolean(),
-  });
-}
-
-export type UpdatePeriodicReportMailInput = z.infer<
-  ReturnType<typeof makeUpdatePeriodicReportMailSchema>
 >;
 
 /**

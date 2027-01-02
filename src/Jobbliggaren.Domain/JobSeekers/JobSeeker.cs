@@ -133,16 +133,33 @@ public sealed class JobSeeker : AggregateRoot<JobSeekerId>
     /// <see cref="Preferences.NotificationConsentLastWithdrawnAt"/>, so that scan can tell the ads that may already have
     /// been mailed.
     /// </para>
+    /// <para>
+    /// A withdrawal, a repeated one too, also ends the choices to mail matches (ADR 0217): without the watch there is
+    /// nothing to mail, and a later grant restores none of them. Returns which stood until then.
+    /// </para>
     /// </summary>
-    public void UpdateNotificationConsent(bool enabled, IDateTimeProvider clock)
+    public IReadOnlyList<MailChoice> UpdateNotificationConsent(bool enabled, IDateTimeProvider clock)
     {
         var now = clock.UtcNow;
+        WriteNotificationConsent(enabled, givenWithMail: false, now);
+        if (enabled)
+            return [];
+
+        var ended = MailChoices.OfMatches.Where(IsMailOn).ToList();
+        foreach (var choice in ended)
+            WriteMailChoice(choice, enabled: false, now);
+        return ended;
+    }
+
+    private void WriteNotificationConsent(bool enabled, bool givenWithMail, DateTimeOffset now)
+    {
         var wasEnabled = Preferences.BackgroundMatchNotificationsEnabled;
+        var isNewGrant = enabled && !wasEnabled;
         var (consentAt, withdrawnAt) = ConsentStamps(
             enabled,
             wasEnabled,
             // The withdrawal deleted all that rested on the earlier grant, so a new grant is stamped anew (ADR 0208).
-            enabled && !wasEnabled ? null : Preferences.NotificationConsentAt,
+            isNewGrant ? null : Preferences.NotificationConsentAt,
             Preferences.NotificationConsentWithdrawnAt,
             now);
 
@@ -155,15 +172,16 @@ public sealed class JobSeeker : AggregateRoot<JobSeekerId>
             NotificationConsentLastWithdrawnAt = withdrawnAt
                 ?? Preferences.NotificationConsentWithdrawnAt
                 ?? Preferences.NotificationConsentLastWithdrawnAt,
+            NotificationConsentGivenWithMail = isNewGrant ? givenWithMail : Preferences.NotificationConsentGivenWithMail,
         };
-        if (enabled && !wasEnabled)
+        if (isNewGrant)
             LastMatchScanAt = null;
         UpdatedAt = now;
     }
 
     /// <summary>
-    /// ADR 0087 D2 — sets the digest cadence the two notification consents share. Not refused while
-    /// both consents are off: a cadence without a consent sends nothing. The same value is a no-op.
+    /// ADR 0087 D2 — sets how often the report comes. Not refused while every mail is off: a cadence
+    /// without a mail sends nothing. The same value is a no-op.
     /// </summary>
     public Result SetDigestCadence(DigestCadence cadence, IDateTimeProvider clock)
     {
@@ -180,233 +198,123 @@ public sealed class JobSeeker : AggregateRoot<JobSeekerId>
     }
 
     /// <summary>
-    /// #2413 — sets the e-mail consent (opt-in, GDPR Art. 6(1)(a)/7): whether any notification mail may be sent. A
-    /// consent of its own, so it stamps its own evidence pair with the semantics of
-    /// <see cref="UpdateNotificationConsent"/>, on <see cref="Preferences.NotificationMailConsentAt"/> and
-    /// <see cref="Preferences.NotificationMailConsentWithdrawnAt"/>. Beside those and the flag it writes no
-    /// mail-type pause, no cadence and no bell switch, so a withdrawal keeps every delivery choice for a later grant.
-    /// <see cref="Preferences.NotificationMailConsentCarriedOverAt"/> is never written here.
+    /// ADR 0217 (#1665) — turns mail on. Each choice is its own consent (opt-in, GDPR Art. 6(1)(a)/7), and its switch is
+    /// where it is given. Every "on" from an "off" stamps the choice's <c>At</c> anew, because that stamp is also the lower
+    /// bound of what may be mailed: what was found while the choice was off is never mailed. A repeated "on" moves nothing.
     /// <para>
-    /// A withdrawal, a repeated one too, also withdraws the two consents that work only through the report (#1665, ADR
-    /// 0164). A grant restores neither. Returns which were withdrawn.
+    /// A mail about matches needs the background-match consent. <paramref name="grantsWatch"/> says that the user was shown
+    /// the text that covers it, and then the same act gives it, as by its own switch. Without it, on an account where that
+    /// consent is off, nothing is written: the page the user acted on showed the watch as on. Returns whether the watch was
+    /// turned on.
     /// </para>
     /// </summary>
-    public WatchMailConsentsWithdrawn UpdateNotificationMailConsent(bool enabled, IDateTimeProvider clock)
+    public Result<bool> TurnMailOn(IReadOnlyCollection<MailChoice> choices, bool grantsWatch, IDateTimeProvider clock)
     {
+        var turnsWatchOn = choices.Any(choice => MailChoices.OfMatches.Contains(choice))
+            && !NotificationConsent.BackgroundMatch.IsSatisfiedBy(this);
+        if (turnsWatchOn && !grantsWatch)
+            return Result.Failure<bool>(WatchIsOff);
+
         var now = clock.UtcNow;
-        WriteNotificationMailConsent(enabled, now);
-        return enabled ? default : WithdrawWatchMailConsents(now);
+        if (turnsWatchOn)
+            WriteNotificationConsent(enabled: true, givenWithMail: true, now);
+        foreach (var choice in choices)
+            WriteMailChoice(choice, enabled: true, now);
+        return Result.Success(turnsWatchOn);
     }
 
-    private void WriteNotificationMailConsent(bool enabled, DateTimeOffset now)
+    /// <summary>
+    /// ADR 0217 (#1665) — turns mail off, which withdraws each choice's consent (GDPR Art. 7(3)). Never refused. The
+    /// background-match consent stands until the user turns it off.
+    /// </summary>
+    public void TurnMailOff(IReadOnlyCollection<MailChoice> choices, IDateTimeProvider clock)
     {
-        var (consentAt, withdrawnAt) = ConsentStamps(
-            enabled,
-            Preferences.NotificationMailConsentEnabled,
-            Preferences.NotificationMailConsentAt,
-            Preferences.NotificationMailConsentWithdrawnAt,
-            now);
+        var now = clock.UtcNow;
+        foreach (var choice in choices)
+            WriteMailChoice(choice, enabled: false, now);
+    }
 
-        Preferences = Preferences with
+    private static DomainError WatchIsOff { get; } = DomainError.Conflict(
+        "JobSeeker.WatchIsOff", "Bevakningen av nya annonser är av.");
+
+    private bool IsMailOn(MailChoice choice) => MailChoiceState(choice).Enabled;
+
+    private (bool Enabled, DateTimeOffset? At, DateTimeOffset? WithdrawnAt) MailChoiceState(MailChoice choice) => choice switch
+    {
+        MailChoice.TopMatch =>
+            (Preferences.TopMatchMailEnabled, Preferences.TopMatchMailAt, Preferences.TopMatchMailWithdrawnAt),
+        MailChoice.TopMatchInReport =>
+            (Preferences.TopMatchReportMailEnabled, Preferences.TopMatchReportMailAt, Preferences.TopMatchReportMailWithdrawnAt),
+        MailChoice.StrongMatchInReport =>
+            (Preferences.StrongMatchReportMailEnabled, Preferences.StrongMatchReportMailAt,
+                Preferences.StrongMatchReportMailWithdrawnAt),
+        MailChoice.GoodMatchInReport =>
+            (Preferences.GoodMatchReportMailEnabled, Preferences.GoodMatchReportMailAt,
+                Preferences.GoodMatchReportMailWithdrawnAt),
+        MailChoice.FollowedCompany =>
+            (Preferences.FollowedCompanyNotificationsEnabled, Preferences.FollowedCompanyNotificationConsentAt,
+                Preferences.FollowedCompanyNotificationConsentWithdrawnAt),
+        MailChoice.CriterionAds =>
+            (Preferences.CriterionAdMailConsentEnabled, Preferences.CriterionAdMailConsentAt,
+                Preferences.CriterionAdMailConsentWithdrawnAt),
+        _ => throw new ArgumentOutOfRangeException(nameof(choice), choice, null),
+    };
+
+    // The only place that writes the keys of a mail choice, always the three of one choice together.
+    private void WriteMailChoice(MailChoice choice, bool enabled, DateTimeOffset now)
+    {
+        var (wasEnabled, at, withdrawn) = MailChoiceState(choice);
+        var (chosenAt, withdrawnAt) =
+            ConsentStamps(enabled, wasEnabled, enabled && !wasEnabled ? null : at, withdrawn, now);
+
+        Preferences = choice switch
         {
-            NotificationMailConsentEnabled = enabled,
-            NotificationMailConsentAt = consentAt,
-            NotificationMailConsentWithdrawnAt = withdrawnAt,
+            MailChoice.TopMatch => Preferences with
+            {
+                TopMatchMailEnabled = enabled,
+                TopMatchMailAt = chosenAt,
+                TopMatchMailWithdrawnAt = withdrawnAt,
+            },
+            MailChoice.TopMatchInReport => Preferences with
+            {
+                TopMatchReportMailEnabled = enabled,
+                TopMatchReportMailAt = chosenAt,
+                TopMatchReportMailWithdrawnAt = withdrawnAt,
+            },
+            MailChoice.StrongMatchInReport => Preferences with
+            {
+                StrongMatchReportMailEnabled = enabled,
+                StrongMatchReportMailAt = chosenAt,
+                StrongMatchReportMailWithdrawnAt = withdrawnAt,
+            },
+            MailChoice.GoodMatchInReport => Preferences with
+            {
+                GoodMatchReportMailEnabled = enabled,
+                GoodMatchReportMailAt = chosenAt,
+                GoodMatchReportMailWithdrawnAt = withdrawnAt,
+            },
+            MailChoice.FollowedCompany => Preferences with
+            {
+                FollowedCompanyNotificationsEnabled = enabled,
+                FollowedCompanyNotificationConsentAt = chosenAt,
+                FollowedCompanyNotificationConsentWithdrawnAt = withdrawnAt,
+            },
+            MailChoice.CriterionAds => Preferences with
+            {
+                CriterionAdMailConsentEnabled = enabled,
+                CriterionAdMailConsentAt = chosenAt,
+                CriterionAdMailConsentWithdrawnAt = withdrawnAt,
+            },
+            _ => throw new ArgumentOutOfRangeException(nameof(choice), choice, null),
         };
         UpdatedAt = now;
     }
 
     /// <summary>
-    /// #1665 — sets the consent to get new ads from the user's Branschbevakningar by e-mail (opt-in, GDPR
-    /// Art. 6(1)(a)/7). Every grant from an "off" stamps <see cref="Preferences.CriterionAdMailConsentAt"/> anew, because
-    /// that stamp is also the lower bound of what may be mailed: a stamp kept from an earlier grant would let the report
-    /// mail what was found while the consent was withdrawn. A repeated "on" moves nothing. It writes the consent's own
-    /// three keys and nothing else. A grant is refused while the report cannot be mailed; a withdrawal never is.
-    /// </summary>
-    public Result UpdateCriterionAdMailConsent(bool enabled, IDateTimeProvider clock)
-    {
-        if (enabled && !ReportCanBeMailed)
-            return Result.Failure(ReportIsOff);
-
-        WriteCriterionAdMailConsent(enabled, clock.UtcNow);
-        return Result.Success();
-    }
-
-    private void WriteCriterionAdMailConsent(bool enabled, DateTimeOffset now)
-    {
-        var wasEnabled = Preferences.CriterionAdMailConsentEnabled;
-        var (consentAt, withdrawnAt) = ConsentStamps(
-            enabled,
-            wasEnabled,
-            enabled && !wasEnabled ? null : Preferences.CriterionAdMailConsentAt,
-            Preferences.CriterionAdMailConsentWithdrawnAt,
-            now);
-
-        Preferences = Preferences with
-        {
-            CriterionAdMailConsentEnabled = enabled,
-            CriterionAdMailConsentAt = consentAt,
-            CriterionAdMailConsentWithdrawnAt = withdrawnAt,
-        };
-        UpdatedAt = now;
-    }
-
-    /// <summary>
-    /// #1665 — sets whether the report lists the user's new Good matches (opt-in, off from the start). Every "on" from an
-    /// "off" stamps <see cref="Preferences.GoodMatchReportMailAt"/> anew, because that stamp is the lower bound of what may
-    /// be listed: what was stored while the choice was off is never listed. A repeated "on" moves nothing. It writes the
-    /// choice's own three keys and nothing else.
-    /// </summary>
-    public void UpdateGoodMatchReportMail(bool enabled, IDateTimeProvider clock) =>
-        WriteGoodMatchReportMail(enabled, stampAnew: enabled && !Preferences.GoodMatchReportMailEnabled, clock.UtcNow);
-
-    /// <summary>
-    /// #1665 — sets whether the report lists the user's Top matches (opt-in, off from the start), with
-    /// <see cref="UpdateGoodMatchReportMail"/>'s semantics on this choice's own three keys. The stamp bounds the Top matches
-    /// the report mails itself, not the ones the Toppmatch mail has already sent.
-    /// </summary>
-    public void UpdateTopMatchReportMail(bool enabled, IDateTimeProvider clock) =>
-        WriteTopMatchReportMail(enabled, stampAnew: enabled && !Preferences.TopMatchReportMailEnabled, clock.UtcNow);
-
-    /// <summary>
-    /// #1665 — a grant of the e-mail consent under a text that says Top and Good matches come in the report. A new grant
-    /// then also turns each of the two on and stamps it now, so what was stored while e-mail was off is not listed. A
-    /// choice is left as it is for a user whose e-mail consent was already on, since that consent was given under a text
-    /// that did not say it; for one who has turned that choice off themself; and for one who has never made it but has
-    /// turned the matches in the report off, since that switch covered every match when they did. A paused Toppmatch mail
-    /// does not hold back either. Returns which of the two were turned on.
-    /// </summary>
-    public ReportMatchesTurnedOn GrantNotificationMailConsentCoveringTheReport(IDateTimeProvider clock)
-    {
-        var isNewGrant = !Preferences.NotificationMailConsentEnabled;
-        bool TurnsOn(bool enabled, DateTimeOffset? withdrawnAt) => isNewGrant
-            && (enabled || (withdrawnAt is null && Preferences.MatchSummaryMailOffAt is null));
-
-        var turnedOn = new ReportMatchesTurnedOn(
-            Top: TurnsOn(Preferences.TopMatchReportMailEnabled, Preferences.TopMatchReportMailWithdrawnAt),
-            Good: TurnsOn(Preferences.GoodMatchReportMailEnabled, Preferences.GoodMatchReportMailWithdrawnAt));
-
-        var now = clock.UtcNow;
-        WriteNotificationMailConsent(enabled: true, now);
-        if (turnedOn.Top)
-            WriteTopMatchReportMail(enabled: true, stampAnew: true, now);
-        if (turnedOn.Good)
-            WriteGoodMatchReportMail(enabled: true, stampAnew: true, now);
-        return turnedOn;
-    }
-
-    // The only place that writes the three keys of the Good matches.
-    private void WriteGoodMatchReportMail(bool enabled, bool stampAnew, DateTimeOffset now)
-    {
-        var (chosenAt, withdrawnAt) = ConsentStamps(
-            enabled,
-            Preferences.GoodMatchReportMailEnabled,
-            stampAnew ? null : Preferences.GoodMatchReportMailAt,
-            Preferences.GoodMatchReportMailWithdrawnAt,
-            now);
-
-        Preferences = Preferences with
-        {
-            GoodMatchReportMailEnabled = enabled,
-            GoodMatchReportMailAt = chosenAt,
-            GoodMatchReportMailWithdrawnAt = withdrawnAt,
-        };
-        UpdatedAt = now;
-    }
-
-    // The only place that writes the three keys of the Top matches.
-    private void WriteTopMatchReportMail(bool enabled, bool stampAnew, DateTimeOffset now)
-    {
-        var (chosenAt, withdrawnAt) = ConsentStamps(
-            enabled,
-            Preferences.TopMatchReportMailEnabled,
-            stampAnew ? null : Preferences.TopMatchReportMailAt,
-            Preferences.TopMatchReportMailWithdrawnAt,
-            now);
-
-        Preferences = Preferences with
-        {
-            TopMatchReportMailEnabled = enabled,
-            TopMatchReportMailAt = chosenAt,
-            TopMatchReportMailWithdrawnAt = withdrawnAt,
-        };
-        UpdatedAt = now;
-    }
-
-    /// <summary>
-    /// ADR 0164 (#2107) — turns the Toppmatch mail on or off. Off is a pause: it stamps
-    /// <see cref="Preferences.TopMatchMailOffAt"/> once and keeps the first stamp while it stays off; on clears it. It
-    /// never writes a consent, the other mail type or the cadence (GDPR Art. 7(3): a pause is not a withdrawal), and it
-    /// is not refused while the consents are off. The same state is a no-op.
-    /// </summary>
-    public void SetTopMatchMail(bool on, IDateTimeProvider clock)
-    {
-        var now = clock.UtcNow;
-        var offAt = PauseStamp(Preferences.TopMatchMailOffAt, on, now);
-        if (offAt == Preferences.TopMatchMailOffAt)
-            return;
-        Preferences = Preferences with { TopMatchMailOffAt = offAt };
-        UpdatedAt = now;
-    }
-
-    /// <summary>
-    /// #1665 — turns the whole periodic report on or off, with <see cref="SetTopMatchMail"/>'s stamp on
-    /// <see cref="Preferences.PeriodicReportMailOffAt"/>. For the match choices it is a pause: they keep their values and
-    /// stamps. The two consents that work only through the report end with it: "off", a repeated one too, withdraws them,
-    /// and "on" restores neither (ADR 0164). Returns which were withdrawn.
-    /// </summary>
-    public WatchMailConsentsWithdrawn SetPeriodicReportMail(bool on, IDateTimeProvider clock)
-    {
-        var now = clock.UtcNow;
-        var offAt = PauseStamp(Preferences.PeriodicReportMailOffAt, on, now);
-        if (offAt != Preferences.PeriodicReportMailOffAt)
-        {
-            Preferences = Preferences with { PeriodicReportMailOffAt = offAt };
-            UpdatedAt = now;
-        }
-
-        return on ? default : WithdrawWatchMailConsents(now);
-    }
-
-    // The consents to mail about followed companies and about Branschbevakningar, each withdrawn as by its own switch.
-    private WatchMailConsentsWithdrawn WithdrawWatchMailConsents(DateTimeOffset now)
-    {
-        var withdrawn = new WatchMailConsentsWithdrawn(
-            FollowedCompany: Preferences.FollowedCompanyNotificationsEnabled,
-            CriterionAd: Preferences.CriterionAdMailConsentEnabled);
-        if (withdrawn.FollowedCompany)
-            WriteFollowedCompanyNotificationConsent(enabled: false, now);
-        if (withdrawn.CriterionAd)
-            WriteCriterionAdMailConsent(enabled: false, now);
-        return withdrawn;
-    }
-
-    // Whether either of those two consents can be given: a yes to a mail that is off would mail nothing until the user
-    // turned something else on.
-    private bool ReportCanBeMailed =>
-        NotificationConsent.NotificationMail.IsSatisfiedBy(this) && Preferences.PeriodicReportMailOffAt is null;
-
-    private static DomainError ReportIsOff { get; } = DomainError.Conflict(
-        "JobSeeker.ReportMailOff", "E-postnotiser och rapporten måste vara på.");
-
-    /// <summary>
-    /// ADR 0164 (#2107) — turns the Strong matches in the report on or off, with <see cref="SetTopMatchMail"/>'s
-    /// semantics, on <see cref="Preferences.MatchSummaryMailOffAt"/> only.
-    /// </summary>
-    public void SetMatchSummaryMail(bool on, IDateTimeProvider clock)
-    {
-        var now = clock.UtcNow;
-        var offAt = PauseStamp(Preferences.MatchSummaryMailOffAt, on, now);
-        if (offAt == Preferences.MatchSummaryMailOffAt)
-            return;
-        Preferences = Preferences with { MatchSummaryMailOffAt = offAt };
-        UpdatedAt = now;
-    }
-
-    /// <summary>
-    /// ADR 0168 (#2130) — turns "new matches reach the bell" on or off, with <see cref="SetTopMatchMail"/>'s
-    /// semantics, on <see cref="Preferences.NotificationFeedMatchesOffAt"/> only. It decides what reaches the
-    /// bell and nothing else: it never writes the background-match consent, a withdrawal, a mail pause or the
+    /// ADR 0168 (#2130) — turns "new matches reach the bell" on or off, on
+    /// <see cref="Preferences.NotificationFeedMatchesOffAt"/> only. Off stamps it once and keeps the first stamp while it
+    /// stays off; on clears it; the same state is a no-op. It decides what reaches the
+    /// bell and nothing else: it never writes the background-match consent, a withdrawal, a mail choice or the
     /// other bell type, and it is not refused while the consent is off (the value is kept for when it returns).
     /// </summary>
     public void SetNotificationFeedMatches(bool on, IDateTimeProvider clock)
@@ -451,9 +359,9 @@ public sealed class JobSeeker : AggregateRoot<JobSeekerId>
     }
 
     /// <summary>
-    /// #2402 — turns the whole bell on or off, with <see cref="SetTopMatchMail"/>'s semantics, on
+    /// #2402 — turns the whole bell on or off, with <see cref="SetNotificationFeedMatches"/>'s semantics, on
     /// <see cref="Preferences.NotificationFeedOffAt"/> only. The three type switches keep their values while it is off.
-    /// It never writes a consent, a withdrawal, a mail pause or a type switch, and it is not refused while a consent is
+    /// It never writes a consent, a withdrawal, a mail choice or a type switch, and it is not refused while a consent is
     /// off.
     /// </summary>
     public void SetNotificationFeed(bool on, IDateTimeProvider clock)
@@ -467,10 +375,10 @@ public sealed class JobSeeker : AggregateRoot<JobSeekerId>
     }
 
     /// <summary>
-    /// #2402 — whether Good and Strong matches reach the bell, with <see cref="SetTopMatchMail"/>'s semantics, on
+    /// #2402 — whether Good and Strong matches reach the bell, with <see cref="SetNotificationFeedMatches"/>'s semantics, on
     /// <see cref="Preferences.NotificationFeedNonTopMatchesOffAt"/> only. Off keeps every match below Top out of the
     /// bell; the matches themselves, their grades and every list are untouched. It never writes the background-match
-    /// consent, a withdrawal, a mail pause or another bell switch, and it is not refused while the consent is off (the
+    /// consent, a withdrawal, a mail choice or another bell switch, and it is not refused while the consent is off (the
     /// value is kept for when it returns).
     /// </summary>
     public void SetNotificationFeedNonTopMatches(bool on, IDateTimeProvider clock)
@@ -485,7 +393,7 @@ public sealed class JobSeeker : AggregateRoot<JobSeekerId>
 
     /// <summary>
     /// ADR 0188 (#2265) — shows or hides the default "Juniora IT-jobb" quick link in the /jobb hero, with
-    /// <see cref="SetTopMatchMail"/>'s semantics, on <see cref="Preferences.JuniorQuickLinkOffAt"/> only. The cap
+    /// <see cref="SetNotificationFeedMatches"/>'s semantics, on <see cref="Preferences.JuniorQuickLinkOffAt"/> only. The cap
     /// of quick links spans this stamp and the marked recent searches, two aggregates, so it is not checked
     /// here: the handler checks <see cref="QuickLinkCap"/> before it turns the link on.
     /// </summary>
@@ -511,46 +419,6 @@ public sealed class JobSeeker : AggregateRoot<JobSeekerId>
         enabled
             ? (consentAt ?? now, null)
             : (consentAt, wasEnabled ? now : withdrawnAt);
-
-    /// <summary>
-    /// ADR 0087 D5 (#311 PR-4) — sets the SEPARATE company-follow notification consent (opt-in,
-    /// GDPR Art. 6/7). A DISTINCT processing purpose from background-match notifications, so it
-    /// stamps its OWN Art. 7(1)/7(3) evidence pair independently, with
-    /// <see cref="UpdateCriterionAdMailConsent"/>'s semantics (#1665): every grant from an "off" stamps
-    /// <see cref="Preferences.FollowedCompanyNotificationConsentAt"/> anew, because it is also the lower bound of
-    /// what may be mailed; disabling (from enabled) stamps
-    /// <see cref="Preferences.FollowedCompanyNotificationConsentWithdrawnAt"/> (Art. 7(3) revocation); and a grant
-    /// is refused while the report cannot be mailed.
-    /// The digest CADENCE is shared with background-match notifications (ADR 0087
-    /// D2) — this method deliberately does NOT touch <see cref="Preferences.DigestCadence"/>.
-    /// </summary>
-    public Result UpdateFollowedCompanyNotificationConsent(bool enabled, IDateTimeProvider clock)
-    {
-        if (enabled && !ReportCanBeMailed)
-            return Result.Failure(ReportIsOff);
-
-        WriteFollowedCompanyNotificationConsent(enabled, clock.UtcNow);
-        return Result.Success();
-    }
-
-    private void WriteFollowedCompanyNotificationConsent(bool enabled, DateTimeOffset now)
-    {
-        var wasEnabled = Preferences.FollowedCompanyNotificationsEnabled;
-        var (consentAt, withdrawnAt) = ConsentStamps(
-            enabled,
-            wasEnabled,
-            enabled && !wasEnabled ? null : Preferences.FollowedCompanyNotificationConsentAt,
-            Preferences.FollowedCompanyNotificationConsentWithdrawnAt,
-            now);
-
-        Preferences = Preferences with
-        {
-            FollowedCompanyNotificationsEnabled = enabled,
-            FollowedCompanyNotificationConsentAt = consentAt,
-            FollowedCompanyNotificationConsentWithdrawnAt = withdrawnAt,
-        };
-        UpdatedAt = now;
-    }
 
     /// <summary>
     /// ADR 0080 Vag 4 (Beslut 2) — advances the Worker's scan high-water-mark. Set ATOMICALLY

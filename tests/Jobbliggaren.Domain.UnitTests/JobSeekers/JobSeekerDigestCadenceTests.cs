@@ -5,9 +5,9 @@ using Shouldly;
 namespace Jobbliggaren.Domain.UnitTests.JobSeekers;
 
 /// <summary>
-/// ADR 0087 D2 — <see cref="JobSeeker.SetDigestCadence"/> sets the cadence the two notification
-/// consents share. A cadence write is neither consent's: it must leave both purposes' flags and Art. 7
-/// timestamps exactly as they were, in every consent state.
+/// ADR 0087 D2 — <see cref="JobSeeker.SetDigestCadence"/> sets how often the report comes, which no consent owns. A
+/// cadence write must leave the flags and Art. 7 timestamps of the watch and of every mail exactly as they were, in every
+/// consent state.
 /// </summary>
 public class JobSeekerDigestCadenceTests
 {
@@ -69,22 +69,20 @@ public class JobSeekerDigestCadenceTests
     }
 
     [Fact]
-    public void SetDigestCadence_LeavesFollowedCompanyConsentUntouched()
+    public void SetDigestCadence_LeavesEveryMailChoiceUntouched()
     {
-        // Withdrawn after a grant, so both of that purpose's timestamps are set and both are watched.
+        // Withdrawn after a grant, so both timestamps of every mail are set and both are watched.
         var seeker = NewSeeker();
-        var followConsentAt = Later(1);
-        var followWithdrawnAt = Later(3);
-        seeker.UpdateNotificationMailConsent(enabled: true, followConsentAt);
-        seeker.UpdateFollowedCompanyNotificationConsent(enabled: true, followConsentAt).IsSuccess.ShouldBeTrue();
-        seeker.UpdateFollowedCompanyNotificationConsent(enabled: false, followWithdrawnAt);
+        var chosenAt = Later(1);
+        var withdrawnAt = Later(3);
+        seeker.UpdateNotificationConsent(enabled: true, chosenAt);
+        seeker.TurnMailOn(Enum.GetValues<MailChoice>(), grantsWatch: false, chosenAt).IsSuccess.ShouldBeTrue();
+        seeker.TurnMailOff(Enum.GetValues<MailChoice>(), withdrawnAt);
 
         seeker.SetDigestCadence(DigestCadence.Daily, Later(5)).IsSuccess.ShouldBeTrue();
 
-        var prefs = seeker.Preferences;
-        prefs.FollowedCompanyNotificationsEnabled.ShouldBeFalse();
-        prefs.FollowedCompanyNotificationConsentAt.ShouldBe(followConsentAt.UtcNow);
-        prefs.FollowedCompanyNotificationConsentWithdrawnAt.ShouldBe(followWithdrawnAt.UtcNow);
+        foreach (var mail in Enum.GetValues<MailChoice>())
+            seeker.Preferences.Mail(mail).ShouldBe((false, chosenAt.UtcNow, withdrawnAt.UtcNow));
     }
 
     [Fact]

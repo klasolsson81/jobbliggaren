@@ -50,14 +50,12 @@ const profile: JobSeekerProfileDto = {
   language: "sv",
   backgroundMatchNotificationsEnabled: false,
   digestCadence: "Weekly",
-  followedCompanyNotificationsEnabled: false,
-  notificationMailConsentEnabled: true,
-  criterionAdMailConsentEnabled: false,
-  goodMatchReportMailEnabled: false,
+  topMatchMailEnabled: false,
   topMatchReportMailEnabled: false,
-  topMatchMailEnabled: true,
-  matchSummaryMailEnabled: true,
-  periodicReportMailEnabled: true,
+  strongMatchReportMailEnabled: false,
+  goodMatchReportMailEnabled: false,
+  followedCompanyNotificationsEnabled: false,
+  criterionAdMailConsentEnabled: false,
   juniorQuickLinkEnabled: true,
   createdAt: "2026-05-01T08:00:00Z",
   hasStatedDesiredOccupation: false,
@@ -82,7 +80,7 @@ function precedes(a: Node, b: Node): boolean {
 const MATCH = "Bevaka nya annonser åt mig";
 // Row 7's bound text (ADR 0144 Decision 4), narrowed to matching alone by #2413.
 const MATCH_CONSENT =
-  "Slår du på det samtycker du till att vi matchar nya annonser mot din profil, sparar dem som passar i listan Mina matchningar och visar dem under Notiser. Du kan stänga av det när som helst, och då raderas listan direkt. Antalet matchande annonser på Översikt påverkas inte.";
+  "Slår du på det samtycker du till att vi matchar nya annonser mot din profil, sparar dem som passar i listan Mina matchningar och visar dem under Notiser. Du kan stänga av det när som helst, och då raderas listan direkt och mejlen med matchningar stängs av. Antalet matchande annonser på Översikt påverkas inte.";
 
 /**
  * Old notification mails link to bare /mina-sidor, which opens this section: the way to E-postnotiser, where

@@ -56,17 +56,17 @@ public class EmailTemplatesMatchNotificationTests
         email.PlainTextBody.ShouldNotContain("se//mina-sidor");
     }
 
-    // --- Row 14 of ADR 0144 Decision 4, as security-auditor signed it for this mail (#2107, V6; #2413 "både") ---
+    // --- Row 14 of ADR 0144 Decision 4 for this mail (ADR 0217): the watch and this mail's own switch, as states ---
     // The plain part is hard-wrapped, so both parts are compared paragraph by paragraph with whitespace
     // collapsed (MailText); the words and the punctuation stay verbatim.
 
     private const string DirectReasonPlain =
-        "Du får detta för att du har slagit på bevakningen av nya annonser och för att både e-postnotiser och "
-        + "”Toppmatchningar direkt” är på. Du kan stänga av mejlen i dina inställningar:";
+        "Du får detta för att bevakningen av nya annonser och ”Toppmatchningar direkt” är på. "
+        + "Du kan stänga av mejlen i dina inställningar:";
 
     private const string DirectReasonHtml =
-        "Du får detta för att du har slagit på bevakningen av nya annonser och för att både e-postnotiser och "
-        + "”Toppmatchningar direkt” är på. Du kan stänga av mejlen:";
+        "Du får detta för att bevakningen av nya annonser och ”Toppmatchningar direkt” är på. "
+        + "Du kan stänga av mejlen:";
 
     private const string SettingsLinkText = "Ändra dina inställningar";
 

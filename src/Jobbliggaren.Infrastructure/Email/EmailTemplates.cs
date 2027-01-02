@@ -90,9 +90,8 @@ internal static partial class EmailTemplates
 
         var subject = single ? "Ny toppmatchning på Jobbliggaren" : "Nya toppmatchningar på Jobbliggaren";
 
-        // Row 14 of ADR 0144 Decision 4, as security-auditor signed it for this mail (#2107, #2413): the reason names
-        // matching as the user's act, the e-mail consent and this mail's switch as states (a consent the #2413
-        // migration carried over was never switched on by hand).
+        // Row 14 of ADR 0144 Decision 4 for this mail (ADR 0217): the reason names the watch and this mail's switch, both as
+        // states, since a choice that a migration carried over was never switched on by hand.
         return new EmailContent(
             Subject: subject,
             PlainTextBody: $"""
@@ -101,8 +100,8 @@ internal static partial class EmailTemplates
                 {actionLabel}:
                 {actionLink}
 
-                Du får detta för att du har slagit på bevakningen av nya annonser och för att både e-postnotiser och
-                ”Toppmatchningar direkt” är på. Du kan stänga av mejlen i dina inställningar:
+                Du får detta för att bevakningen av nya annonser och ”Toppmatchningar direkt” är på. Du kan stänga av
+                mejlen i dina inställningar:
                 {settingsLink}
 
                 Vänliga hälsningar,
@@ -115,8 +114,8 @@ internal static partial class EmailTemplates
                 body: (single ? EmailHtml.P(lines[0]) : EmailHtml.List(lines))
                     + EmailHtml.Button(actionLink, actionLabel)
                     + EmailHtml.LinkParagraph(
-                        "Du får detta för att du har slagit på bevakningen av nya annonser och för att både "
-                        + "e-postnotiser och ”Toppmatchningar direkt” är på. Du kan stänga av mejlen:",
+                        "Du får detta för att bevakningen av nya annonser och ”Toppmatchningar direkt” är på. Du kan "
+                        + "stänga av mejlen:",
                         settingsLink,
                         "Ändra dina inställningar")
                     + EmailHtml.SignOff()));

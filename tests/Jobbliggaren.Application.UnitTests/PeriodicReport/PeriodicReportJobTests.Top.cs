@@ -30,7 +30,7 @@ public partial class PeriodicReportJobTests
     }
 
     private Task SetToppmatchMailAsync(Guid userId, bool on, TimeSpan ago) =>
-        ChangeSeekerAsync(userId, seeker => seeker.SetTopMatchMail(on, new MutableClock(_clock.UtcNow - ago)));
+        SetMailAsync(userId, MailChoice.TopMatch, on, ago);
 
     /// <summary>A user who gets the report and has turned the mails sent right away off.</summary>
     private async Task<Guid> SeekerWithTopInTheReportOnlyAsync(DigestCadence? cadence = null, bool good = false)
@@ -40,12 +40,8 @@ public partial class PeriodicReportJobTests
         return userId;
     }
 
-    private void ChangeTheTopChoice(JobSeeker seeker, bool turnedOnAgain)
-    {
-        seeker.UpdateTopMatchReportMail(enabled: false, _clock);
-        if (turnedOnAgain)
-            seeker.UpdateTopMatchReportMail(enabled: true, _clock);
-    }
+    private void ChangeTheTopChoice(JobSeeker seeker, bool turnedOnAgain) =>
+        TurnOff(seeker, MailChoice.TopMatchInReport, turnedOnAgain);
 
     private static readonly TimeSpan LateChoice = TimeSpan.FromHours(3);
 
@@ -54,8 +50,7 @@ public partial class PeriodicReportJobTests
         DigestCadence? cadence = null, bool good = false, bool follow = false)
     {
         var userId = await SeekerAsync(cadence, good: good, follow: follow);
-        await ChangeSeekerAsync(userId, seeker =>
-            seeker.UpdateTopMatchReportMail(enabled: true, new MutableClock(_clock.UtcNow - LateChoice)));
+        await SetMailAsync(userId, MailChoice.TopMatchInReport, on: true, LateChoice);
         return userId;
     }
 
@@ -174,7 +169,7 @@ public partial class PeriodicReportJobTests
         matches.Others.ShouldBeNull();
     }
 
-    // The account from before the choice existed: every consent and switch is on, and the three keys are absent.
+    // Every other mail is on, and the Toppmatch mail either way.
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -266,10 +261,10 @@ public partial class PeriodicReportJobTests
     {
         var userId = await SeekerAsync();
         await SetToppmatchMailAsync(userId, on: false, TimeSpan.FromDays(3));
-        var chosen = _clock.UtcNow - TimeSpan.FromDays(2);
-        await ChangeSeekerAsync(userId, seeker => seeker.UpdateTopMatchReportMail(enabled: true, new MutableClock(chosen)));
+        var chosen = TimeSpan.FromDays(2);
+        await SetMailAsync(userId, MailChoice.TopMatchInReport, on: true, chosen);
         var row = await MatchAsync(userId, await AdAsync("Topp"), NotifiableMatchGrade.Top,
-            age: _clock.UtcNow - chosen.AddSeconds(seconds));
+            age: chosen - TimeSpan.FromSeconds(seconds));
 
         (await RunAsync()).ShouldBe(listed ? 1 : 0);
 
@@ -282,8 +277,7 @@ public partial class PeriodicReportJobTests
     {
         var userId = await SeekerAsync(good: true);
         await MailedTopAsync(userId, await AdAsync("Mejlad före valet"), TimeSpan.FromHours(6));
-        await ChangeSeekerAsync(userId, seeker =>
-            seeker.UpdateTopMatchReportMail(enabled: true, new MutableClock(_clock.UtcNow - TimeSpan.FromHours(3))));
+        await SetMailAsync(userId, MailChoice.TopMatchInReport, on: true, TimeSpan.FromHours(3));
         await MatchAsync(userId, await AdAsync("Bra"), NotifiableMatchGrade.Good);
 
         (await RunAsync()).ShouldBe(1);
@@ -304,6 +298,25 @@ public partial class PeriodicReportJobTests
         await SetToppmatchMailAsync(userId, toppmatchMail, TimeSpan.FromDays(3));
         var row = await MatchAsync(userId, await AdAsync("Topp", age: TimeSpan.FromHours(adHours)),
             NotifiableMatchGrade.Top, TimeSpan.FromHours(matchHours));
+
+        (await RunAsync()).ShouldBe(taken ? 1 : 0);
+
+        (await StatusAsync(row)).ShouldBe(taken ? NotificationStatus.Sent : NotificationStatus.Pending);
+    }
+
+    // ADR 0217: the Toppmatch mail never sends what was stored before it was turned on, so the report does not wait for it.
+    [Theory]
+    [InlineData(-1, true)]
+    [InlineData(0, true)]
+    [InlineData(1, false)]
+    public async Task RunAsync_ANewTopMatchStoredAroundTheToppmatchMailsOn_IsTheReportsOnlyWhenItCameBefore(
+        int seconds, bool taken)
+    {
+        var userId = await SeekerWithTopInTheReportOnlyAsync();
+        var directOn = TimeSpan.FromHours(2);
+        await SetToppmatchMailAsync(userId, on: true, directOn);
+        var row = await MatchAsync(userId, await AdAsync("Topp", age: TimeSpan.FromHours(3)), NotifiableMatchGrade.Top,
+            age: directOn - TimeSpan.FromSeconds(seconds));
 
         (await RunAsync()).ShouldBe(taken ? 1 : 0);
 
@@ -354,23 +367,6 @@ public partial class PeriodicReportJobTests
 
         Titles(_sent.ShouldHaveSingleItem().Mail.Matches).ShouldBe(["Stark"]);
         (await StatusAsync(top)).ShouldBe(NotificationStatus.Pending);
-    }
-
-    // The new stamp of a new yes to e-mail: what was stored while e-mail was off is not listed.
-    [Fact]
-    public async Task RunAsync_EmailTurnedOffAndOn_NeverListsTopMatchesFromTheOffPeriod()
-    {
-        var userId = await SeekerWithTopInTheReportOnlyAsync();
-        MutableClock Ago(int hours) => new(_clock.UtcNow - TimeSpan.FromHours(hours));
-        await ChangeSeekerAsync(userId, seeker => seeker.UpdateNotificationMailConsent(enabled: false, Ago(8)));
-        await MatchAsync(userId, await AdAsync("Under tiden"), NotifiableMatchGrade.Top, TimeSpan.FromHours(6));
-        await ChangeSeekerAsync(
-            userId, seeker => seeker.GrantNotificationMailConsentCoveringTheReport(Ago(4)).Top.ShouldBeTrue());
-        await MatchAsync(userId, await AdAsync("Efter"), NotifiableMatchGrade.Top, TimeSpan.FromHours(2));
-
-        (await RunAsync()).ShouldBe(1);
-
-        Titles(_sent.ShouldHaveSingleItem().Mail.Matches).ShouldBe(["Efter"]);
     }
 
     // ---------- a mailed Top match may cause a report, once (Klas and security-auditor 2026-12-26) ----------

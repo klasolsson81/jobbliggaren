@@ -7,6 +7,7 @@ using Jobbliggaren.Domain.CompanyWatches;
 using Jobbliggaren.Domain.JobAds;
 using Jobbliggaren.Domain.JobSeekers;
 using Jobbliggaren.Domain.Matching;
+using Jobbliggaren.TestSupport;
 using Microsoft.EntityFrameworkCore;
 using NSubstitute;
 using Shouldly;
@@ -32,8 +33,7 @@ public partial class PeriodicReportJobTests
     }
 
     private Task ConsentAsync(Guid userId, bool on, TimeSpan age) =>
-        ChangeSeekerAsync(userId, seeker => seeker
-            .UpdateCriterionAdMailConsent(on, new MutableClock(_clock.UtcNow - age)).IsSuccess.ShouldBeTrue());
+        SetMailAsync(userId, MailChoice.CriterionAds, on, age);
 
     /// <summary>A Branschbevakning as the scan leaves it: created two months ago, last scanned an hour ago.</summary>
     private async Task<CompanyWatchCriterion> CriterionAsync(
@@ -86,34 +86,18 @@ public partial class PeriodicReportJobTests
     [Theory]
     [InlineData("never given")]
     [InlineData("withdrawn")]
-    [InlineData("e-mail withdrawn")]
-    [InlineData("e-mail withdrawn and given again")]
-    [InlineData("the report off and on again")]
     public async Task RunAsync_WithoutTheBranschbevakningConsent_TheSectionIsAbsent_WhateverElseIsOn(string why)
     {
         var userId = await SeekerAsync(DigestCadence.Daily, matching: true, follow: true);
         if (why != "never given") await ConsentAsync(userId, on: true, Month);
         if (why == "withdrawn") await ConsentAsync(userId, on: false, TimeSpan.FromDays(1));
-        await ChangeSeekerAsync(userId, seeker =>
-        {
-            if (why.StartsWith("e-mail", StringComparison.Ordinal)) seeker.UpdateNotificationMailConsent(enabled: false, _clock);
-            if (why == "e-mail withdrawn and given again") seeker.UpdateNotificationMailConsent(enabled: true, _clock);
-            if (why == "the report off and on again")
-            {
-                seeker.SetPeriodicReportMail(on: false, _clock);
-                seeker.SetPeriodicReportMail(on: true, _clock);
-            }
-        });
         await MatchAsync(userId, await AdAsync("Match"));
         await HitAsync(userId, await AdAsync("Följd"), await WatchAsync(userId));
         var hit = await CriterionHitAsync(await CriterionAsync(userId), await AdAsync("Bransch"));
 
         await RunAsync();
 
-        if (why == "e-mail withdrawn")
-            _sent.ShouldBeEmpty();
-        else
-            _sent.ShouldHaveSingleItem().Mail.CriterionAds.ShouldBeNull();
+        _sent.ShouldHaveSingleItem().Mail.CriterionAds.ShouldBeNull();
         (await StatusAsync(hit)).ShouldBe(CompanyWatchCriterionAdHitStatus.Pending);
     }
 
@@ -176,7 +160,6 @@ public partial class PeriodicReportJobTests
     [Theory]
     [InlineData("withdrawn")]
     [InlineData("withdrawn and given again")]
-    [InlineData("the e-mail consent withdrawn")]
     [InlineData("the account deleted")]
     public async Task RunAsync_TheConsentChangesAfterTheClaim_NothingIsMailed_NowOrLater(string change)
     {
@@ -184,14 +167,10 @@ public partial class PeriodicReportJobTests
         var hit = await CriterionHitAsync(await CriterionAsync(userId), await AdAsync());
         AfterTheClaimOf(userId, seeker =>
         {
-            if (change.StartsWith("withdrawn", StringComparison.Ordinal))
-                seeker.UpdateCriterionAdMailConsent(enabled: false, _clock);
-            if (change == "withdrawn and given again")
-                seeker.UpdateCriterionAdMailConsent(enabled: true, _clock);
-            if (change == "the e-mail consent withdrawn")
-                seeker.UpdateNotificationMailConsent(enabled: false, _clock);
             if (change == "the account deleted")
                 seeker.SoftDelete(_clock);
+            else
+                TurnOff(seeker, MailChoice.CriterionAds, turnedOnAgain: change == "withdrawn and given again");
         });
 
         (await RunAsync()).ShouldBe(0);
@@ -208,7 +187,7 @@ public partial class PeriodicReportJobTests
         var userId = await CriterionSeekerAsync(matching: true);
         await MatchAsync(userId, await AdAsync("Match"));
         await CriterionHitAsync(await CriterionAsync(userId), await AdAsync("Bransch"));
-        AfterTheClaimOf(userId, seeker => seeker.UpdateCriterionAdMailConsent(enabled: false, _clock));
+        AfterTheClaimOf(userId, seeker => seeker.SetMail(MailChoice.CriterionAds, on: false, _clock));
 
         (await RunAsync()).ShouldBe(1);
 
@@ -370,7 +349,7 @@ public partial class PeriodicReportJobTests
         _sent.ShouldHaveSingleItem();
 
         if (!consentStands)
-            await ChangeSeekerAsync(userId, seeker => seeker.UpdateFollowedCompanyNotificationConsent(enabled: false, _clock));
+            await SetMailAsync(userId, MailChoice.FollowedCompany, on: false, TimeSpan.Zero);
         _clock.UtcNow = MondayNight.AddDays(1);
         await CriterionHitAsync(await CriterionAsync(userId), ad);
 
@@ -627,10 +606,10 @@ public partial class PeriodicReportJobTests
     }
 
     [Fact]
-    public async Task RunAsync_TheMatchSectionIsPaused_ListsAndCountsNothing()
+    public async Task RunAsync_EveryMailAboutMatchesInTheReportOff_ListsAndCountsNothing()
     {
         var userId = await CriterionSeekerAsync(matching: true);
-        await ChangeSeekerAsync(userId, seeker => seeker.SetMatchSummaryMail(on: false, _clock));
+        await SetMailAsync(userId, MailChoice.StrongMatchInReport, on: false, TimeSpan.Zero);
         await MatchAsync(userId, await AdAsync(), NotifiableMatchGrade.Good);
         await CriterionHitAsync(await CriterionAsync(userId), await AdAsync());
 

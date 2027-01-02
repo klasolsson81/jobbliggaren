@@ -13,25 +13,12 @@ public sealed record JobSeekerProfileDto(
     // retired alongside the flags — they gated no email path.)
     bool BackgroundMatchNotificationsEnabled,
     DigestCadence DigestCadence,
-    // ADR 0087 D3/D5 (#311 PR-2b) — the SEPARATE company-follow notification consent flag
-    // (opt-in, GDPR Art. 6/7, default OFF per PR-4), projected so the settings follow-consent
-    // toggle pre-fills the user's current state. A distinct processing purpose from
-    // BackgroundMatchNotificationsEnabled (ADR 0087 D5), toggled via
-    // PUT /me/followed-company-notification-consent. Data-minimal: the Art. 7 consent TIMESTAMPS
-    // are deliberately NOT projected (parity BackgroundMatchNotificationsEnabled) — the UI needs
-    // only the enabled flag. The digest cadence is shared (DigestCadence above, ADR 0087 D2).
+    // ADR 0217 (#1665) — the six mails, each on or off, so the E-postnotiser switches pre-fill. Their stamps, the
+    // carried-over mark and the older e-mail consent's history are not projected (data-minimal).
     bool FollowedCompanyNotificationsEnabled,
-    // #2413 — the e-mail consent flag (opt-in, default off), projected so the E-postnotiser switch pre-fills. Its
-    // stamps, the carried-over mark included, are not projected (data-minimal, parity the two flags above).
-    bool NotificationMailConsentEnabled,
-    // #1665 — the Branschbevakning mail consent flag (opt-in, default off), without its stamps.
     bool CriterionAdMailConsentEnabled,
-    // ADR 0164 (#2107) — the mail-type pauses as on/off, never their stamps (data-minimal, parity the
-    // consent flags).
     bool TopMatchMailEnabled,
-    bool MatchSummaryMailEnabled,
-    bool PeriodicReportMailEnabled,
-    // #1665 — whether the report lists new Good matches (opt-in, default off), without its stamps.
+    bool StrongMatchReportMailEnabled,
     bool GoodMatchReportMailEnabled,
     bool TopMatchReportMailEnabled,
     // ADR 0188 (#2265) — whether the junior quick link shows in the /jobb hero, as on/off and never the stamp.
@@ -55,11 +42,9 @@ public sealed record JobSeekerProfileDto(
         js.Preferences.BackgroundMatchNotificationsEnabled,
         js.Preferences.DigestCadence,
         js.Preferences.FollowedCompanyNotificationsEnabled,
-        js.Preferences.NotificationMailConsentEnabled,
         js.Preferences.CriterionAdMailConsentEnabled,
-        js.Preferences.TopMatchMailOffAt is null,
-        js.Preferences.MatchSummaryMailOffAt is null,
-        js.Preferences.PeriodicReportMailOffAt is null,
+        js.Preferences.TopMatchMailEnabled,
+        js.Preferences.StrongMatchReportMailEnabled,
         js.Preferences.GoodMatchReportMailEnabled,
         js.Preferences.TopMatchReportMailEnabled,
         js.Preferences.JuniorQuickLinkOffAt is null,

@@ -13,18 +13,15 @@ public class NotificationMailQuotesTheSettingsPageLabelsTests
 
     private static readonly Regex Quoted = new("”(?<label>[^”]*)”", RegexOptions.CultureInvariant);
 
-    // F-V9 (#2413): the keys of every label a mail quotes. The e-mail consent is named in the state form, unquoted
-    // (security-auditor's "både" ruling), so each mail quotes only the labels of its own switches, the report its own and one per part.
+    // F-V9 (#2413), ADR 0217: the keys of every label a mail quotes, one per mail it carries. The watch is named in the
+    // state form, unquoted, since its own label stands on another page.
     public static TheoryData<string, string[]> MailsAndTheLabelKeysTheyQuote => new()
     {
-        { "MatchNotification", ["backgroundMatch.topMatchLabel"] },
+        { "MatchNotification", ["mailChoices.topDirect"] },
         {
             "PeriodicReport",
             [
-                "reportMail.toggleLabel", "backgroundMatch.topInReportLabel",
-                "backgroundMatch.summaryLabel", "backgroundMatch.goodInReportLabel",
-                "followedCompanyNotifications.toggleLabel",
-                "criterionAdMailConsent.toggleLabel",
+                "mailChoices.top", "mailChoices.strong", "mailChoices.good", "mailChoices.follow", "mailChoices.criterion",
             ]
         },
     };
@@ -42,14 +39,17 @@ public class NotificationMailQuotesTheSettingsPageLabelsTests
 
     [Theory]
     [MemberData(nameof(MailsAndTheLabelKeysTheyQuote))]
-    public void EveryMail_NeverQuotesTheMailConsentsSwitchLabel(string mail, string[] labelKeys)
+    public void EveryMailAboutMatches_NamesTheWatch_AndNeverQuotesItsSwitchLabel(string mail, string[] labelKeys)
     {
         var content = Render(mail);
-        var consentLabel = SvSettingsValue("notificationMailConsent.toggleLabel");
+        var watchLabel = SvSettingsValue("backgroundMatch.toggleLabel");
 
-        labelKeys.ShouldNotContain("notificationMailConsent.toggleLabel");
-        QuotedLabels(content.PlainTextBody).ShouldNotContain(consentLabel);
-        QuotedLabels(WebUtility.HtmlDecode(content.HtmlBody)).ShouldNotContain(consentLabel);
+        labelKeys.ShouldNotContain("backgroundMatch.toggleLabel");
+        foreach (var body in new[] { content.PlainTextBody, WebUtility.HtmlDecode(content.HtmlBody) })
+        {
+            QuotedLabels(body).ShouldNotContain(watchLabel);
+            MailText.Unwrapped(body).ShouldContain("av nya annonser");
+        }
     }
 
     private static List<string> QuotedLabels(string body) =>

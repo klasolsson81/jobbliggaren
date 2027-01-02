@@ -11,6 +11,7 @@ using Jobbliggaren.Domain.Common;
 using Jobbliggaren.Domain.JobAds;
 using Jobbliggaren.Domain.JobSeekers;
 using Jobbliggaren.Domain.Matching;
+using Jobbliggaren.TestSupport;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
@@ -24,7 +25,7 @@ namespace Jobbliggaren.Application.UnitTests.Matching.Jobs.BackgroundMatching;
 /// writes: <c>UserJobAdMatch.Create</c> at the scan's clock, for an ad ingested before it
 /// (<c>BackgroundMatchingJob.ScanUserAsync</c>). Later states come from their own actors: an earlier
 /// run's claim and send (<c>MarkQueued</c>/<c>MarkSent</c>), <c>JobAd.Archive</c>, and the user's
-/// <c>JobSeeker.UpdateNotificationConsent</c> and <c>UpdateNotificationMailConsent</c>, and <c>AccountDeletionScheduler</c>'s
+/// <c>JobSeeker.UpdateNotificationConsent</c>, <c>TurnMailOn</c> and <c>TurnMailOff</c>, and <c>AccountDeletionScheduler</c>'s
 /// <c>JobSeeker.SoftDelete</c>. The context is a real AppDbContext over EF InMemory.
 /// </summary>
 public class TopMatchMailDispatcherTests
@@ -61,12 +62,12 @@ public class TopMatchMailDispatcherTests
     private Task<int> DispatchAsync(IDateTimeProvider? clock = null) =>
         Dispatcher(clock).DispatchAsync(MailPacingRule.TopMatch, TestContext.Current.CancellationToken);
 
-    private async Task<JobSeeker> SeedConsentingSeekerAsync()
+    private async Task<JobSeeker> SeedConsentingSeekerAsync(DateTimeOffset? mailOnAt = null)
     {
         var since = new FakeDateTimeProvider(Now.AddDays(-30));
         var seeker = JobSeeker.Register(Guid.NewGuid(), TermsAcceptance.AcceptCurrent(since), since).Value;
         seeker.UpdateNotificationConsent(enabled: true, since);
-        seeker.UpdateNotificationMailConsent(enabled: true, since);
+        seeker.SetMail(MailChoice.TopMatch, on: true, new FakeDateTimeProvider(mailOnAt ?? since.UtcNow));
         _db.JobSeekers.Add(seeker);
         await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
         return seeker;
@@ -253,24 +254,40 @@ public class TopMatchMailDispatcherTests
         (await StatusOfAsync(match)).ShouldBe(NotificationStatus.Sent);
     }
 
-    // The scan wrote the rows, the user withdrew before any run claimed them, and turned consent back
-    // on more than a window later. Rows and ads are both older than the window by then.
+    // ADR 0217 — the mail's own time is the lower bound, and it is strict: a late "on" mails nothing stored before it.
+    [Theory]
+    [InlineData(-1, false)]
+    [InlineData(0, false)]
+    [InlineData(1, true)]
+    public async Task DispatchAsync_ARowStoredAroundTheMailsOn_IsMailedOnlyWhenItCameAfter(int seconds, bool mailed)
+    {
+        var mailOnAt = Now.AddHours(-2);
+        var seeker = await SeedConsentingSeekerAsync(mailOnAt);
+        var match = await SeedFreshTopMatchAsync(seeker.UserId, mailOnAt.AddSeconds(seconds));
+
+        (await DispatchAsync()).ShouldBe(mailed ? 1 : 0);
+
+        Sends.Count.ShouldBe(mailed ? 1 : 0);
+        (await StatusOfAsync(match)).ShouldBe(mailed ? NotificationStatus.Sent : NotificationStatus.Pending,
+            "Pending honestly means never notified; the match stays visible in /matchningar");
+    }
+
+    // The watch stays on, so the scan stores matches while the mail is off. Every row and ad is inside the window.
     [Fact]
-    public async Task DispatchAsync_RowsOlderThanTheWindowAfterAReConsent_AreNeverMailed()
+    public async Task DispatchAsync_TheMailTurnedOffAndOnAgain_MailsOnlyWhatCameAfterTheNewOn()
     {
         var seeker = await SeedConsentingSeekerAsync();
-        var matchedAt = Now - Window - TimeSpan.FromHours(6);
-        var match = await SeedFreshTopMatchAsync(seeker.UserId, matchedAt);
-        seeker.UpdateNotificationConsent(enabled: false, new FakeDateTimeProvider(matchedAt.AddSeconds(30)));
-        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
-        seeker.UpdateNotificationConsent(enabled: true, NowClock);
-        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        var before = await SeedFreshTopMatchAsync(seeker.UserId, Now.AddHours(-9));
+        seeker.SetMail(MailChoice.TopMatch, on: false, new FakeDateTimeProvider(Now.AddHours(-8)));
+        var whileOff = await SeedFreshTopMatchAsync(seeker.UserId, Now.AddHours(-6));
+        seeker.SetMail(MailChoice.TopMatch, on: true, new FakeDateTimeProvider(Now.AddHours(-4)));
+        var after = await SeedFreshTopMatchAsync(seeker.UserId, Now.AddHours(-2));
 
-        await DispatchAsync();
+        (await DispatchAsync()).ShouldBe(1);
 
-        Sends.ShouldBeEmpty();
-        (await StatusOfAsync(match)).ShouldBe(NotificationStatus.Pending,
-            "Pending honestly means never notified; the match stays visible in /matchningar");
+        Sends.ShouldHaveSingleItem().Mail.Items.Select(item => item.JobAdId).ShouldBe([after.JobAdId.Value]);
+        (await StatusOfAsync(before)).ShouldBe(NotificationStatus.Pending);
+        (await StatusOfAsync(whileOff)).ShouldBe(NotificationStatus.Pending);
     }
 
     // UNREACHABLE, declared per AGENTS.md §5 Tests: a row is created by the scan after its ad committed,
@@ -471,13 +488,16 @@ public class TopMatchMailDispatcherTests
         (await StatusOfAsync(row)).ShouldBe(NotificationStatus.Queued);
     }
 
-    // #2413: the e-mail consent's withdrawal stops the send the same way, while the match consent stands.
-    [Fact]
-    public async Task DispatchAsync_MailConsentWithdrawnAfterTheClaim_SendsNothing_AndLeavesTheRowsQueued()
+    // ADR 0217: the mail's own "off" stops the send the same way, while the watch stands. On again is a new consent, and
+    // the rows were claimed under the one that has ended.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DispatchAsync_TheMailTurnedOffAfterTheClaim_SendsNothing_AndLeavesTheRowsQueued(bool turnedOnAgain)
     {
         var seeker = await SeedConsentingSeekerAsync();
         var row = await SeedFreshTopMatchAsync(seeker.UserId, Now.AddMinutes(-5));
-        CommitAfterTheClaim(() => seeker.UpdateNotificationMailConsent(enabled: false, NowClock));
+        CommitAfterTheClaim(() => TurnTheMailOff(seeker, turnedOnAgain));
 
         var mailed = await DispatchAsync();
 
@@ -485,16 +505,52 @@ public class TopMatchMailDispatcherTests
         Sends.ShouldBeEmpty();
         (await StatusOfAsync(row)).ShouldBe(NotificationStatus.Queued);
         NotificationConsent.BackgroundMatch.IsSatisfiedBy(seeker).ShouldBeTrue();
+        NotificationMail.TopMatch.IsSatisfiedBy(seeker).ShouldBe(turnedOnAgain);
+
+        (await DispatchAsync()).ShouldBe(0);
+        Sends.ShouldBeEmpty();
+    }
+
+    // The rows of every recipient are read before the first send. The second one acts while the first is mailed.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DispatchAsync_TheMailTurnedOffBetweenTheReadAndTheClaim_LeavesTheRowsPending(bool turnedOnAgain)
+    {
+        var first = await SeedConsentingSeekerAsync();
+        var second = await SeedConsentingSeekerAsync();
+        await SeedFreshTopMatchAsync(first.UserId, Now.AddMinutes(-10));
+        var secondRow = await SeedFreshTopMatchAsync(second.UserId, Now.AddMinutes(-5));
+        _emailSender
+            .When(sender => sender.SendMatchNotificationEmailAsync(
+                EmailOf(first.UserId), Arg.Any<MatchNotificationEmail>(), Arg.Any<CancellationToken>()))
+            .Do(_ =>
+            {
+                TurnTheMailOff(second, turnedOnAgain);
+                _db.SaveChanges();
+            });
+
+        (await DispatchAsync()).ShouldBe(1);
+
+        Sends.Select(send => send.To).ShouldBe([EmailOf(first.UserId)]);
+        (await StatusOfAsync(secondRow)).ShouldBe(NotificationStatus.Pending);
+    }
+
+    private static void TurnTheMailOff(JobSeeker seeker, bool turnedOnAgain)
+    {
+        seeker.SetMail(MailChoice.TopMatch, on: false, NowClock);
+        if (turnedOnAgain)
+            seeker.SetMail(MailChoice.TopMatch, on: true, NowClock);
     }
 
     [Fact]
-    public async Task DispatchAsync_RowsOfAUserWhoWithdrewTheMailConsent_AreNeverClaimed_WhileOthersAreMailed()
+    public async Task DispatchAsync_RowsOfAUserWhoTurnedTheMailOff_AreNeverClaimed_WhileOthersAreMailed()
     {
         var withdrawn = await SeedConsentingSeekerAsync();
         var consenting = await SeedConsentingSeekerAsync();
         var withdrawnRow = await SeedFreshTopMatchAsync(withdrawn.UserId, Now.AddMinutes(-10));
         var consentingRow = await SeedFreshTopMatchAsync(consenting.UserId, Now.AddMinutes(-5));
-        withdrawn.UpdateNotificationMailConsent(enabled: false, new FakeDateTimeProvider(Now.AddMinutes(-1)));
+        withdrawn.SetMail(MailChoice.TopMatch, on: false, new FakeDateTimeProvider(Now.AddMinutes(-1)));
         await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         await DispatchAsync();

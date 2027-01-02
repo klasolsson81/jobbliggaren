@@ -13,11 +13,10 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 /**
- * `/mina-sidor/notiser`, E-postnotiser (#1891, #2107, #2402, #2413): the e-mail consent, the mail switches, the
- * followed-company and Branschbevakning mail consents (rows 8 and 22) and the cadence they share. The notification
- * mails' settings link lands here (`EmailTemplates.cs`), and `NotificationMailLinksLandOnServedRoutesTests` reads this
- * file's path to prove it. It is where the e-mail consent and rows 8 and 22 are withdrawn (Art. 7(3)); row 7, the
- * matching consent, is withdrawn on Matchning.
+ * `/mina-sidor/notiser`, E-postnotiser (#1891, ADR 0217): the notification mails, one switch and one consent each, and how
+ * often the report comes. The notification mails' settings link lands here (`EmailTemplates.cs`), and
+ * `NotificationMailLinksLandOnServedRoutesTests` reads this file's path to prove it. It is where each mail is withdrawn
+ * (Art. 7(3)); the watch for new ads is withdrawn on Matchning, and the mails about matches with it.
  */
 export default async function MinaSidorNotiserPage() {
   const user = await getServerSession();
@@ -32,16 +31,14 @@ export default async function MinaSidorNotiserPage() {
       <MinaSidorShell active="notiser">
         {profileResult.kind === "ok" ? (
           <NotificationsSection
-            initialMailConsentEnabled={profileResult.data.notificationMailConsentEnabled}
-            matchConsent={profileResult.data.backgroundMatchNotificationsEnabled}
-            initialTopMatchEnabled={profileResult.data.topMatchMailEnabled}
-            initialReportEnabled={profileResult.data.periodicReportMailEnabled}
-            initialStrongInReportEnabled={profileResult.data.matchSummaryMailEnabled}
-            initialTopInReportEnabled={profileResult.data.topMatchReportMailEnabled}
-            initialGoodInReportEnabled={profileResult.data.goodMatchReportMailEnabled}
-            initialFollowEnabled={profileResult.data.followedCompanyNotificationsEnabled}
-            initialCriterionEnabled={profileResult.data.criterionAdMailConsentEnabled}
-            initialCadence={profileResult.data.digestCadence}
+            watchOn={profileResult.data.backgroundMatchNotificationsEnabled}
+            topDirect={profileResult.data.topMatchMailEnabled}
+            topInReport={profileResult.data.topMatchReportMailEnabled}
+            strongInReport={profileResult.data.strongMatchReportMailEnabled}
+            goodInReport={profileResult.data.goodMatchReportMailEnabled}
+            follow={profileResult.data.followedCompanyNotificationsEnabled}
+            criterion={profileResult.data.criterionAdMailConsentEnabled}
+            cadence={profileResult.data.digestCadence}
           />
         ) : (
           <ProfileUnavailable

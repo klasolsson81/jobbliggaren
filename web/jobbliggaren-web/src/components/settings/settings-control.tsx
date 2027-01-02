@@ -39,6 +39,7 @@ export function SwitchUnit({
   errorId,
   label,
   description,
+  describedBy,
   className = "jp-settings-control",
 }: {
   write: ControlWrite<boolean>;
@@ -46,6 +47,8 @@ export function SwitchUnit({
   errorId: string;
   label: string;
   description?: string;
+  /** Ids of texts outside the unit that also describe the switch. */
+  describedBy?: string;
   className?: string;
 }) {
   return (
@@ -56,7 +59,7 @@ export function SwitchUnit({
         checked={write.value}
         onChange={write.change}
         pending={write.saving}
-        describedBy={joinIds(write.outcome?.ok === false && errorId)}
+        describedBy={joinIds(describedBy ?? false, write.outcome?.ok === false && errorId)}
       />
       <Outcome id={errorId} outcome={write.outcome} />
     </div>

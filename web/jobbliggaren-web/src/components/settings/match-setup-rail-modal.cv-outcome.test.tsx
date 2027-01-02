@@ -205,9 +205,8 @@ function renderModal(
       persistedNotices={{
         settings: {
           matchConsent: false,
-          mailConsent: false,
-          topMatchMail: true,
-          reportMail: true,
+          topMatchMail: false,
+          reportMail: false,
           cadence: "Weekly",
         },
       }}

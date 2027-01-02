@@ -24,23 +24,23 @@ public sealed class UpdateNotificationConsentCommandHandler(
     IAppDbContext db,
     ICurrentUser currentUser,
     IDateTimeProvider clock)
-    : ICommandHandler<UpdateNotificationConsentCommand, Result<Guid>>
+    : ICommandHandler<UpdateNotificationConsentCommand, Result<NotificationConsentOutcome>>
 {
-    public async ValueTask<Result<Guid>> Handle(
+    public async ValueTask<Result<NotificationConsentOutcome>> Handle(
         UpdateNotificationConsentCommand command, CancellationToken cancellationToken)
     {
         if (!currentUser.UserId.HasValue)
-            return Result.Failure<Guid>(
+            return Result.Failure<NotificationConsentOutcome>(
                 DomainError.Validation("JobSeeker.Unauthorized", "Användaren är inte autentiserad."));
 
         var jobSeeker = await db.JobSeekers
             .FirstOrDefaultAsync(js => js.UserId == currentUser.UserId.Value, cancellationToken);
 
         if (jobSeeker is null)
-            return Result.Failure<Guid>(
+            return Result.Failure<NotificationConsentOutcome>(
                 DomainError.NotFound("JobSeeker", currentUser.UserId.Value));
 
-        jobSeeker.UpdateNotificationConsent(command.Enabled, clock);
+        var mailsEnded = jobSeeker.UpdateNotificationConsent(command.Enabled, clock);
 
         if (!command.Enabled)
         {
@@ -52,6 +52,6 @@ public sealed class UpdateNotificationConsentCommandHandler(
 
         // Echo the JobSeeker id for the audit row (AuditBehavior.ExtractAggregateId); the endpoint
         // discards the value and returns 204.
-        return Result.Success(jobSeeker.Id.Value);
+        return Result.Success(new NotificationConsentOutcome(jobSeeker.Id.Value, mailsEnded));
     }
 }

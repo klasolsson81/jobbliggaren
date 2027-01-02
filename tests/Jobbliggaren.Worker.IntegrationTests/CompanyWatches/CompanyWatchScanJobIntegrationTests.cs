@@ -831,15 +831,14 @@ public class CompanyWatchScanJobIntegrationTests(WorkerTestFixture fixture)
         var clock = new FixedClock(Now);
 
         var jobSeeker = JobSeeker.Register(Guid.NewGuid(), TermsAcceptance.AcceptCurrent(clock), clock).Value;
-        jobSeeker.UpdateNotificationMailConsent(true, clock);
         switch (consent)
         {
             case FollowConsent.On:
-                jobSeeker.UpdateFollowedCompanyNotificationConsent(true, clock).IsSuccess.ShouldBeTrue();
+                jobSeeker.SetMail(MailChoice.FollowedCompany, on: true, clock);
                 break;
             case FollowConsent.Withdrawn:
-                jobSeeker.UpdateFollowedCompanyNotificationConsent(true, clock).IsSuccess.ShouldBeTrue();
-                jobSeeker.UpdateFollowedCompanyNotificationConsent(false, clock);
+                jobSeeker.SetMail(MailChoice.FollowedCompany, on: true, clock);
+                jobSeeker.SetMail(MailChoice.FollowedCompany, on: false, clock);
                 break;
             case FollowConsent.Off:
             default:

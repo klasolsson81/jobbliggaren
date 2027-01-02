@@ -29,12 +29,13 @@ namespace Jobbliggaren.Application.JobSeekers.Commands.UpdateNotificationConsent
 /// <see cref="ExtractAggregateId"/> can read it (the command carries no id — it is owner-scoped on
 /// the server-side UserId). The Art. 7(1)/7(3) EVIDENCE (the consent-at / withdrawn-at)
 /// lives on <c>Preferences</c>; the audit row is the who/when/where trail and carries the requested
-/// <c>enabled</c>.
+/// <c>enabled</c> and the mails about matches that a withdrawal ended. A mail's switch may also give this consent
+/// (<c>JobSeeker.MailChoicesUpdated</c> with <c>watchGranted</c>), so its history is read from both events.
 /// </para>
 /// </summary>
 public sealed record UpdateNotificationConsentCommand([property: JsonRequired] bool Enabled)
-    : ICommand<Result<Guid>>, IAuthenticatedRequest, IAuditableCommand<Result<Guid>>,
-      IAuditPayloadCommand<Result<Guid>>, IReplayOnConcurrencyConflict
+    : ICommand<Result<NotificationConsentOutcome>>, IAuthenticatedRequest, IAuditableCommand<Result<NotificationConsentOutcome>>,
+      IAuditPayloadCommand<Result<NotificationConsentOutcome>>, IReplayOnConcurrencyConflict
 {
     // Stable, append-only event name (audit queries depend on it). Provenance (2026-09-27): until
     // the digest cadence got its own command (JobSeeker.DigestCadenceUpdated), a cadence save was
@@ -42,10 +43,19 @@ public sealed record UpdateNotificationConsentCommand([property: JsonRequired] b
     // therefore be a cadence save; every row since carries the requested `enabled`.
     public string EventType => "JobSeeker.NotificationConsentUpdated";
     public string AggregateType => "JobSeeker";
-    public Guid ExtractAggregateId(Result<Guid> response) => response.Value;
+    public Guid ExtractAggregateId(Result<NotificationConsentOutcome> response) => response.Value.JobSeekerId;
 
     // The user's act as requested, not the resulting state: re-consent clears the withdrawal
     // timestamp, so Preferences alone cannot show every withdrawal.
-    public string? BuildAuditPayload(Result<Guid> response, IIdentifierPseudonymizer pseudonymizer)
-        => JsonSerializer.Serialize(new Dictionary<string, bool> { ["enabled"] = Enabled });
+    public string? BuildAuditPayload(Result<NotificationConsentOutcome> response, IIdentifierPseudonymizer pseudonymizer)
+        => JsonSerializer.Serialize(new Dictionary<string, object>
+        {
+            ["enabled"] = Enabled,
+            ["mailsEnded"] = response.Value.MailsEnded
+                .Select(choice => JsonNamingPolicy.CamelCase.ConvertName(choice.ToString()))
+                .ToArray(),
+        });
 }
+
+/// <summary>The updated job seeker, and which mails about matches a withdrawal ended with it (ADR 0217).</summary>
+public sealed record NotificationConsentOutcome(Guid JobSeekerId, IReadOnlyList<MailChoice> MailsEnded);

@@ -6,15 +6,15 @@ import type { DigestCadence, JobSeekerProfileDto } from "@/lib/dto/me";
  * The welcome guide's matching and e-mail step: what it shows, and what the guide's save writes and
  * in what order (#2404, ADR 0204).
  *
- * The step asks for two consents, and neither is ever derived from the other. A control is written
+ * The step asks for the watch and for two mails. A mail turned on turns the watch on beside it, and the watch turned off
+ * takes the mails with it, both in view before anything is saved (ADR 0217). A control is written
  * only when it is shown and its draft differs from the ledger, so an untouched control never resets
  * a value another tab changed (ADR 0146).
  */
 export interface NoticeSettings {
   /** The background-match consent, row 7 of ADR 0144 D4. */
   readonly matchConsent: boolean;
-  /** The e-mail consent, row 21 of ADR 0144 D4. */
-  readonly mailConsent: boolean;
+  /** Each mail's switch is the consent to it (ADR 0217). `reportMail` is the matches in the report, every grade. */
   readonly topMatchMail: boolean;
   readonly reportMail: boolean;
   readonly cadence: DigestCadence;
@@ -25,7 +25,6 @@ export type NoticeControl = keyof NoticeSettings;
 /** The step's order. The chips, the alert and the plan read it. */
 export const NOTICE_CONTROLS = [
   "matchConsent",
-  "mailConsent",
   "topMatchMail",
   "reportMail",
   "cadence",
@@ -34,9 +33,8 @@ export const NOTICE_CONTROLS = [
 /** Each control's name, as a key in the `settings` namespace: one name on every surface. */
 export const NOTICE_LABEL_KEY = {
   matchConsent: "backgroundMatch.toggleLabel",
-  mailConsent: "notificationMailConsent.toggleLabel",
-  topMatchMail: "backgroundMatch.topMatchLabel",
-  reportMail: "reportMail.toggleLabel",
+  topMatchMail: "mailChoices.topDirect",
+  reportMail: "mailChoices.guideReport",
   cadence: "backgroundMatch.cadenceLabel",
 } as const satisfies Record<NoticeControl, string>;
 
@@ -54,39 +52,43 @@ export function persistedNoticesFromProfile(
   profile: Pick<
     JobSeekerProfileDto,
     | "backgroundMatchNotificationsEnabled"
-    | "notificationMailConsentEnabled"
     | "topMatchMailEnabled"
-    | "periodicReportMailEnabled"
+    | "topMatchReportMailEnabled"
+    | "strongMatchReportMailEnabled"
+    | "goodMatchReportMailEnabled"
     | "digestCadence"
   >,
 ): PersistedNotices {
   return {
     settings: {
       matchConsent: profile.backgroundMatchNotificationsEnabled,
-      mailConsent: profile.notificationMailConsentEnabled,
       topMatchMail: profile.topMatchMailEnabled,
-      reportMail: profile.periodicReportMailEnabled,
+      reportMail:
+        profile.topMatchReportMailEnabled || profile.strongMatchReportMailEnabled || profile.goodMatchReportMailEnabled,
       cadence: profile.digestCadence,
     },
   };
 }
 
-/** The consents are literally `true`: a condition on either does not compile. */
+/** A change to one control, with what follows from it: a mail turns the watch on, and the watch turned off takes the mails. */
+export function withNotice<K extends NoticeControl>(draft: NoticeSettings, control: K, value: NoticeSettings[K]): NoticeSettings {
+  const next = { ...draft, [control]: value };
+  if (control === "matchConsent" && value === false) return { ...next, topMatchMail: false, reportMail: false };
+  if ((control === "topMatchMail" || control === "reportMail") && value === true) return { ...next, matchConsent: true };
+  return next;
+}
+
+/** The consents are literally `true`: a condition on any of them does not compile. */
 export type NoticeVisibility = {
   readonly matchConsent: true;
-  readonly mailConsent: true;
-} & Readonly<Record<Exclude<NoticeControl, "matchConsent" | "mailConsent">, boolean>>;
+  readonly topMatchMail: true;
+  readonly reportMail: true;
+  readonly cadence: boolean;
+};
 
 /** Which controls the step renders. Granska and the plan read the same answer. */
 export function noticeVisibility(draft: NoticeSettings): NoticeVisibility {
-  const matchMails = draft.matchConsent && draft.mailConsent;
-  return {
-    matchConsent: true,
-    mailConsent: true,
-    topMatchMail: matchMails,
-    reportMail: matchMails,
-    cadence: matchMails && draft.reportMail,
-  };
+  return { matchConsent: true, topMatchMail: true, reportMail: true, cadence: draft.reportMail };
 }
 
 /** One notice write, typed by its control. */
@@ -102,18 +104,15 @@ export type SaveControl = SaveWrite["control"];
 const PHASES = ["withdraw", "setting", "grant"] as const;
 
 /**
- * Where a write goes in the save. A withdrawal is told from a grant by its own value. The report's "off" is one, since it
- * takes the consents to mail about followed companies and Branschbevakningar with it (ADR 0164). Its "on" gives none.
+ * Where a write goes in the save. A withdrawal is told from a grant by its own value.
  */
 function phaseOf(write: SaveWrite): (typeof PHASES)[number] {
   switch (write.control) {
     case "matchConsent":
-    case "mailConsent":
-      return write.value ? "grant" : "withdraw";
-    case "reportMail":
-      return write.value ? "setting" : "withdraw";
-    case "preferences":
     case "topMatchMail":
+    case "reportMail":
+      return write.value ? "grant" : "withdraw";
+    case "preferences":
     case "cadence":
       return "setting";
     default:

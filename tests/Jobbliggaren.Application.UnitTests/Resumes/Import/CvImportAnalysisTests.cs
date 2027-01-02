@@ -134,8 +134,7 @@ public class CvImportAnalysisTests
     [MemberData(nameof(CountedForms))]
     public async Task APersonnummerThatFurtherReadingsRepeat_IsCountedOnce(string form)
     {
-        Extracts(PdfPigOpenXmlCvTextExtractor.Extract(
-            DocxStoryFixture.Build(Counted[form].Body), CvFileKind.Docx, CancellationToken.None));
+        Extracts(DocxBothForms.Extract(DocxStoryFixture.Build(Counted[form].Body)));
         _segmenter.Segment(Arg.Any<string>(), Arg.Any<CvTextProvenance>()).Returns(new ResumeSegmentationResult(
             ParsedResumeContent.Empty, ResumeLanguage.Sv, ParseConfidence.FromSections([])));
 
@@ -282,7 +281,7 @@ public class CvImportAnalysisTests
     public async Task APersonnummerInAWordFile_IsSaidToStandOutsideTheText_OnlyWhenItDoes(string place)
     {
         var (body, parts, count, outside) = Placed[place];
-        Extracts(PdfPigOpenXmlCvTextExtractor.Extract(DocxStoryFixture.Build(body, parts), CvFileKind.Docx, CancellationToken.None));
+        Extracts(DocxBothForms.Extract(DocxStoryFixture.Build(body, parts)));
         _segmenter.Segment(Arg.Any<string>(), Arg.Any<CvTextProvenance>()).Returns(new ResumeSegmentationResult(
             ParsedResumeContent.Empty, ResumeLanguage.Sv, ParseConfidence.FromSections([])));
 

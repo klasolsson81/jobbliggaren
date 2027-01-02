@@ -2,7 +2,7 @@
 
 **Status:** Accepted · **Date:** 2026-12-15 · **Deciders:** `senior-cto-advisor` (the variant, the form of the boundary key, the routing; `docs/reviews/2026-12-15-2418-cto.md`), `dotnet-architect` (where the policy lives, the pins; `docs/reviews/2026-12-15-2418-precode-dotnet-architect.md`). Klas Olsson: nothing was put to him for this change (senior-cto-advisor, point 3), and his two open G0 questions stay ADR 0197's.
 **Amends:** nothing in substance. ADR 0079 (Fork C), ADR 0197 (the occupation boundary, G0 and *Run gates*) and ADR 0201 (*What survives this ADR*) each get a dated amendment section for what this one changes in them.
-**Amended:** 2026-12-24 (#2365): a title or a degree over 200 characters is not read. 2026-12-25 (#2420): published cost (a) is closed where the vocabulary knows the employer. Both by the dated sections at the end.
+**Amended:** 2026-12-24 (#2365): a title or a degree over 200 characters is not read. 2026-12-25 (#2420): published cost (a) is closed where the vocabulary knows the employer. 2026-12-27 (#2556): published cost (b) is narrowed to a role no vocabulary knows. All three by the dated sections at the end.
 **Related:** [#2418](https://github.com/klasolsson81/jobbliggaren/issues/2418) · [#2420](https://github.com/klasolsson81/jobbliggaren/issues/2420) (the segmenter swap, residual (a) below) · #2367 (ADR 0201) · #2365 · #2417 · #2213 · #1060 β-1 · #2353 D8 · ADR 0040 · ADR 0074 · ADR 0079 · ADR 0180 · ADR 0193 D5 · ADR 0197 · ADR 0201 · AGENTS.md §5 · CLAUDE.md §9.6
 **Measured against:** base `d0c4e04de` (`origin/main`, the head bound of ADR 0201 is in), taxonomy version 30, a Testcontainers Postgres 18 seeded by `TaxonomySnapshotSeeder`, and the branch's working tree before its first commit, so no head commit is named. All readings are of 2026-12-15, and every CV, employer, school, role and degree in them is invented.
 
@@ -269,6 +269,14 @@ The segmenter now reads "Exempel AB, Receptionist" with the role as the title (A
 - **What is left of (a)** is in that amendment's list. What reads worse than before is a role glued to its employer with no separator ("Säljare Exempel AB - Butik Syd") and a role that opens with the word "AB" ("AB montör, Exempel Cars").
 - **Cost (b) stands:** a line whose employer no vocabulary knows is not guessed.
 - **The policy is unchanged.** It is still fed Title and Degree only, its digest has not moved, and no occupation boundary is declared (ADR 0197).
+
+## Amendment 2026-12-27 (#2556) — published cost (b) is narrowed to a role no vocabulary knows
+
+"Exempel Cars - Testledare" is now read with "Testledare" as the title (ADR 0193, the last amendment of 2026-12-27). Cost (b) said that nothing in such a line decides which side is the role. The name of the employer does not, but the role does: it is the name of an occupation, the first name does not read as one, and no other job in the section is written with the role first.
+
+- **It stands** where no vocabulary knows the role either, and in the limits that amendment lists.
+- **What reads worse than before** is a job with no employer written, but two titles of which only the second is known ("Ansvarig för test - Säljare"): the second is then the title, and its group is proposed. A form of employment in front ("Praktikant - Säljare") is read as before.
+- **The policy is unchanged.** It is still fed Title and Degree only.
 
 ## References
 

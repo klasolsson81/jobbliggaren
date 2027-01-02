@@ -18,6 +18,7 @@ namespace Jobbliggaren.Application.UnitTests.Resumes.Parsing;
 /// stood right beside its period and no longer does is worse, whatever else is won. The counts say nothing about a layout that
 /// is not generated here, among others a middle dot elsewhere than in a job's header, an education in another form or a Word list.
 /// </summary>
+[Collection(DottedHeaderMeasurement.Name)]
 public class SentencesAboveAJobMeasurementTests
 {
     // Every CV, for the numbers in the ADR: 1. Here every 17th of the 136 080. Both answers stand below.
@@ -80,8 +81,8 @@ public class SentencesAboveAJobMeasurementTests
     {
         string[] every = [
             "CVs: 136080",
-            "right fields before: 344117",
-            "right fields now: 346035",
+            "right fields before: 345323",
+            "right fields now: 347241",
             "CVs with more right fields: 924",
             "CVs with a right field lost: 45",
             "CVs with a wrong field more: 293",
@@ -92,8 +93,8 @@ public class SentencesAboveAJobMeasurementTests
         ];
         string[] every17th = [
             "CVs: 8005",
-            "right fields before: 20229",
-            "right fields now: 20340",
+            "right fields before: 20306",
+            "right fields now: 20417",
             "CVs with more right fields: 50",
             "CVs with a right field lost: 3",
             "CVs with a wrong field more: 10",

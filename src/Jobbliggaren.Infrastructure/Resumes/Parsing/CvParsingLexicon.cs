@@ -32,6 +32,7 @@ internal sealed record CvParsingLexiconData(
     FrozenSet<string> WorkplacePrepositions,
     FrozenSet<string> RegionCodeForms,
     FrozenSet<string> UnitEndings,
+    FrozenSet<string> EmploymentForms,
     FrozenSet<string> SchoolSuffixes,
     FrozenSet<string> SchoolEndings,
     FrozenSet<string> StudyEndings,
@@ -111,6 +112,14 @@ internal sealed record CvParsingLexiconData(
 
     /// <summary>Is this word, in any casing, one that joins a role to its workplace ("via", #2574)?</summary>
     internal bool IsWorkplacePreposition(string word) => WorkplacePrepositions.Contains(word.ToLowerInvariant());
+
+    /// <summary>
+    /// Does this field open with a word, in any casing, for how a person was employed or at what level ("Praktikant",
+    /// "Sommarjobb 2019", "Vikarie/timanställd", #2556)? Such a field names no employer.
+    /// </summary>
+    internal bool OpensWithAnEmploymentForm(string field) =>
+        CvParsingLexiconLoader.OrganisationWords(field) is [var first, ..]
+        && EmploymentForms.Contains(first.Split('/')[0].TrimEnd(':', '.', ',').ToLowerInvariant());
 
     /// <summary>Is this field, whole, one of the organisations listed by name, the regions (#2574)?</summary>
     internal bool IsRegionName(string field) =>
@@ -399,6 +408,7 @@ internal static partial class CvParsingLexiconLoader
             LoadFieldWords(file, "workplacePrepositions", file.HeaderOrder?.WorkplacePrepositions, IsLowerCase),
             LoadFieldWords(file, "regionCodeForms", file.HeaderOrder?.RegionCodeForms, suffixes.Contains),
             LoadFieldWords(file, "unitEndings", file.HeaderOrder?.UnitEndings, IsLowerCase),
+            LoadFieldWords(file, "employmentForms", file.HeaderOrder?.EmploymentForms, IsLowerCase),
             LoadFieldWords(file, "schoolForms.suffixes", file.SchoolForms?.Suffixes, IsLowerCase),
             LoadFieldWords(file, "schoolForms.endings", file.SchoolForms?.Endings, IsLowerCase),
             LoadFieldWords(file, "schoolForms.studyEndings", file.SchoolForms?.StudyEndings, IsLowerCase),
@@ -721,7 +731,7 @@ internal static partial class CvParsingLexiconLoader
     private sealed record OrganisationFormsFile(string[]? Suffixes, string[]? Prefixes, string[]? Names);
 
     private sealed record HeaderOrderFile(
-        string[]? WorkplacePrepositions, string[]? RegionCodeForms, string[]? UnitEndings);
+        string[]? WorkplacePrepositions, string[]? RegionCodeForms, string[]? UnitEndings, string[]? EmploymentForms);
 
     private sealed record SchoolFormsFile(
         string[]? Suffixes, string[]? Endings, string[]? StudyEndings, string[]? SubjectPrepositions);

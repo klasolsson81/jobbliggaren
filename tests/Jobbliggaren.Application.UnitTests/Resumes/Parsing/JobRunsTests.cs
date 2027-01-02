@@ -121,6 +121,14 @@ public class JobRunsTests
     [InlineData("Säljare/kassör m.m. / Prov AB / Customer support / 2017 – 2020")]
     [InlineData("Vikarierande butiksbiträde m.m. / Prov AB / Customer support / 2017 – 2020")]
     [InlineData("SQE Supplier Quality Engineer, test m.m. / Prov AB / Customer support / 2017 – 2020")]
+    [InlineData("SQE Supplier Quality Engineer m.m. / Prov AB / Customer support / 2017 – 2020")]
+    [InlineData("Säkerhetsrådgivare för transport av farligt gods m.m. / Prov AB / Customer support / 2017 – 2020")]
+    [InlineData("2019 Chief Information Security Officer. / Prov AB / Customer support / 2017 – 2020")]
+    [InlineData("Bitr. rektor m.m. / Prov AB / Customer support / 2017 – 2020")]
+    [InlineData("Förare i växlingstjänst m.m. / Prov AB / Customer support / 2017 – 2020")]
+    [InlineData("Avsynare, betongvaror m.m. / Prov AB / Customer support / 2017 – 2020")]
+    [InlineData("Avsynare, betongvaror, m.m. / Prov AB / Customer support / 2017 – 2020")]
+    [InlineData("Butiksbiträde, kund\ufffetjänst m.m. / Prov AB / Customer support / 2017 – 2020")]
     [InlineData("Testledare med tio års erfarenhet. / Testledare / Prov AB / 2017 – 2020")]
     public void Segment_ALineThatOpensWithAnOccupationAndEndsInAFullStop_IsReadAsBefore(string body) => ShouldReadAsBefore(body);
 
@@ -199,6 +207,7 @@ public class JobRunsTests
     [InlineData("Ledde testarbetet. / Testledare / Prov AB / Göteborg / 2017 – 2020")]
     [InlineData("Ledde testarbetet. / Testledare / Prov AB 2017 – 2020")]
     [InlineData("Ledde testarbetet. / Testledare 2017 – 2020 / Prov AB")]
+    [InlineData("Ledde testarbetet. / Testledare / 2017 – 2020 / Prov AB")]
     [InlineData("Ledde testarbetet. / 2017 – 2020 / Testledare / Prov AB")]
     [InlineData("Ledde testarbetet. / Testledare / Prov AB / 2017")]
     [InlineData("Ledde testarbetet. / Testledare / Prov AB")]
@@ -222,7 +231,7 @@ public class JobRunsTests
     // is without the sentence.
     [Theory]
     [InlineData("Prov AB / Testledare / 2017 – 2020 / Testade system / Butiksbiträde / 2014 – 2017",
-        "Testledare | Prov AB | 2017 – 2020 | - ## Testade system | Butiksbiträde | 2014 – 2017 | -")]
+        "Testledare | Prov AB | 2017 – 2020 | - ## Butiksbiträde | Testade system | 2014 – 2017 | -")]
     [InlineData("Testledare / Prov AB / 2017 – 2020 / Butiksbiträde / Butik Exempel AB / Stockholm / 2014 – 2017",
         "Testledare | Prov AB | 2017 – 2020 | Butiksbiträde ## Butik Exempel AB | Stockholm | 2014 – 2017 | -")]
     [InlineData("Testledare / Prov AB / 2017 – 2020 / Testade system / Föräldraledig / 2014 – 2017",
@@ -231,6 +240,8 @@ public class JobRunsTests
         "Testledare | Prov AB | 2017 – 2020 | Butiksbiträde, Butik Exempel AB 2014 – 2017 / Tog betalt.")]
     [InlineData("Testledare / Prov AB / 2017 – 2020 / Butiksbiträde, Butik Exempel AB / (2014 – 2017)",
         "Testledare | Prov AB | 2017 – 2020 | Butiksbiträde, Butik Exempel AB / (2014 – 2017)")]
+    [InlineData("Testledare / Prov AB / 2017 – 2020 / Butiksbiträde / Butik Exempel AB / Sommaren 2014",
+        "Testledare | Prov AB | 2017 – 2020 | Butiksbiträde / Butik Exempel AB / Sommaren 2014")]
     public void Segment_ASentenceAboveJobsInTwoForms_ReadsTheLaterOneAsWithoutTheSentence_AcceptedAndKnown(string jobs, string read)
     {
         Jobs($"Ledde testarbetet. / {jobs}").ShouldBe(read);
@@ -279,6 +290,18 @@ public class JobRunsTests
     [InlineData("Exempels universitet. / Testledare / Prov AB / 2017 – 2020", "Testledare | Prov AB")]
     public void Segment_AnUnknownTitleOrAnEmployerWithAFullStopAboveAKnownRoleAndEmployer_IsTakenOff_AcceptedAndKnown(
         string body, string names) => Jobs(body).ShouldBe($"{names} | 2017 – 2020 | -");
+
+    // Accepted and known (ADR 0193): the second job has no title and a text too long to keep as a line of its own, so it
+    // holds the CV back. So it does without the sentence.
+    [Fact]
+    public void Segment_ALaterJobWithNoRoleAndAVeryLongParagraph_IsCutFromTheFirst_AcceptedAndKnown()
+    {
+        var paragraph = string.Join(' ', Enumerable.Repeat("Tog betalt och fyllde på varor", 70));
+        var jobs = $"Testledare / Prov AB / 2017 – 2020 / Testade system. / Butik Exempel AB, Malmö / 2014 – 2017 / {paragraph}";
+
+        Jobs($"Ledde testarbetet. / {jobs}").ShouldBe($"{Job} ## - | Butik Exempel AB, Malmö | 2014 – 2017 | {paragraph}");
+        Jobs(jobs).ShouldBe(Jobs($"Ledde testarbetet. / {jobs}"));
+    }
 
     // Accepted and known (ADR 0193): the period was that of the line above it, and "Nuvarande" and "Sommaren 14" are no dates
     // the rule sees.

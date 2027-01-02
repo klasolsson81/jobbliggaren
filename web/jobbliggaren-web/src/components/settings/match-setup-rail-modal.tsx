@@ -67,10 +67,8 @@ import {
 } from "@/lib/actions/match-preferences";
 import {
   updateDigestCadenceAction,
-  updatePeriodicReportMailAction,
   updateNotificationConsentAction,
-  updateNotificationMailConsentAction,
-  updateTopMatchMailAction,
+  updateMailChoicesAction,
 } from "@/lib/actions/me";
 import type { ActionResult } from "@/lib/actions/_action-result";
 import { assertNever } from "@/lib/dto/_helpers";
@@ -83,6 +81,7 @@ import {
   NOTICE_LABEL_KEY,
   failureOf,
   noticeVisibility,
+  withNotice,
   openLedger,
   planSave,
   runSave,
@@ -464,7 +463,7 @@ export function MatchSetupRailModal({
   const formerCount = draftEmployment.length;
 
   function setNotice<K extends keyof NoticeSettings>(control: K, value: NoticeSettings[K]) {
-    setDraftNotices((prev) => ({ ...prev, [control]: value }));
+    setDraftNotices((prev) => withNotice(prev, control, value));
   }
 
   function noticeValue(control: NoticeControl): string {
@@ -695,7 +694,7 @@ export function MatchSetupRailModal({
       const run = await runSave(plan, (write) =>
         write.control === "preferences"
           ? updateMatchPreferencesAction(preferences)
-          : sendNoticeWrite(write, tSettings("notificationMailConsent.textVersion")),
+          : sendNoticeWrite(write),
       );
       setLedger((prev) => settle(prev, run));
       // A page from a previous build: the document is being replaced (ADR 0148 D8), so no alert.
@@ -842,11 +841,9 @@ export function MatchSetupRailModal({
             ? t("rail.meta.allaFormer")
             : t("rail.meta.ejIfyllt");
       case STEP_MATCHNING_EPOST:
-        // The two consents and nothing else: a state, never a promise of mail.
         if (draftNotices.matchConsent) {
-          return draftNotices.mailConsent ? t("rail.meta.badaPa") : t("rail.meta.matchningPa");
+          return draftNotices.topMatchMail || draftNotices.reportMail ? t("rail.meta.badaPa") : t("rail.meta.matchningPa");
         }
-        if (draftNotices.mailConsent) return t("rail.meta.epostPa");
         return passed ? t("rail.meta.badaAv") : t("rail.meta.ejIfyllt");
       case STEP_GRANSKA:
         return saved ? t("rail.meta.sparad") : t("rail.meta.aterstar");
@@ -1547,19 +1544,21 @@ function BusyLabel({
 }
 
 /**
- * Each notice write goes through its own existing server action: one PUT per control (ADR 0164 D5). The e-mail consent
- * carries the version of the text the guide showed (#1665).
+ * Each notice write goes through its own server action. The watch's text stands beside the mails in the step, and a mail
+ * turns the watch's switch on, so a yes to a mail covers the watch (ADR 0217).
  */
-function sendNoticeWrite(write: NoticeWrite, mailConsentTextVersion: string): Promise<ActionResult> {
+function sendNoticeWrite(write: NoticeWrite): Promise<ActionResult> {
   switch (write.control) {
     case "matchConsent":
       return updateNotificationConsentAction({ enabled: write.value });
-    case "mailConsent":
-      return updateNotificationMailConsentAction({ enabled: write.value, textVersion: mailConsentTextVersion });
     case "topMatchMail":
-      return updateTopMatchMailAction({ enabled: write.value });
+      return updateMailChoicesAction({ mails: ["topMatch"], enabled: write.value, grantsWatch: write.value });
     case "reportMail":
-      return updatePeriodicReportMailAction({ enabled: write.value });
+      return updateMailChoicesAction({
+        mails: ["topMatchInReport", "strongMatchInReport", "goodMatchInReport"],
+        enabled: write.value,
+        grantsWatch: write.value,
+      });
     case "cadence":
       return updateDigestCadenceAction({ cadence: write.value });
     default:

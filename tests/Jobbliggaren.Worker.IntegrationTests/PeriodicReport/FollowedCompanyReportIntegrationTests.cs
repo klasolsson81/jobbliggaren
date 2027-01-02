@@ -55,7 +55,7 @@ public sealed class FollowedCompanyReportIntegrationTests(WorkerTestFixture fixt
     [Fact]
     public async Task RunAsync_WithoutTheFollowConsent_NothingIsMailed_AndTheHitStaysPending()
     {
-        // The scan writes a hit for every follower, whatever the e-mail consent says (7C).
+        // The scan writes a hit for every follower, whatever the choice of the mail says (7C).
         var ct = TestContext.Current.CancellationToken;
         var userId = await SeedWeeklyUserAsync(followConsent: false, ct);
         var (jobAdId, watchId) = await SeedAdAndWatchAsync(userId, ct);
@@ -196,7 +196,7 @@ public sealed class FollowedCompanyReportIntegrationTests(WorkerTestFixture fixt
         (await StatusOfAsync(userId, unseenAdId, unseenWatchId, ct)).ShouldBe(FollowedCompanyAdHitStatus.Sent);
     }
 
-    // Hits exist before the e-mail consent does, because the scan writes them for every follower. A late opt-in mails
+    // Hits exist before the mail is turned on, because the scan writes them for every follower. A late opt-in mails
     // none of them (#1665), and of what is found after it, not what is already opened in the app (M-E6). The bound is
     // read from the jsonb column in SQL, in the query for the recipients too: the first user has nothing found after it.
     [Fact]
@@ -377,11 +377,9 @@ public sealed class FollowedCompanyReportIntegrationTests(WorkerTestFixture fixt
 
         var jobSeeker = JobSeeker.Register(userId, TermsAcceptance.AcceptCurrent(clock), clock).Value;
         jobSeeker.SetDigestCadence(cadence, clock);
-        jobSeeker.UpdateNotificationMailConsent(enabled: true, clock);
         // Before the hits, which are stored at Now: only what is found after the consent is mailed.
         if (followConsent)
-            jobSeeker.UpdateFollowedCompanyNotificationConsent(enabled: true, new FixedClock(Now.AddDays(-1)))
-                .IsSuccess.ShouldBeTrue();
+            jobSeeker.SetMail(MailChoice.FollowedCompany, on: true, new FixedClock(Now.AddDays(-1)));
 
         db.JobSeekers.Add(jobSeeker);
         await db.SaveChangesAsync(ct);
@@ -455,7 +453,7 @@ public sealed class FollowedCompanyReportIntegrationTests(WorkerTestFixture fixt
         using var scope = _fixture.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var seeker = await db.JobSeekers.SingleAsync(js => js.UserId == userId, ct);
-        seeker.UpdateFollowedCompanyNotificationConsent(enabled: true, new FixedClock(at)).IsSuccess.ShouldBeTrue();
+        seeker.SetMail(MailChoice.FollowedCompany, on: true, new FixedClock(at));
         await db.SaveChangesAsync(ct);
     }
 

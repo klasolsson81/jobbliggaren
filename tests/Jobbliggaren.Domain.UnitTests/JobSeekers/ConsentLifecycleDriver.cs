@@ -31,30 +31,39 @@ public static class ConsentLifecycleDriver
         setConsent(true, Later(fromHour + 2));
     }
 
-    public static void Apply(
-        Lifecycle lifecycle, Func<bool, IDateTimeProvider, WatchMailConsentsWithdrawn> setConsent, int fromHour) =>
-        Apply(lifecycle, (enabled, clock) => { setConsent(enabled, clock); }, fromHour);
+    public static void ApplyWatch(this JobSeeker seeker, Lifecycle lifecycle, int fromHour) =>
+        Apply(lifecycle, (enabled, clock) => seeker.UpdateNotificationConsent(enabled, clock), fromHour);
 
-    public static void Apply(Lifecycle lifecycle, Func<bool, IDateTimeProvider, Result> setConsent, int fromHour) =>
-        Apply(lifecycle, (enabled, clock) => { setConsent(enabled, clock).IsSuccess.ShouldBeTrue(); }, fromHour);
+    /// <summary>One mail over its lifecycle. The watch must already be on for a mail about matches.</summary>
+    public static void ApplyMail(this JobSeeker seeker, MailChoice choice, Lifecycle lifecycle, int fromHour) =>
+        Apply(lifecycle, (on, clock) => seeker.SetMail(choice, on, clock), fromHour);
 
-    /// <summary>
-    /// The e-mail consent over its lifecycle and, while it stands, the two consents that work only through the report
-    /// over theirs. Neither can be given without the e-mail consent, and its withdrawal comes last and ends them.
-    /// It takes seven hours.
-    /// </summary>
-    public static void ApplyMailAndWatchConsents(
-        JobSeeker seeker, Lifecycle mail, Lifecycle followedCompany, Lifecycle criterionAd, int fromHour)
+    public static void SetMail(this JobSeeker seeker, MailChoice choice, bool on, IDateTimeProvider clock)
     {
-        if (mail == Lifecycle.NeverGranted)
-            return;
-
-        Apply(mail == Lifecycle.Withdrawn ? Lifecycle.Granted : mail, seeker.UpdateNotificationMailConsent, fromHour);
-        Apply(followedCompany, seeker.UpdateFollowedCompanyNotificationConsent, fromHour + 3);
-        Apply(criterionAd, seeker.UpdateCriterionAdMailConsent, fromHour + 3);
-        if (mail == Lifecycle.Withdrawn)
-            seeker.UpdateNotificationMailConsent(enabled: false, Later(fromHour + 6));
+        if (on)
+            seeker.TurnMailOn([choice], grantsWatch: false, clock).IsSuccess.ShouldBeTrue();
+        else
+            seeker.TurnMailOff([choice], clock);
     }
+
+    /// <summary>The three stored values of one mail.</summary>
+    public static (bool Enabled, DateTimeOffset? At, DateTimeOffset? WithdrawnAt) Mail(
+        this Preferences prefs, MailChoice choice) => choice switch
+        {
+            MailChoice.TopMatch => (prefs.TopMatchMailEnabled, prefs.TopMatchMailAt, prefs.TopMatchMailWithdrawnAt),
+            MailChoice.TopMatchInReport =>
+                (prefs.TopMatchReportMailEnabled, prefs.TopMatchReportMailAt, prefs.TopMatchReportMailWithdrawnAt),
+            MailChoice.StrongMatchInReport =>
+                (prefs.StrongMatchReportMailEnabled, prefs.StrongMatchReportMailAt, prefs.StrongMatchReportMailWithdrawnAt),
+            MailChoice.GoodMatchInReport =>
+                (prefs.GoodMatchReportMailEnabled, prefs.GoodMatchReportMailAt, prefs.GoodMatchReportMailWithdrawnAt),
+            MailChoice.FollowedCompany =>
+                (prefs.FollowedCompanyNotificationsEnabled, prefs.FollowedCompanyNotificationConsentAt,
+                    prefs.FollowedCompanyNotificationConsentWithdrawnAt),
+            MailChoice.CriterionAds =>
+                (prefs.CriterionAdMailConsentEnabled, prefs.CriterionAdMailConsentAt, prefs.CriterionAdMailConsentWithdrawnAt),
+            _ => throw new ArgumentOutOfRangeException(nameof(choice), choice, null),
+        };
 
     private static FakeDateTimeProvider Later(int hours) =>
         FakeDateTimeProvider.At(FakeDateTimeProvider.Default.UtcNow.AddHours(hours));

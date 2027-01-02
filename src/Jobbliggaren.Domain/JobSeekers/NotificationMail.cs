@@ -3,10 +3,8 @@ using Jobbliggaren.Domain.Common;
 namespace Jobbliggaren.Domain.JobSeekers;
 
 /// <summary>
-/// Whether a notification mail may be sent to a job seeker (ADR 0164, #2413): its purpose consent, the e-mail
-/// consent, and the pauses of the mail and of the part of it. Both consents are held by reference to <see cref="NotificationConsent"/>,
-/// never copied, and the e-mail consent is part of every gate, so no sender can check one half of the condition and
-/// no mail type can be given a gate without it.
+/// Whether a notification mail may be sent to a job seeker (ADR 0217): every consent the mail needs. They are conjoined
+/// here and nowhere else, so no sender can check one half of the condition.
 /// <para>
 /// A consent says nothing about whether the account still exists. Apply the gate to the
 /// <see cref="JobSeeker"/> set, whose query filter excludes a soft-deleted account.
@@ -14,88 +12,66 @@ namespace Jobbliggaren.Domain.JobSeekers;
 /// </summary>
 public sealed class NotificationMailGate
 {
-    private static Specification<JobSeeker> MailConsent => NotificationConsent.NotificationMail;
+    private readonly IReadOnlyList<Specification<JobSeeker>> _consents;
 
-    private readonly Specification<JobSeeker> _consent;
-    private readonly IReadOnlyList<Specification<JobSeeker>> _switchesOn;
-
-    internal NotificationMailGate(Specification<JobSeeker> consent, params Specification<JobSeeker>[] switchesOn)
-    {
-        _consent = consent;
-        _switchesOn = switchesOn;
-    }
+    internal NotificationMailGate(params Specification<JobSeeker>[] consents) => _consents = consents;
 
     /// <summary>
     /// The query form: each part is its own <c>Where</c>, so nothing is rewritten and every part translates
     /// as it does on its own.
     /// </summary>
-    public IQueryable<JobSeeker> Apply(IQueryable<JobSeeker> seekers)
-    {
-        var gated = seekers.Where(_consent.Criteria).Where(MailConsent.Criteria);
-        return _switchesOn.Aggregate(gated, (admitted, switchOn) => admitted.Where(switchOn.Criteria));
-    }
+    public IQueryable<JobSeeker> Apply(IQueryable<JobSeeker> seekers) =>
+        _consents.Aggregate(seekers, (admitted, consent) => admitted.Where(consent.Criteria));
 
-    public bool IsSatisfiedBy(JobSeeker seeker) =>
-        _consent.IsSatisfiedBy(seeker)
-        && MailConsent.IsSatisfiedBy(seeker)
-        && _switchesOn.All(switchOn => switchOn.IsSatisfiedBy(seeker));
+    public bool IsSatisfiedBy(JobSeeker seeker) => _consents.All(consent => consent.IsSatisfiedBy(seeker));
 }
 
-/// <summary>The gate of each notification mail (ADR 0164, #2413). Every gate also requires the e-mail consent.</summary>
+/// <summary>
+/// The gate of each notification mail (ADR 0217): the user's own choice of that mail and, for matches, the background-match
+/// consent. Every gate admits the recipient, not the rows: only what was stored after the choice was made may be mailed.
+/// </summary>
 public static class NotificationMail
 {
-    /// <summary>The Toppmatch mail: the background-match consent and the Toppmatch mail switched on.</summary>
+    /// <summary>The Toppmatch mail. Its lower bound is <see cref="Preferences.TopMatchMailAt"/>.</summary>
     public static NotificationMailGate TopMatch { get; } = new(
         NotificationConsent.BackgroundMatch,
-        new Specification<JobSeeker>(seeker => seeker.Preferences.TopMatchMailOffAt == null));
+        new Specification<JobSeeker>(seeker =>
+            seeker.Preferences.TopMatchMailEnabled
+            && seeker.Preferences.TopMatchMailWithdrawnAt == null));
 
     /// <summary>
-    /// The periodic report is switched on (#1665). One part, held by the gate of every section and grade, so a report that
-    /// is off sends nothing. The match choices under it keep their values. The consents of <see cref="FollowedCompany"/> and
-    /// <see cref="CriterionAds"/> are withdrawn when it is turned off (ADR 0164), and their gates still ask.
-    /// </summary>
-    private static Specification<JobSeeker> ReportOn { get; } =
-        new(seeker => seeker.Preferences.PeriodicReportMailOffAt == null);
-
-    /// <summary>
-    /// The Top matches of the report (#1665): the background-match consent, the report on and the user's own choice to have
-    /// them listed, whether or not the Toppmatch mail is on. It admits the recipient, not the matches: one that the
-    /// Toppmatch mail has not sent may be listed only if it was stored after <see cref="Preferences.TopMatchReportMailAt"/>.
+    /// The Top matches of the report, whether or not the Toppmatch mail is on. One that the Toppmatch mail has not sent may
+    /// be listed only if it was stored after <see cref="Preferences.TopMatchReportMailAt"/>.
     /// </summary>
     public static NotificationMailGate TopMatchReport { get; } = new(
         NotificationConsent.BackgroundMatch,
-        ReportOn,
         new Specification<JobSeeker>(seeker =>
             seeker.Preferences.TopMatchReportMailEnabled
             && seeker.Preferences.TopMatchReportMailWithdrawnAt == null));
 
-    /// <summary>The Strong matches of the report: the background-match consent, the report on and the Strong ones on.</summary>
+    /// <summary>The Strong matches of the report. Its lower bound is <see cref="Preferences.StrongMatchReportMailAt"/>.</summary>
     public static NotificationMailGate StrongMatchReport { get; } = new(
         NotificationConsent.BackgroundMatch,
-        ReportOn,
-        new Specification<JobSeeker>(seeker => seeker.Preferences.MatchSummaryMailOffAt == null));
+        new Specification<JobSeeker>(seeker =>
+            seeker.Preferences.StrongMatchReportMailEnabled
+            && seeker.Preferences.StrongMatchReportMailWithdrawnAt == null));
 
-    /// <summary>
-    /// The Good matches of the report (#1665): the background-match consent, the report on and the user's own choice to
-    /// have them listed, whether or not the Strong ones are on. It admits the recipient, not the matches: only one stored
-    /// after <see cref="Preferences.GoodMatchReportMailAt"/> may be listed.
-    /// </summary>
+    /// <summary>The Good matches of the report. Its lower bound is <see cref="Preferences.GoodMatchReportMailAt"/>.</summary>
     public static NotificationMailGate GoodMatchReport { get; } = new(
         NotificationConsent.BackgroundMatch,
-        ReportOn,
         new Specification<JobSeeker>(seeker =>
             seeker.Preferences.GoodMatchReportMailEnabled
             && seeker.Preferences.GoodMatchReportMailWithdrawnAt == null));
 
     /// <summary>
-    /// New ads from the companies the user follows: their own consent, and the report on. It admits the recipient, not
-    /// the hits: only a hit written after <see cref="Preferences.FollowedCompanyNotificationConsentAt"/> may be mailed.
+    /// New ads from the companies the user follows. Its lower bound is
+    /// <see cref="Preferences.FollowedCompanyNotificationConsentAt"/>.
     /// </summary>
-    public static NotificationMailGate FollowedCompany { get; } = new(NotificationConsent.FollowedCompany, ReportOn);
+    public static NotificationMailGate FollowedCompany { get; } = new(NotificationConsent.FollowedCompany);
 
     /// <summary>
-    /// New ads from the user's Branschbevakningar (#1665): their own consent, and the report on. It admits the
-    /// recipient, not the hits: only a hit written after <see cref="Preferences.CriterionAdMailConsentAt"/> may be mailed.
+    /// New ads from the user's Branschbevakningar (#1665). Its lower bound is
+    /// <see cref="Preferences.CriterionAdMailConsentAt"/>.
     /// </summary>
-    public static NotificationMailGate CriterionAds { get; } = new(NotificationConsent.CriterionAdMail, ReportOn);
+    public static NotificationMailGate CriterionAds { get; } = new(NotificationConsent.CriterionAdMail);
 }

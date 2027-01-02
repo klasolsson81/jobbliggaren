@@ -177,3 +177,7 @@ revalidation that does not read the list again, and its home is [#1705](https://
   was given rests on both surfaces rendering one pinned text, and on the tests of both.
 - **A hung write keeps the guide locked.** The writes set no deadline of their own; reloading the page is a way out.
 - When a write is saved and its answer is lost, the alert still says "inte sparat". The next save that shows the control writes it again (D4).
+
+## Amendment 2027-01-02 (#1665) — the step has the watch and two mails
+
+[ADR 0217](./0217-each-notification-mail-is-one-switch-and-one-consent-a-match-mail-gives-the-watch-it-needs-and-the-watch-ends-it.md): "Få e-postnotiser" is gone from the step. "Toppmatchningar direkt" and "Matchningar i rapporten" always show. Turning one on turns the watch on beside it, and turning the watch off takes both with it, in view before anything is saved. "Matchningar i rapporten" turns on Top, Strong and Good matches.

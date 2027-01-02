@@ -7,205 +7,102 @@ using static Jobbliggaren.Domain.UnitTests.JobSeekers.ConsentLifecycleDriver;
 namespace Jobbliggaren.Domain.UnitTests.JobSeekers;
 
 /// <summary>
-/// The six mail gates (ADR 0164, #2413, #1665) over every state the aggregate's own methods produce: the four consent
-/// lifecycles × both mail-type switches × the report's own switch. A gate admits a seeker exactly when its own purpose
-/// consent and the e-mail consent are granted, its own switch is on where it has one, and, for every gate but Toppmatch,
-/// the report is on; it reads no other dimension. The query
-/// form and the instance form agree in LINQ to objects.
+/// The six mail gates (ADR 0217) over every state the aggregate's own methods produce for a mail and the watch. A gate
+/// admits a seeker exactly when its own mail is on and, for a mail about matches, the watch is on. It reads no other mail.
+/// The query form and the instance form agree in LINQ to objects.
 /// </summary>
 public class NotificationMailTests
 {
     private static readonly FakeDateTimeProvider BaseClock = FakeDateTimeProvider.Default;
 
-    private static readonly bool[] OnOrOff = [true, false];
-
-    public static TheoryData<Lifecycle, Lifecycle, Lifecycle, bool, bool> EveryProducibleState()
+    private static readonly Dictionary<MailChoice, NotificationMailGate> Gates = new()
     {
-        var states = new TheoryData<Lifecycle, Lifecycle, Lifecycle, bool, bool>();
-        foreach (var matchConsent in Enum.GetValues<Lifecycle>())
-            foreach (var followConsent in Enum.GetValues<Lifecycle>())
-                foreach (var mailConsent in Enum.GetValues<Lifecycle>())
-                    foreach (var topMatchMailOn in OnOrOff)
-                        foreach (var matchSummaryMailOn in OnOrOff)
-                            states.Add(matchConsent, followConsent, mailConsent, topMatchMailOn, matchSummaryMailOn);
+        [MailChoice.TopMatch] = NotificationMail.TopMatch,
+        [MailChoice.TopMatchInReport] = NotificationMail.TopMatchReport,
+        [MailChoice.StrongMatchInReport] = NotificationMail.StrongMatchReport,
+        [MailChoice.GoodMatchInReport] = NotificationMail.GoodMatchReport,
+        [MailChoice.FollowedCompany] = NotificationMail.FollowedCompany,
+        [MailChoice.CriterionAds] = NotificationMail.CriterionAds,
+    };
+
+    // A gate added later is found by reflection, and a mail added later by its enum, so neither passes unseen.
+    [Fact]
+    public void EveryMailHasOneGateAndEveryGateOneMail()
+    {
+        Gates.Keys.ShouldBe(Enum.GetValues<MailChoice>(), ignoreOrder: true);
+        typeof(NotificationMail).GetProperties(BindingFlags.Public | BindingFlags.Static)
+            .Where(property => property.PropertyType == typeof(NotificationMailGate))
+            .Select(property => (NotificationMailGate)property.GetValue(null)!)
+            .ShouldBe(Gates.Values, ignoreOrder: true);
+        typeof(NotificationMail).GetFields(BindingFlags.Public | BindingFlags.Static)
+            .ShouldNotContain(field => field.FieldType == typeof(NotificationMailGate));
+    }
+
+    public static TheoryData<MailChoice, Lifecycle, bool> EveryMailOverItsLifecycle()
+    {
+        var states = new TheoryData<MailChoice, Lifecycle, bool>();
+        foreach (var mail in Enum.GetValues<MailChoice>())
+            foreach (var lifecycle in Enum.GetValues<Lifecycle>())
+                foreach (var othersOn in new[] { true, false })
+                    states.Add(mail, lifecycle, othersOn);
         return states;
     }
 
     [Theory]
-    [MemberData(nameof(EveryProducibleState))]
-    public void TopMatch_OverEveryProducibleState_AdmitsExactlyWhenMatchConsentMailConsentAndTopMatchMailAreOn(
-        Lifecycle matchConsent, Lifecycle followConsent, Lifecycle mailConsent, bool topMatchMailOn, bool matchSummaryMailOn)
+    [MemberData(nameof(EveryMailOverItsLifecycle))]
+    public void AGate_WithTheWatchOn_AdmitsExactlyWhenItsOwnMailIsOn(MailChoice mail, Lifecycle lifecycle, bool othersOn)
     {
-        ShouldAdmit(NotificationMail.TopMatch,
-            Granted(matchConsent) && Granted(mailConsent) && topMatchMailOn,
-            matchConsent, followConsent, mailConsent, topMatchMailOn, matchSummaryMailOn);
+        var seeker = NewSeeker();
+        seeker.ApplyWatch(Lifecycle.Granted, fromHour: 1);
+        foreach (var other in Enum.GetValues<MailChoice>().Where(other => othersOn && other != mail))
+            seeker.SetMail(other, on: true, Later(2));
+        seeker.ApplyMail(mail, lifecycle, fromHour: 3);
+
+        foreach (var (choice, gate) in Gates)
+            ShouldAdmit(gate, seeker, choice == mail ? Granted(lifecycle) : othersOn);
     }
 
     [Theory]
-    [MemberData(nameof(EveryProducibleState))]
-    public void StrongMatchReport_OverEveryProducibleState_AdmitsExactlyWhenMatchConsentMailConsentAndItsSwitchAreOn(
-        Lifecycle matchConsent, Lifecycle followConsent, Lifecycle mailConsent, bool topMatchMailOn, bool matchSummaryMailOn)
+    [InlineData(Lifecycle.NeverGranted)]
+    [InlineData(Lifecycle.Granted)]
+    [InlineData(Lifecycle.Withdrawn)]
+    [InlineData(Lifecycle.GrantedAgain)]
+    public void TheGates_OverTheWatchsLifecycle_NeedItForMatchesAlone(Lifecycle watch)
     {
-        ShouldAdmit(NotificationMail.StrongMatchReport,
-            Granted(matchConsent) && Granted(mailConsent) && matchSummaryMailOn,
-            matchConsent, followConsent, mailConsent, topMatchMailOn, matchSummaryMailOn);
+        var seeker = NewSeeker();
+        seeker.ApplyWatch(watch, fromHour: 1);
+        foreach (var mail in Enum.GetValues<MailChoice>())
+            if (Granted(watch) || !MailChoices.OfMatches.Contains(mail))
+                seeker.SetMail(mail, on: true, Later(5));
+
+        foreach (var (mail, gate) in Gates)
+            ShouldAdmit(gate, seeker, Granted(watch) || !MailChoices.OfMatches.Contains(mail));
     }
 
-    [Theory]
-    [MemberData(nameof(EveryProducibleState))]
-    public void FollowedCompany_OverEveryProducibleState_AdmitsExactlyWhenFollowConsentAndMailConsentAreOn(
-        Lifecycle matchConsent, Lifecycle followConsent, Lifecycle mailConsent, bool topMatchMailOn, bool matchSummaryMailOn)
-    {
-        ShouldAdmit(NotificationMail.FollowedCompany,
-            Granted(followConsent) && Granted(mailConsent),
-            matchConsent, followConsent, mailConsent, topMatchMailOn, matchSummaryMailOn);
-    }
-
-    // #1665 (K2): neither the follow consent nor the matching consent, alone or together, ever admits this mail, and the
-    // e-mail consent is always needed beside its own.
-    [Theory]
-    [MemberData(nameof(EveryProducibleState))]
-    public void CriterionAds_OverEveryProducibleState_AdmitsExactlyWhenItsOwnConsentAndMailConsentAreOn(
-        Lifecycle matchConsent, Lifecycle followConsent, Lifecycle mailConsent, bool topMatchMailOn, bool matchSummaryMailOn)
-    {
-        foreach (var criterionConsent in Enum.GetValues<Lifecycle>())
-            foreach (var reportOn in OnOrOff)
-            {
-                var seeker = Produce(
-                    matchConsent, followConsent, mailConsent, criterionConsent, topMatchMailOn, matchSummaryMailOn,
-                    reportOn: reportOn);
-
-                ShouldAdmit(NotificationMail.CriterionAds, seeker,
-                    Granted(criterionConsent) && Granted(mailConsent) && reportOn);
-            }
-    }
-
-    // #1665: the two consents, the report and each choice of its own. Neither choice opens or closes the other's gate or
-    // the Strong ones', and the switch of the mails sent right away opens and closes none of them.
-    [Theory]
-    [MemberData(nameof(EveryProducibleState))]
-    public void TopAndGoodMatchReport_OverEveryProducibleState_AdmitExactlyWhenTheConsentsTheReportAndTheirOwnChoiceAreOn(
-        Lifecycle matchConsent, Lifecycle followConsent, Lifecycle mailConsent, bool topMatchMailOn, bool matchSummaryMailOn)
-    {
-        // One is on in each pair and the other off, so a gate that read the wrong choice would show.
-        foreach (var (topMatches, goodMatches) in new[]
-                 {
-                     (Lifecycle.Granted, Lifecycle.NeverGranted), (Lifecycle.GrantedAgain, Lifecycle.Withdrawn),
-                     (Lifecycle.NeverGranted, Lifecycle.GrantedAgain), (Lifecycle.Withdrawn, Lifecycle.Granted),
-                 })
-            foreach (var reportOn in OnOrOff)
-            {
-                var seeker = Produce(
-                    matchConsent, followConsent, mailConsent, Lifecycle.Granted, topMatchMailOn, matchSummaryMailOn,
-                    goodMatches, reportOn, topMatches);
-                var reportGoes = Granted(matchConsent) && Granted(mailConsent) && reportOn;
-
-                ShouldAdmit(NotificationMail.TopMatchReport, seeker, reportGoes && Granted(topMatches));
-                ShouldAdmit(NotificationMail.GoodMatchReport, seeker, reportGoes && Granted(goodMatches));
-                ShouldAdmit(NotificationMail.StrongMatchReport, seeker, reportGoes && matchSummaryMailOn);
-            }
-    }
-
-    public static TheoryData<Lifecycle> EveryLifecycleWithoutTheMailConsent() =>
-        new(Lifecycle.NeverGranted, Lifecycle.Withdrawn);
-
-    // T9 (#2413 D11): a gate added later is found by reflection, so it cannot be given a gate without the e-mail
-    // consent and pass this class unseen.
-    [Theory]
-    [MemberData(nameof(EveryLifecycleWithoutTheMailConsent))]
-    public void EveryGate_WithEveryOtherConsentAndSwitchOn_RejectsASeekerWithoutTheMailConsent(Lifecycle mailConsent)
-    {
-        var gates = EveryGate();
-        var seeker = Produce(
-            Lifecycle.Granted, Lifecycle.Granted, mailConsent, Lifecycle.Granted, topMatchMailOn: true, matchSummaryMailOn: true,
-            Lifecycle.Granted, topMatches: Lifecycle.Granted);
-
-        gates.ShouldAllBe(gate => !gate.Value.IsSatisfiedBy(seeker));
-        gates.ShouldAllBe(gate => !gate.Value.Apply(new[] { seeker }.AsQueryable()).Any());
-    }
-
+    // The gate asks for the watch itself, and does not lean on the aggregate ending the mails with it.
     [Fact]
-    public void EveryGate_WithEveryConsentAndSwitchOn_AdmitsTheSeeker()
+    public void AGateOfMatches_OnARowWhereTheMailStandsWithoutTheWatch_AdmitsNobody()
     {
-        var gates = EveryGate();
-        var seeker = Produce(Lifecycle.Granted, Lifecycle.Granted, Lifecycle.GrantedAgain, Lifecycle.Granted,
-            topMatchMailOn: true, matchSummaryMailOn: true, Lifecycle.GrantedAgain, topMatches: Lifecycle.GrantedAgain);
+        var seeker = NewSeeker();
+        seeker.ApplyWatch(Lifecycle.Granted, fromHour: 1);
+        foreach (var mail in MailChoices.OfMatches)
+            seeker.SetMail(mail, on: true, Later(2));
+        // No method writes this state: it stands for a row changed outside the aggregate, and the gate must still close.
+        typeof(JobSeeker).GetProperty(nameof(JobSeeker.Preferences))!
+            .SetValue(seeker, seeker.Preferences with { NotificationConsentWithdrawnAt = Later(3).UtcNow });
 
-        gates.ShouldAllBe(gate => gate.Value.IsSatisfiedBy(seeker));
-        gates.ShouldAllBe(gate => gate.Value.Apply(new[] { seeker }.AsQueryable()).Single() == seeker);
-    }
-
-    // #1665: a gate added later is found by reflection, so a new section cannot forget the report's own switch.
-    [Fact]
-    public void EveryGateButToppmatch_WithTheReportOff_RejectsASeekerWithEverythingElseOn()
-    {
-        var seeker = Produce(Lifecycle.Granted, Lifecycle.Granted, Lifecycle.Granted, Lifecycle.Granted,
-            topMatchMailOn: true, matchSummaryMailOn: true, Lifecycle.Granted, reportOn: false, topMatches: Lifecycle.Granted);
-
-        EveryGate().Where(gate => gate.Value.IsSatisfiedBy(seeker)).Select(gate => gate.Key)
-            .ShouldBe([nameof(NotificationMail.TopMatch)]);
-        EveryGate().Where(gate => gate.Value.Apply(new[] { seeker }.AsQueryable()).Any()).Select(gate => gate.Key)
-            .ShouldBe([nameof(NotificationMail.TopMatch)]);
-    }
-
-    private static Dictionary<string, NotificationMailGate> EveryGate()
-    {
-        var gates = typeof(NotificationMail)
-            .GetProperties(BindingFlags.Public | BindingFlags.Static)
-            .Where(property => property.PropertyType == typeof(NotificationMailGate))
-            .ToDictionary(property => property.Name, property => (NotificationMailGate)property.GetValue(null)!);
-        gates.Keys.ShouldBe(
-            [
-                nameof(NotificationMail.TopMatch), nameof(NotificationMail.TopMatchReport),
-                nameof(NotificationMail.StrongMatchReport),
-                nameof(NotificationMail.FollowedCompany), nameof(NotificationMail.CriterionAds),
-                nameof(NotificationMail.GoodMatchReport),
-            ],
-            ignoreOrder: true);
-        typeof(NotificationMail).GetFields(BindingFlags.Public | BindingFlags.Static)
-            .ShouldNotContain(field => field.FieldType == typeof(NotificationMailGate));
-        return gates;
-    }
-
-    // Whatever the Branschbevakning consent's state is, it moves none of the three other gates. The report's switch moves
-    // every one but Toppmatch.
-    private static void ShouldAdmit(
-        NotificationMailGate gate, bool expected,
-        Lifecycle matchConsent, Lifecycle followConsent, Lifecycle mailConsent, bool topMatchMailOn, bool matchSummaryMailOn)
-    {
-        foreach (var criterionConsent in Enum.GetValues<Lifecycle>())
-            foreach (var reportOn in OnOrOff)
-                ShouldAdmit(
-                    gate,
-                    Produce(
-                        matchConsent, followConsent, mailConsent, criterionConsent, topMatchMailOn, matchSummaryMailOn,
-                        reportOn: reportOn),
-                    expected && (reportOn || gate == NotificationMail.TopMatch));
+        foreach (var mail in MailChoices.OfMatches)
+            ShouldAdmit(Gates[mail], seeker, expected: false);
     }
 
     private static void ShouldAdmit(NotificationMailGate gate, JobSeeker seeker, bool expected)
     {
         gate.IsSatisfiedBy(seeker).ShouldBe(expected);
-
-        var applied = gate.Apply(new[] { seeker }.AsQueryable()).ToList();
-        applied.Contains(seeker).ShouldBe(expected);
+        gate.Apply(new[] { seeker }.AsQueryable()).Contains(seeker).ShouldBe(expected);
     }
 
-    private static JobSeeker Produce(
-        Lifecycle matchConsent, Lifecycle followConsent, Lifecycle mailConsent, Lifecycle criterionConsent,
-        bool topMatchMailOn, bool matchSummaryMailOn, Lifecycle goodMatches = Lifecycle.NeverGranted,
-        bool reportOn = true, Lifecycle topMatches = Lifecycle.NeverGranted)
-    {
-        var seeker = JobSeeker.Register(Guid.NewGuid(), TermsAcceptance.AcceptCurrent(BaseClock), BaseClock).Value;
-        Apply(matchConsent, seeker.UpdateNotificationConsent, fromHour: 1);
-        ApplyMailAndWatchConsents(seeker, mailConsent, followConsent, criterionConsent, fromHour: 1);
-        Apply(goodMatches, seeker.UpdateGoodMatchReportMail, fromHour: 7);
-        Apply(topMatches, seeker.UpdateTopMatchReportMail, fromHour: 7);
-        seeker.SetTopMatchMail(topMatchMailOn, Later(10));
-        seeker.SetMatchSummaryMail(matchSummaryMailOn, Later(11));
-        seeker.SetPeriodicReportMail(reportOn, Later(12));
-        return seeker;
-    }
+    private static JobSeeker NewSeeker() =>
+        JobSeeker.Register(Guid.NewGuid(), TermsAcceptance.AcceptCurrent(BaseClock), BaseClock).Value;
 
     private static bool Granted(Lifecycle lifecycle) =>
         lifecycle is Lifecycle.Granted or Lifecycle.GrantedAgain;

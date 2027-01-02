@@ -1,6 +1,7 @@
 using Jobbliggaren.Application.Common.Abstractions;
 using Jobbliggaren.Application.JobAds.Abstractions;
 using Jobbliggaren.Application.JobAds.Commands.UpsertExternalJobAd;
+using Jobbliggaren.Application.JobSeekers.Commands.UpdateMailChoices;
 using Jobbliggaren.Application.JobSeekers.Commands.UpdateNotificationConsent;
 using Jobbliggaren.Application.Matching.Abstractions;
 using Jobbliggaren.Application.Matching.Jobs.BackgroundMatching;
@@ -262,6 +263,36 @@ public sealed class BackgroundMatchingJobTopMatchMailTests(WorkerTestFixture fix
         MailsTo(sender, control).ShouldHaveSingleItem().Items.ShouldHaveSingleItem().JobAdId.ShouldBe(onSiteForControl.Value);
     }
 
+    // ADR 0217: the mail's own time is the lower bound, strict, in SQL over the jsonb. The scan stores the row at its own
+    // clock whether the mail is on or not. The second ad comes in after the mail was turned on and is mailed.
+    [Theory]
+    [InlineData(-1, true)]
+    [InlineData(0, false)]
+    [InlineData(1, false)]
+    public async Task RunAsync_ATopMatchStoredAroundTheMailsOn_IsMailedOnlyWhenItCameAfter(int onAtSecond, bool mailed)
+    {
+        var first = CronMinuteField.NextAfter(Cron, new DateTimeOffset(2031, 5, 19, 10, 0, 0, TimeSpan.Zero));
+        var second = CronMinuteField.NextAfter(Cron, first);
+        var user = await RegisterAsync(Mine, first.AddHours(-1), toppmatchMail: false);
+        var around = await SaveAsync(ImportTopAd(Mine, first.AddMinutes(-4)));
+        var sender = Substitute.For<IEmailSender>();
+
+        if (onAtSecond <= 0)
+            await SetMailAsync(user, MailChoice.TopMatch, on: true, first.AddSeconds(onAtSecond));
+        await RunAtAsync(first, sender);
+        if (onAtSecond > 0)
+            await SetMailAsync(user, MailChoice.TopMatch, on: true, first.AddSeconds(onAtSecond));
+        MailsTo(sender, user).Count.ShouldBe(mailed ? 1 : 0);
+
+        var after = await SaveAsync(ImportTopAd(Mine, second.AddMinutes(-3)));
+        await RunAtAsync(second, sender);
+
+        MailsTo(sender, user).SelectMany(mail => mail.Items).Select(item => item.JobAdId)
+            .ShouldBe(mailed ? [around.Value, after.Value] : [after.Value]);
+        (await MatchesAsync(user, around)).ShouldHaveSingleItem()
+            .NotificationStatus.ShouldBe(mailed ? NotificationStatus.Sent : NotificationStatus.Pending);
+    }
+
     // #2138 (ADR 0208, Amendment 2026-12-23). The mailed match is deleted when its ad has ended. The source then sends the
     // ad again, the next run reads its ingest time a second time (the settle window, D2), and the consent is turned off
     // and on, which refills seven days back. The ad stays Archived, so it gets no new row and no second mail. The active
@@ -295,7 +326,7 @@ public sealed class BackgroundMatchingJobTopMatchMailTests(WorkerTestFixture fix
 
         await SetConsentAsync(user, enabled: false, second.AddSeconds(1));
         (await MatchesAsync(user, active)).ShouldBeEmpty();
-        await SetConsentAsync(user, enabled: true, second.AddSeconds(2));
+        await GiveTheWatchWithTheToppmatchMailAsync(user, second.AddSeconds(2));
         await RunAtAsync(third, sender);
 
         (await MatchesAsync(user, ended)).ShouldBeEmpty();
@@ -321,9 +352,9 @@ public sealed class BackgroundMatchingJobTopMatchMailTests(WorkerTestFixture fix
         PeriodicReportRig.ReportsTo(sender, user.Email).ShouldHaveSingleItem()
             .FollowedCompanies.ShouldNotBeNull().Count.Total.ShouldBe(1);
 
-        await SetConsentAsync(user, enabled: true, report.AddHours(7));
+        await GiveTheWatchWithTheToppmatchMailAsync(user, report.AddHours(7));
         if (!followConsentStands)
-            await SetFollowConsentAsync(user, enabled: false, report.AddHours(7));
+            await SetMailAsync(user, MailChoice.FollowedCompany, on: false, report.AddHours(7));
         var scan = CronMinuteField.NextAfter(Cron, report.AddHours(7));
         var fresh = await SaveAsync(ImportTopAd(Mine, scan.AddMinutes(-3)));
         await RunAtAsync(scan, sender);
@@ -338,7 +369,7 @@ public sealed class BackgroundMatchingJobTopMatchMailTests(WorkerTestFixture fix
     private async Task FollowedCompanyHitAsync(Recipient user, JobAdId ad, DateTimeOffset at)
     {
         // Only what is found after the consent is mailed.
-        await SetFollowConsentAsync(user, enabled: true, at.AddHours(-1));
+        await SetMailAsync(user, MailChoice.FollowedCompany, on: true, at.AddHours(-1));
         var orgNr = "55" + Random.Shared.Next(100_000_000).ToString("D8", System.Globalization.CultureInfo.InvariantCulture);
         var clock = new FixedClock(at);
         var watch = CompanyWatch.Follow(user.UserId, OrganizationNumber.Create(orgNr).Value, clock).Value;
@@ -349,12 +380,23 @@ public sealed class BackgroundMatchingJobTopMatchMailTests(WorkerTestFixture fix
         await db.SaveChangesAsync(Ct);
     }
 
-    private async Task SetFollowConsentAsync(Recipient user, bool enabled, DateTimeOffset at)
+    private async Task SetMailAsync(Recipient user, MailChoice mail, bool on, DateTimeOffset at)
     {
         using var scope = fixture.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        (await db.JobSeekers.SingleAsync(seeker => seeker.UserId == user.UserId, Ct))
-            .UpdateFollowedCompanyNotificationConsent(enabled, new FixedClock(at)).IsSuccess.ShouldBeTrue();
+        (await db.JobSeekers.SingleAsync(seeker => seeker.UserId == user.UserId, Ct)).SetMail(mail, on, new FixedClock(at));
+        await db.SaveChangesAsync(Ct);
+    }
+
+    // The mail's own switch, on an account whose watch is off (ADR 0217): the one act gives both.
+    private async Task GiveTheWatchWithTheToppmatchMailAsync(Recipient user, DateTimeOffset at)
+    {
+        using var scope = fixture.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var owner = Substitute.For<ICurrentUser>();
+        owner.UserId.Returns(user.UserId);
+        (await new UpdateMailChoicesCommandHandler(db, owner, new FixedClock(at))
+            .Handle(new UpdateMailChoicesCommand(TopMatch: true, GrantsWatch: true), Ct)).Value.WatchGranted.ShouldBeTrue();
         await db.SaveChangesAsync(Ct);
     }
 
@@ -431,7 +473,8 @@ public sealed class BackgroundMatchingJobTopMatchMailTests(WorkerTestFixture fix
         bool statesRegion = true,
         bool statesEmployment = true,
         bool ticksDistans = false,
-        bool matching = true)
+        bool matching = true,
+        bool toppmatchMail = true)
     {
         using var scope = fixture.Services.CreateScope();
         var sp = scope.ServiceProvider;
@@ -450,8 +493,12 @@ public sealed class BackgroundMatchingJobTopMatchMailTests(WorkerTestFixture fix
         preferences.IsSuccess.ShouldBeTrue();
         seeker.UpdateMatchPreferences(preferences.Value, clock);
         if (matching)
+        {
             seeker.UpdateNotificationConsent(enabled: true, clock);
-        seeker.UpdateNotificationMailConsent(enabled: true, clock);
+            if (toppmatchMail)
+                seeker.SetMail(MailChoice.TopMatch, on: true, clock);
+        }
+
 
         var db = sp.GetRequiredService<AppDbContext>();
         db.JobSeekers.Add(seeker);

@@ -278,12 +278,12 @@ public sealed class PeriodicReportJobIntegrationTests(WorkerTestFixture fixture)
 
         var jobSeeker = JobSeeker.Register(user.Id, TermsAcceptance.AcceptCurrent(clock), clock).Value;
         jobSeeker.UpdateNotificationConsent(enabled: true, clock);
-        jobSeeker.UpdateNotificationMailConsent(enabled: true, clock);
-        // Before every row the tests seed: only what is stored after the consent, or the choice, is listed.
-        jobSeeker.UpdateFollowedCompanyNotificationConsent(enabled: true, new FixedClock(Now.AddDays(-14)))
-            .IsSuccess.ShouldBeTrue();
+        // Before every row the tests seed: only what is stored after a mail was turned on is listed.
+        var chosen = new FixedClock(Now.AddDays(-14));
+        jobSeeker.SetMail(MailChoice.StrongMatchInReport, on: true, chosen);
+        jobSeeker.SetMail(MailChoice.FollowedCompany, on: true, chosen);
         if (goodMatches)
-            jobSeeker.UpdateGoodMatchReportMail(enabled: true, new FixedClock(Now.AddDays(-14)));
+            jobSeeker.SetMail(MailChoice.GoodMatchInReport, on: true, chosen);
         db.JobSeekers.Add(jobSeeker);
         await db.SaveChangesAsync(ct);
         return (user.Id, email);

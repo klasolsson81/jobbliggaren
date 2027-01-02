@@ -19,16 +19,16 @@ interface WelcomeNoticesStepProps {
 }
 
 /**
- * The welcome guide's matching and e-mail step (#2404, ADR 0204): two consents, each in its own
- * group with its bound text (ADR 0144 D4, rows 7 and 21), both always rendered. The mail types render
- * under the e-mail consent while both consents are on, and the cadence under the report while that is
- * on. What the report contains is chosen on Mina sidor, and its text says so. Hidden controls are
- * unmounted. Nothing here writes; the guide's save does.
+ * The welcome guide's matching and e-mail step (#2404, ADR 0204, ADR 0217): the watch for new ads with its bound text (ADR
+ * 0144 D4, row 7), and the two mails about matches, each switch the consent to its mail under the text above them (row 21).
+ * All three always render, and the cadence under them while the report is on. What the report contains is chosen on Mina
+ * sidor, and its text says so. Nothing here writes; the guide's save does.
  *
  * A fragment, because the hairline between the two groups needs them as siblings.
  */
 export function WelcomeNoticesStep({ draft, onChange }: WelcomeNoticesStepProps) {
   const t = useTranslations("settings");
+  const mailTextId = useId();
   const cadenceLabelId = useId();
   const cadenceHintId = useId();
   const shown = noticeVisibility(draft);
@@ -46,36 +46,31 @@ export function WelcomeNoticesStep({ draft, onChange }: WelcomeNoticesStepProps)
         </div>
       </div>
       <div className="jp-settings-group">
-        <div className="jp-settings-control jp-settings-control--master">
-          <ToggleRow
-            label={t(NOTICE_LABEL_KEY.mailConsent)}
-            description={t("notificationMailConsent.toggleDescription")}
-            checked={draft.mailConsent}
-            onChange={(next) => onChange("mailConsent", next)}
-          />
-        </div>
-        {shown.topMatchMail && (
-          <div className="jp-settings-control">
-            <ToggleRow
-              label={t(NOTICE_LABEL_KEY.topMatchMail)}
-              description={t("backgroundMatch.topMatchDescription")}
-              checked={draft.topMatchMail}
-              onChange={(next) => onChange("topMatchMail", next)}
-            />
+        <p id={mailTextId} className="jp-settings-field__hint">
+          {t("mailChoices.guide")}
+        </p>
+        <div className="jp-settings-parts">
+          <div>
+            <div className="jp-settings-control">
+              <ToggleRow
+                label={t(NOTICE_LABEL_KEY.topMatchMail)}
+                description={t("mailChoices.topDirectHint")}
+                checked={draft.topMatchMail}
+                onChange={(next) => onChange("topMatchMail", next)}
+                describedBy={mailTextId}
+              />
+            </div>
+            <div className="jp-settings-control">
+              <ToggleRow
+                label={t(NOTICE_LABEL_KEY.reportMail)}
+                description={t("mailChoices.guideReportHint")}
+                checked={draft.reportMail}
+                onChange={(next) => onChange("reportMail", next)}
+                describedBy={mailTextId}
+              />
+            </div>
           </div>
-        )}
-        {shown.reportMail && (
-          <div className="jp-settings-control">
-            <ToggleRow
-              label={t(NOTICE_LABEL_KEY.reportMail)}
-              description={t("reportMail.guideDescription")}
-              checked={draft.reportMail}
-              onChange={(next) => onChange("reportMail", next)}
-            />
-          </div>
-        )}
         {shown.cadence && (
-          <div className="jp-settings-parts">
             <div className="jp-settings-field jp-settings-control">
               <span id={cadenceLabelId} className="jp-settings-parts__label">
                 {t(NOTICE_LABEL_KEY.cadence)}
@@ -94,8 +89,8 @@ export function WelcomeNoticesStep({ draft, onChange }: WelcomeNoticesStepProps)
                 {t("backgroundMatch.cadenceHint")}
               </p>
             </div>
-          </div>
         )}
+        </div>
       </div>
     </>
   );

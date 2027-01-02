@@ -15,8 +15,8 @@ namespace Jobbliggaren.Api.IntegrationTests.MyProfile;
 
 /// <summary>
 /// ADR 0087 D2 — <c>PUT /api/v1/me/digest-cadence</c>, end-to-end on the wired API and REAL
-/// Postgres. The cadence is shared by the two notification consents and owned by neither, so the
-/// load-bearing pins here are that a cadence write leaves both consents' flags and Art. 7
+/// Postgres. The cadence is how often the report comes and no consent owns it, so the
+/// load-bearing pins here are that a cadence write leaves the consents' flags and Art. 7
 /// timestamps exactly as they were read from the row — the sequence that, while the cadence rode
 /// the background-match consent's full-replace contract, re-granted a withdrawn consent — and that
 /// it is audited under its own event name, never as a consent act.
@@ -26,7 +26,7 @@ public class DigestCadenceEndpointTests(ApiFactory factory)
 {
     private const string CadencePath = "/api/v1/me/digest-cadence";
     private const string ConsentPath = "/api/v1/me/background-match-notification-consent";
-    private const string FollowPath = "/api/v1/me/followed-company-notification-consent";
+    private const string MailsPath = "/api/v1/me/mail-choices";
 
     private readonly ApiFactory _factory = factory;
     private readonly HttpClient _client = factory.CreateClient();
@@ -135,11 +135,9 @@ public class DigestCadenceEndpointTests(ApiFactory factory)
             .StatusCode.ShouldBe(HttpStatusCode.NoContent);
         (await _client.PutAsJsonAsync(ConsentPath, new { enabled = false }, ct))
             .StatusCode.ShouldBe(HttpStatusCode.NoContent);
-        (await _client.PutAsJsonAsync("/api/v1/me/notification-mail-consent", new { enabled = true }, ct))
+        (await _client.PatchAsJsonAsync(MailsPath, new { followedCompany = true }, ct))
             .StatusCode.ShouldBe(HttpStatusCode.NoContent);
-        (await _client.PutAsJsonAsync(FollowPath, new { enabled = true }, ct))
-            .StatusCode.ShouldBe(HttpStatusCode.NoContent);
-        (await _client.PutAsJsonAsync(FollowPath, new { enabled = false }, ct))
+        (await _client.PatchAsJsonAsync(MailsPath, new { followedCompany = false }, ct))
             .StatusCode.ShouldBe(HttpStatusCode.NoContent);
         var withdrawn = (await ReadSeekerAsync(userId, ct)).Preferences;
         withdrawn.DigestCadence.ShouldBe(DigestCadence.Weekly);

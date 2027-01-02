@@ -1,6 +1,7 @@
 # ADR 0203 — E-mail is a consent of its own: it is the channel conjunct of every notification mail, the master pause is retired in the same release, the matching consents that could be mailed are carried over once, and a future mail type needs its own consent
 
 **Date:** 2026-12-15
+**Superseded by [ADR 0217](./0217-each-notification-mail-is-one-switch-and-one-consent-a-match-mail-gives-the-watch-it-needs-and-the-watch-ends-it.md) (2027-01-02, #1665)**, except what its Amendment 2027-01-02 keeps.
 **Status:** Accepted 2026-12-15 (the form decided by `senior-cto-advisor` on 2026-12-14 under CLAUDE.md §9.2 on Klas's words of the same day, the migration's second-run
 supplement ruled on 2026-12-15, and Klas's migration GO of 2026-12-15, all quoted under "Klas's decisions, verbatim").
 **Deciders:** Klas Olsson (his words of 2026-12-14 on PR #2410; "Ja, GO", 2026-12-15) · `senior-cto-advisor`, "the CTO" below (decision-maker under §9.2; the ruling D1–D15, T1–T13,
@@ -561,3 +562,15 @@ turned on. The switch stands first under "Innehåll". The Toppmatch mail's switc
 - **The e-mail command's off direction** writes the withdrawal of the two consents beside its own keys. That is a second exception to "a consent writes its own keys only", after the one for the Good and Top matches.
 - **D4:** `consent-write` carries seven routes: the three of D4, row 22, the choices of Good and Top matches, and the report's switch, which now withdraws consents. Its numbers follow the same derivation: a sweep is 14 writes, twice that is the burst of
   **28 tokens**, and one token still comes back every 3 seconds.
+
+## Amendment 2026-12-31 (#1665) — the elements of the e-mail consent's text
+
+[ADR 0144](./0144-copy-density-the-self-evident-is-not-explained.md), Amendment 2026-12-31, holds the strings. The elements (a) to (f) of D8 are replaced by four: that turning the switch on is a consent; that new matches are mailed, right away and in a report; that the user chooses which emails they want; and that it can be turned off at any time.
+
+- **"New matches" covers the grades that can be mailed today:** Good, Strong and Top. A new grade or a new kind of mail is decided anew.
+- **D9 (ii) stands:** a new yes under this text still turns on the Top and the Good matches in the report, and never one the user has turned off themself. The switches show what is on directly after the yes.
+- **Consents given earlier stand** and are not asked for again.
+
+## Amendment 2027-01-02 (#1665) — superseded by ADR 0217
+
+[ADR 0217](./0217-each-notification-mail-is-one-switch-and-one-consent-a-match-mail-gives-the-watch-it-needs-and-the-watch-ends-it.md): the e-mail consent is replaced by one consent per mail. Its three stamps are kept as evidence, and nothing reads them. The carry-over rule of D3 and the rate-limit bucket of D4 stand.

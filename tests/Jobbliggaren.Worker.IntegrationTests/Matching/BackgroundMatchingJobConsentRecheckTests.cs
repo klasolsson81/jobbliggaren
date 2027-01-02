@@ -205,8 +205,8 @@ public class BackgroundMatchingJobConsentRecheckTests(WorkerTestFixture fixture)
         var owner = Substitute.For<ICurrentUser>();
         owner.UserId.Returns(userId);
         var handler = new UpdateNotificationConsentCommandHandler(db, owner, new FixedClock(Now));
-        var behavior = new UnitOfWorkBehavior<UpdateNotificationConsentCommand, Result<Guid>>(
-            db, NullLogger<UnitOfWorkBehavior<UpdateNotificationConsentCommand, Result<Guid>>>.Instance);
+        var behavior = new UnitOfWorkBehavior<UpdateNotificationConsentCommand, Result<NotificationConsentOutcome>>(
+            db, NullLogger<UnitOfWorkBehavior<UpdateNotificationConsentCommand, Result<NotificationConsentOutcome>>>.Instance);
 
         var attempts = 0;
         var result = await behavior.Handle(new UpdateNotificationConsentCommand(Enabled: false), async (command, token) =>
@@ -355,7 +355,8 @@ public class BackgroundMatchingJobConsentRecheckTests(WorkerTestFixture fixture)
         var userId = Guid.NewGuid();
         var seeker = JobSeeker.Register(userId, TermsAcceptance.AcceptCurrent(clock), clock).Value;
         seeker.UpdateNotificationConsent(enabled: true, clock);
-        seeker.UpdateNotificationMailConsent(enabled: true, clock);
+        // Before every row a run stores, so the mail's own bound lets each of them through.
+        seeker.SetMail(MailChoice.TopMatch, on: true, new FixedClock(Now.AddDays(-1)));
         db.JobSeekers.Add(seeker);
         await db.SaveChangesAsync(ct);
         return userId;

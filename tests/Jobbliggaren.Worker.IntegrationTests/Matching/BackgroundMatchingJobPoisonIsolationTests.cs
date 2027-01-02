@@ -339,7 +339,8 @@ $fn$ LANGUAGE plpgsql;";
             preferredSkills: []).Value;
         jobSeeker.UpdateMatchPreferences(prefs, clock);
         jobSeeker.UpdateNotificationConsent(true, clock);
-        jobSeeker.UpdateNotificationMailConsent(true, clock);
+        // Before every row a run stores, so the mail's own bound lets each of them through.
+        jobSeeker.SetMail(MailChoice.TopMatch, on: true, new FixedClock(Now.AddDays(-1)));
 
         db.JobSeekers.Add(jobSeeker);
         await db.SaveChangesAsync(ct);

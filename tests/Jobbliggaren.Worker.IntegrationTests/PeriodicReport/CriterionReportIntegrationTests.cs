@@ -139,9 +139,9 @@ public sealed class CriterionReportIntegrationTests(WorkerTestFixture fixture) :
         var interleave = new AfterTheRowsAreRead(userId, () => SaveAsync(db =>
         {
             var seeker = db.JobSeekers.Single(js => js.UserId == userId);
-            seeker.UpdateCriterionAdMailConsent(enabled: false, new FixedClock(Now));
+            seeker.SetMail(MailChoice.CriterionAds, on: false, new FixedClock(Now));
             if (givenAgain)
-                seeker.UpdateCriterionAdMailConsent(enabled: true, new FixedClock(Now));
+                seeker.SetMail(MailChoice.CriterionAds, on: true, new FixedClock(Now));
         }));
         var sender = Substitute.For<IEmailSender>();
 
@@ -227,12 +227,9 @@ public sealed class CriterionReportIntegrationTests(WorkerTestFixture fixture) :
         await SaveAsync(db =>
         {
             var seeker = db.JobSeekers.Single(js => js.UserId == userId);
-            seeker.UpdateNotificationConsent(enabled: true, consented);
-            seeker.UpdateGoodMatchReportMail(enabled: true, consented);
-            if (!consentStands && followed)
-                seeker.UpdateFollowedCompanyNotificationConsent(enabled: false, consented);
-            if (!consentStands && !followed)
-                seeker.UpdateCriterionAdMailConsent(enabled: false, consented);
+            seeker.TurnMailOn([MailChoice.GoodMatchInReport], grantsWatch: true, consented).Value.ShouldBeTrue();
+            if (!consentStands)
+                seeker.SetMail(followed ? MailChoice.FollowedCompany : MailChoice.CriterionAds, on: false, consented);
             foreach (var ad in new[] { mailed, fresh })
                 db.UserJobAdMatches.Add(UserJobAdMatch.Create(userId, ad, NotifiableMatchGrade.Good, [], stored).Value);
         });
@@ -269,10 +266,9 @@ public sealed class CriterionReportIntegrationTests(WorkerTestFixture fixture) :
 
         var clock = new FixedClock(consentAt);
         var seeker = JobSeeker.Register(user.Id, TermsAcceptance.AcceptCurrent(clock), clock).Value;
-        seeker.UpdateNotificationMailConsent(enabled: true, clock);
-        seeker.UpdateCriterionAdMailConsent(enabled: true, clock);
-        if (matching) seeker.UpdateNotificationConsent(enabled: true, clock);
-        if (follow) seeker.UpdateFollowedCompanyNotificationConsent(enabled: true, clock);
+        seeker.SetMail(MailChoice.CriterionAds, on: true, clock);
+        if (matching) seeker.TurnMailOn([MailChoice.StrongMatchInReport], grantsWatch: true, clock).IsSuccess.ShouldBeTrue();
+        if (follow) seeker.SetMail(MailChoice.FollowedCompany, on: true, clock);
         var db = sp.GetRequiredService<AppDbContext>();
         db.JobSeekers.Add(seeker);
         await db.SaveChangesAsync(Ct);

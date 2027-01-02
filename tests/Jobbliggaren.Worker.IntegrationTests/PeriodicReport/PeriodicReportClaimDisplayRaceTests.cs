@@ -86,7 +86,8 @@ public sealed class PeriodicReportClaimDisplayRaceTests(WorkerTestFixture fixtur
         var clock = new FixedClock(Now);
         var jobSeeker = JobSeeker.Register(user.Id, TermsAcceptance.AcceptCurrent(clock), clock).Value;
         jobSeeker.UpdateNotificationConsent(enabled: true, clock);
-        jobSeeker.UpdateNotificationMailConsent(enabled: true, clock);
+        // Before the rows, which are stored at Now.
+        jobSeeker.SetMail(MailChoice.StrongMatchInReport, on: true, new FixedClock(Now.AddDays(-1)));
         var db = sp.GetRequiredService<AppDbContext>();
         db.JobSeekers.Add(jobSeeker);
         await db.SaveChangesAsync(Ct);

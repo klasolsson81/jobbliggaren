@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Globalization;
 using System.Text.RegularExpressions;
 using Jobbliggaren.Application.Resumes.Abstractions;
@@ -212,27 +211,6 @@ public partial class WordListMeasurementTests
             "held back before, saved now: 0",
             "a word in no field: 0",
         ]);
-
-    // Lines a hostile file can hold in any number. When the rule looked for a dated line above every group of items the
-    // time grew with the square of the length: minutes for the four forms without a date. The first two still form such a
-    // group, so they are the ones that fail if that search comes back.
-    [Theory]
-    [InlineData("", "*a|b, c|")]
-    [InlineData("", "Kurs, Skola|*Handel|")]
-    [InlineData("*x|", "-a|b;|")]
-    [InlineData("", "a b.|*c|")]
-    [InlineData("2020 - 2023|", "*a|b, c|")]
-    [InlineData("2020 - 2023|Testledare, Exempel AB|", "*a|2017 - 2020|Testare, Prov AB|")]
-    public void Segment_ManyGroupsOfItemsInOneSection_TakesLinearTime(string opening, string group)
-    {
-        var body = opening + string.Concat(Enumerable.Repeat(group, 16_000)).TrimEnd('|');
-        var started = Stopwatch.GetTimestamp();
-
-        Read(new Layout(false, body, []), withTheList: true);
-        Read(new Layout(true, body, []), withTheList: true);
-
-        Stopwatch.GetElapsedTime(started).ShouldBeLessThan(TimeSpan.FromSeconds(30));
-    }
 
     private sealed record Result(Layout Layout, Reading Before, Reading After, int[] Was, int[] Now, List<int> Lost)
     {

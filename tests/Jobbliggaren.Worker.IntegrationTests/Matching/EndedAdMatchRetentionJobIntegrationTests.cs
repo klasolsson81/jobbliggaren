@@ -154,7 +154,7 @@ public sealed class EndedAdMatchRetentionJobIntegrationTests(WorkerTestFixture f
         var clock = new FixedClock(Now);
         var seeker = JobSeeker.Register(user.Id, TermsAcceptance.AcceptCurrent(clock), clock).Value;
         seeker.UpdateNotificationConsent(enabled: true, clock);
-        seeker.UpdateNotificationMailConsent(enabled: true, clock);
+        seeker.SetMail(MailChoice.StrongMatchInReport, on: true, new FixedClock(PeriodicReportRig.MondayNight.AddDays(-1)));
         var db = sp.GetRequiredService<AppDbContext>();
         db.JobSeekers.Add(seeker);
         await db.SaveChangesAsync(Ct);

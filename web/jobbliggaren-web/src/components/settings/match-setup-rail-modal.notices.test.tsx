@@ -11,9 +11,9 @@ import { persistedNoticesFromProfile } from "@/lib/onboarding/welcome-notices";
 import { reloadDocument } from "@/lib/stale-build/reload-document";
 
 /**
- * #2404 / ADR 0204 — the welcome guide's matching and e-mail step: two consents with their bound
- * texts, the draft that only "Spara dina val" writes, the order of the writes and what stops them,
- * the lock while they run, the Granska mirror, the alert, and the links out.
+ * #2404 / ADR 0204, ADR 0217 — the welcome guide's matching and e-mail step: the watch and two mails with their bound
+ * texts, what follows from each switch, the draft that only "Spara dina val" writes, the order of the writes and what
+ * stops them, the lock while they run, the Granska mirror, the alert, and the links out.
  *
  * Its own file because it mocks the step's server actions with a shared call log, which the other
  * two suites do not need.
@@ -21,20 +21,22 @@ import { reloadDocument } from "@/lib/stale-build/reload-document";
 
 const { calls, prefsMock, noticeMocks, countMock } = vi.hoisted(() => {
   const calls: string[] = [];
-  const logged = (name: string) =>
-    vi.fn(async (input: unknown): Promise<{ success: true } | { success: false; error: string }> => {
-      calls.push(name === "preferences" ? name : `${name} ${JSON.stringify(Object.values(input as object)[0])}`);
+  type Result = { success: true } | { success: false; error: string };
+  const logged = (line: (input: Record<string, unknown>) => string) =>
+    vi.fn(async (input: unknown): Promise<Result> => {
+      calls.push(line(input as Record<string, unknown>));
       return { success: true };
     });
   return {
     calls,
-    prefsMock: logged("preferences"),
+    prefsMock: logged(() => "preferences"),
     noticeMocks: {
-      updateNotificationConsentAction: logged("matching"),
-      updateNotificationMailConsentAction: logged("mail"),
-      updateTopMatchMailAction: logged("topMatch"),
-      updatePeriodicReportMailAction: logged("report"),
-      updateDigestCadenceAction: logged("cadence"),
+      updateNotificationConsentAction: logged(({ enabled }) => `watch ${enabled}`),
+      // One action writes both mails, so the line names which.
+      updateMailChoicesAction: logged(
+        ({ mails, enabled }) => `${(mails as string[]).length === 1 ? "top" : "report"} ${enabled}`,
+      ),
+      updateDigestCadenceAction: logged(({ cadence }) => `cadence ${cadence}`),
     },
     countMock: vi.fn(),
   };
@@ -62,9 +64,15 @@ import { MatchSetupRailModal } from "./match-setup-rail-modal";
 
 /** Rows 7 and 21 of ADR 0144 D4, as `legally-bound-copy.test.ts` pins them. */
 const ROW_7_SV =
-  "Slår du på det samtycker du till att vi matchar nya annonser mot din profil, sparar dem som passar i listan Mina matchningar och visar dem under Notiser. Du kan stänga av det när som helst, och då raderas listan direkt. Antalet matchande annonser på Översikt påverkas inte.";
+  "Slår du på det samtycker du till att vi matchar nya annonser mot din profil, sparar dem som passar i listan Mina matchningar och visar dem under Notiser. Du kan stänga av det när som helst, och då raderas listan direkt och mejlen med matchningar stängs av. Antalet matchande annonser på Översikt påverkas inte.";
 const ROW_21_SV =
-  "Slår du på det samtycker du till att vi mejlar dig toppmatchningar direkt och en rapport med toppmatchningar, starka matchningar och bra matchningar, när bevakningen av nya annonser är på. Rapporten kan också visa hur många andra matchningar du har fått. Samtycket gäller också nya annonser från företag du följer och från dina branschbevakningar om du har valt det. Vilka mejl du får väljer du själv. Du kan stänga av det när som helst.";
+  "Slår du på ett mejl samtycker du till att få det, och bevakningen slås på samtidigt. Du kan stänga av det när som helst.";
+const TOP_HINT = "Ett mejl när en ny annons kommer in.";
+const REPORT_HINT =
+  "Nya matchningar samlade i ett mejl. Du väljer vad som ska vara med under E-postnotiser på Mina sidor.";
+const WATCH = "Bevaka nya annonser åt mig";
+const TOP = "Toppmatchningar direkt";
+const REPORT = "Matchningar i rapporten";
 const CHANGE_ELSEWHERE =
   "Du ändrar dina val när som helst under Matchning och E-postnotiser på Mina sidor.";
 const TOO_MANY = "För många försök. Vänta en stund och försök igen.";
@@ -75,20 +83,25 @@ const CADENCE_HINT =
 
 type Profile = Parameters<typeof persistedNoticesFromProfile>[0];
 
-/**
- * A new user as the backend projects one. Every other profile here is one its user has set on
- * Mina sidor before opening the guide.
- */
+/** A new user as the backend projects one. Every other profile here is one its user has set on Mina sidor first. */
 const NEW_USER: Profile = {
   backgroundMatchNotificationsEnabled: false,
-  notificationMailConsentEnabled: false,
-  topMatchMailEnabled: true,
-  periodicReportMailEnabled: true,
+  topMatchMailEnabled: false,
+  topMatchReportMailEnabled: false,
+  strongMatchReportMailEnabled: false,
+  goodMatchReportMailEnabled: false,
   digestCadence: "Weekly",
 };
-const M_ON: Partial<Profile> = { backgroundMatchNotificationsEnabled: true };
-const E_ON: Partial<Profile> = { notificationMailConsentEnabled: true };
-const BOTH_ON: Partial<Profile> = { ...M_ON, ...E_ON };
+/** A mail about matches never stands without the watch, so each of these has it. */
+const WATCH_ON: Partial<Profile> = { backgroundMatchNotificationsEnabled: true };
+const TOP_ON: Partial<Profile> = { ...WATCH_ON, topMatchMailEnabled: true };
+const REPORT_ON: Partial<Profile> = {
+  ...WATCH_ON,
+  topMatchReportMailEnabled: true,
+  strongMatchReportMailEnabled: true,
+  goodMatchReportMailEnabled: true,
+};
+const ALL_ON: Partial<Profile> = { ...TOP_ON, ...REPORT_ON };
 
 const occupationFields: ReadonlyArray<TaxonomyOccupationField> = [
   {
@@ -134,14 +147,14 @@ function railItem(label: string): HTMLElement {
   return item;
 }
 
-const matchingSwitch = () => screen.getByRole("switch", { name: "Bevaka nya annonser åt mig" });
-const mailSwitch = () => screen.getByRole("switch", { name: "Få e-postnotiser" });
-const topSwitch = () => screen.getByRole("switch", { name: "Toppmatchningar direkt" });
-const reportSwitch = () => screen.getByRole("switch", { name: "Rapporten" });
+const watchSwitch = () => screen.getByRole("switch", { name: WATCH });
+const topSwitch = () => screen.getByRole("switch", { name: TOP });
+const reportSwitch = () => screen.getByRole("switch", { name: REPORT });
 const cadenceGroup = () => screen.queryByRole("radiogroup", { name: "Hur ofta" });
 const daily = () => within(cadenceGroup()!).getByRole("radio", { name: "Dagligen" });
 const saveButton = () => screen.getByRole("button", { name: /^(Spara dina val|Sparar…)$/ });
-const isOn = (control: HTMLElement) => control.getAttribute("aria-checked") === "true";
+/** The three switches' values, in the step's order: the watch, the top matches, the report. */
+const values = () => screen.getAllByRole("switch").map((control) => control.getAttribute("aria-checked") === "true");
 
 /** Opens the step and presses each control in turn. A control is looked up when it is pressed. */
 async function choose(user: User, ...controls: ReadonlyArray<() => HTMLElement>) {
@@ -211,106 +224,92 @@ describe("Bevakning och e-post — the step", () => {
     expect(screen.getByRole("heading", { name: "Granska och spara" })).toBeInTheDocument();
   });
 
-  it("shows a new user both consents, both off, and nothing else", async () => {
+  it("shows a new user the watch and the two mails, all off, and no cadence", async () => {
     const user = userEvent.setup();
     renderModal();
     await user.click(railItem(STEP));
-    expect(screen.getAllByRole("switch")).toEqual([matchingSwitch(), mailSwitch()]);
-    expect(isOn(matchingSwitch())).toBe(false);
-    expect(isOn(mailSwitch())).toBe(false);
+    expect(screen.getAllByRole("switch")).toEqual([watchSwitch(), topSwitch(), reportSwitch()]);
+    expect(values()).toEqual([false, false, false]);
     expect(cadenceGroup()).toBeNull();
   });
 
   it.each([
-    ["matching", matchingSwitch, mailSwitch],
-    ["e-mail", mailSwitch, matchingSwitch],
-  ] as const)(
-    "switching %s on or off never moves the other consent, and focus stays on the switch",
-    async (_name, pressed, other) => {
-      const user = userEvent.setup();
-      renderModal();
-      await choose(user, pressed);
-      expect(isOn(pressed())).toBe(true);
-      expect(isOn(other())).toBe(false);
-      expect(screen.getAllByRole("switch")).toHaveLength(2);
+    { name: "the watch on turns no mail on", profile: {}, press: watchSwitch, after: [true, false, false] },
+    { name: "the top matches on turn the watch on", profile: {}, press: topSwitch, after: [true, true, false] },
+    { name: "the report on turns the watch on", profile: {}, press: reportSwitch, after: [true, false, true] },
+    { name: "the watch off takes both mails", profile: ALL_ON, press: watchSwitch, after: [false, false, false] },
+    { name: "the top matches off leave the watch and the report", profile: ALL_ON, press: topSwitch, after: [true, false, true] },
+    { name: "the report off leaves the watch and the top matches", profile: ALL_ON, press: reportSwitch, after: [true, true, false] },
+  ])("$name, in view at once and with focus kept", async ({ profile, press, after }) => {
+    const user = userEvent.setup();
+    renderModal(profile);
+    await choose(user, press);
+    expect(values()).toEqual(after);
+    expect(press()).toHaveFocus();
+    // The cadence is the report's.
+    expect(cadenceGroup() !== null).toBe(after[2]);
+    expect(calls).toEqual([]);
+  });
 
-      await user.click(other());
-      expect(isOn(topSwitch())).toBe(true);
-      expect(isOn(reportSwitch())).toBe(true);
-      expect(cadenceGroup()).toBeInTheDocument();
-
-      await user.click(pressed());
-      expect(isOn(pressed())).toBe(false);
-      expect(isOn(other())).toBe(true);
-      expect(screen.getAllByRole("switch")).toHaveLength(2);
-      expect(cadenceGroup()).toBeNull();
-      expect(pressed()).toHaveFocus();
-    },
-  );
+  it("brings neither mail back when the watch goes off and on again", async () => {
+    const user = userEvent.setup();
+    renderModal(ALL_ON);
+    await choose(user, watchSwitch, watchSwitch);
+    expect(values()).toEqual([true, false, false]);
+  });
 
   it.each([
-    ["both off", {}],
-    ["matching on", M_ON],
-    ["e-mail on", E_ON],
-    ["both on", BOTH_ON],
-  ] as const)("describes each consent with its whole bound text (%s)", async (_name, profile) => {
+    ["all off", {}],
+    ["the watch on", WATCH_ON],
+    ["all on", ALL_ON],
+  ] as const)("describes each switch with its whole bound text (%s)", async (_name, profile) => {
     const user = userEvent.setup();
     renderModal(profile);
     await user.click(railItem(STEP));
-    expect(matchingSwitch()).toHaveAccessibleDescription(ROW_7_SV);
-    expect(mailSwitch()).toHaveAccessibleDescription(ROW_21_SV);
+    expect(watchSwitch()).toHaveAccessibleDescription(ROW_7_SV);
+    expect(topSwitch()).toHaveAccessibleDescription(`${TOP_HINT} ${ROW_21_SV}`);
+    expect(reportSwitch()).toHaveAccessibleDescription(`${REPORT_HINT} ${ROW_21_SV}`);
   });
 
-  it("hides the cadence while the report is off", async () => {
+  it.each(["topMatchReportMailEnabled", "strongMatchReportMailEnabled", "goodMatchReportMailEnabled"] as const)(
+    "shows the report as on for a user who has only %s in it",
+    async (grade) => {
+      const user = userEvent.setup();
+      renderModal({ ...WATCH_ON, [grade]: true });
+      await user.click(railItem(STEP));
+      expect(values()).toEqual([true, false, true]);
+    },
+  );
+
+  it("says when the report comes, while it is on", async () => {
     const user = userEvent.setup();
-    renderModal(BOTH_ON);
+    renderModal();
     await choose(user, reportSwitch);
-    expect(cadenceGroup()).toBeNull();
-    expect(reportSwitch()).toHaveFocus();
-  });
-
-  it("says that the report's contents are chosen on Mina sidor, and sets its cadence in under it", async () => {
-    const user = userEvent.setup();
-    renderModal(BOTH_ON);
-    await user.click(railItem(STEP));
-    expect(reportSwitch()).toHaveAccessibleDescription(
-      "Nya annonser samlade i ett mejl. Vad som ska vara med väljer du under E-postnotiser på Mina sidor.",
-    );
-    expect(cadenceGroup()!.closest(".jp-settings-parts")).not.toBeNull();
-  });
-
-  it("says when the report comes, while its cadence shows", async () => {
-    const user = userEvent.setup();
-    renderModal(M_ON);
-    await user.click(railItem(STEP));
-    expect(screen.queryByText(CADENCE_HINT)).toBeNull();
-    await user.click(mailSwitch());
     expect(cadenceGroup()).toHaveAccessibleDescription(CADENCE_HINT);
+    expect(cadenceGroup()!.closest(".jp-settings-parts")).not.toBeNull();
     await user.click(reportSwitch());
     expect(screen.queryByText(CADENCE_HINT)).toBeNull();
   });
 });
 
 describe("Bevakning och e-post — the rail and Granska mirror the step", () => {
-  const M = "Bevaka nya annonser åt mig";
-  const E = "Få e-postnotiser";
-  const TYPES = ["Toppmatchningar direkt", "Rapporten"] as const;
-
   it.each([
-    { profile: {}, meta: "Båda av", chips: [`${M}: Av`, `${E}: Av`] },
-    { profile: M_ON, meta: "Bevakning på", chips: [`${M}: På`, `${E}: Av`] },
-    { profile: E_ON, meta: "E-post på", chips: [`${M}: Av`, `${E}: På`] },
+    { state: "nothing", profile: {}, meta: "Båda av", chips: [`${WATCH}: Av`, `${TOP}: Av`, `${REPORT}: Av`] },
+    { state: "the watch", profile: WATCH_ON, meta: "Bevakning på", chips: [`${WATCH}: På`, `${TOP}: Av`, `${REPORT}: Av`] },
+    { state: "the top matches", profile: TOP_ON, meta: "Båda på", chips: [`${WATCH}: På`, `${TOP}: På`, `${REPORT}: Av`] },
     {
-      profile: BOTH_ON,
+      state: "the report",
+      profile: REPORT_ON,
       meta: "Båda på",
-      chips: [`${M}: På`, `${E}: På`, `${TYPES[0]}: På`, `${TYPES[1]}: På`, "Hur ofta: Veckovis"],
+      chips: [`${WATCH}: På`, `${TOP}: Av`, `${REPORT}: På`, "Hur ofta: Veckovis"],
     },
     {
-      profile: { ...BOTH_ON, topMatchMailEnabled: false, periodicReportMailEnabled: false },
+      state: "everything",
+      profile: ALL_ON,
       meta: "Båda på",
-      chips: [`${M}: På`, `${E}: På`, `${TYPES[0]}: Av`, `${TYPES[1]}: Av`],
+      chips: [`${WATCH}: På`, `${TOP}: På`, `${REPORT}: På`, "Hur ofta: Veckovis"],
     },
-  ])("$meta: $chips", async ({ profile, meta, chips }) => {
+  ])("with $state on: $meta", async ({ profile, meta, chips }) => {
     const user = userEvent.setup();
     renderModal(profile);
     await user.click(railItem("Granska"));
@@ -333,7 +332,7 @@ describe("Bevakning och e-post — the rail and Granska mirror the step", () => 
 
   it("opens every step at its top, however far down the last one was scrolled", async () => {
     const user = userEvent.setup();
-    renderModal(BOTH_ON);
+    renderModal(ALL_ON);
     const body = () => document.querySelector<HTMLElement>(".jp-wizard__body")!;
     await user.click(railItem("Granska"));
     body().scrollTop = 134;
@@ -343,7 +342,7 @@ describe("Bevakning och e-post — the rail and Granska mirror the step", () => 
 
   it("follows a change made through Ändra", async () => {
     const user = userEvent.setup();
-    renderModal(BOTH_ON);
+    renderModal(ALL_ON);
     await user.click(railItem("Granska"));
     const group = screen.getByRole("region", { name: "BEVAKNING OCH E-POST" });
     await user.click(within(group).getByRole("button", { name: /Ändra/ }));
@@ -356,7 +355,7 @@ describe("Bevakning och e-post — the rail and Granska mirror the step", () => 
 describe("Bevakning och e-post — what a save writes", () => {
   it.each([
     ["a new user", {}],
-    ["a user with both on", BOTH_ON],
+    ["a user with everything on", ALL_ON],
   ] as const)("writes nothing from the step for %s who leaves it alone", async (_name, profile) => {
     const user = userEvent.setup();
     renderModal(profile);
@@ -367,12 +366,12 @@ describe("Bevakning och e-post — what a save writes", () => {
   });
 
   it.each([
-    ["on", {}],
-    ["off", BOTH_ON],
-  ] as const)("writes nothing at all when the guide is closed after both went %s", async (_to, profile) => {
+    ["on", {}, [topSwitch, reportSwitch]],
+    ["off", ALL_ON, [watchSwitch]],
+  ] as const)("writes nothing at all when the guide is closed after all three went %s", async (_to, profile, controls) => {
     const user = userEvent.setup();
     const given = renderModal(profile);
-    await choose(user, matchingSwitch, mailSwitch);
+    await choose(user, ...controls);
     await user.keyboard("{Escape}");
     expect(given.onOpenChange).toHaveBeenLastCalledWith(false);
     await user.click(screen.getByRole("button", { name: "Stäng" }));
@@ -382,57 +381,40 @@ describe("Bevakning och e-post — what a save writes", () => {
     expect(calls).toEqual([]);
   });
 
-  it("writes nothing for a consent switched on and off again, and Hoppa över keeps the draft", async () => {
+  it("writes nothing for a mail switched on and off again, and Hoppa över keeps the draft", async () => {
     const user = userEvent.setup();
     renderModal();
-    await choose(user, matchingSwitch, matchingSwitch, mailSwitch);
+    // The mail turned the watch on, and off it leaves the watch on, in view.
+    await choose(user, topSwitch, topSwitch);
     await user.click(screen.getByRole("button", { name: "Hoppa över det här steget" }));
     await user.click(saveButton());
     await done();
-    expect(calls).toEqual(["preferences", "mail true"]);
-  });
-
-  it("writes only the matching consent for a user with e-mail on who switches matching on", async () => {
-    const user = userEvent.setup();
-    renderModal(E_ON);
-    await choose(user, matchingSwitch);
-    await save(user);
-    await done();
-    expect(calls).toEqual(["preferences", "matching true"]);
+    expect(calls).toEqual(["preferences", "watch true"]);
   });
 
   it.each([
+    { name: "the watch alone", profile: {}, controls: [watchSwitch], expected: ["preferences", "watch true"] },
     {
-      name: "both granted, with a type and the cadence changed",
+      name: "both mails and the cadence, for a new user: the watch before the mails",
       profile: {},
-      controls: [matchingSwitch, mailSwitch, topSwitch, daily],
-      expected: ["preferences", "topMatch false", "cadence \"Daily\"", "matching true", "mail true"],
+      controls: [reportSwitch, daily, topSwitch],
+      expected: ["preferences", "cadence Daily", "watch true", "top true", "report true"],
+    },
+    { name: "a mail, with the watch already on", profile: WATCH_ON, controls: [topSwitch], expected: ["preferences", "top true"] },
+    { name: "the watch withdrawn", profile: WATCH_ON, controls: [watchSwitch], expected: ["watch false", "preferences"] },
+    {
+      name: "the watch withdrawn with both mails",
+      profile: ALL_ON,
+      controls: [watchSwitch],
+      expected: ["watch false", "top false", "report false", "preferences"],
     },
     {
-      name: "matching withdrawn and e-mail granted",
-      profile: M_ON,
-      controls: [matchingSwitch, mailSwitch],
-      expected: ["matching false", "preferences", "mail true"],
-    },
-    {
-      name: "e-mail withdrawn and matching granted",
-      profile: E_ON,
-      controls: [mailSwitch, matchingSwitch],
-      expected: ["mail false", "preferences", "matching true"],
-    },
-    {
-      name: "both withdrawn",
-      profile: BOTH_ON,
-      controls: [mailSwitch, matchingSwitch],
-      expected: ["matching false", "mail false", "preferences"],
-    },
-    {
-      name: "only the types changed, so neither consent is written",
-      profile: BOTH_ON,
+      name: "one mail for the other",
+      profile: TOP_ON,
       controls: [topSwitch, reportSwitch],
-      // The report's off withdraws two consents, so it goes first (#1665).
-      expected: ["report false", "preferences", "topMatch false"],
+      expected: ["top false", "preferences", "report true"],
     },
+    { name: "only the cadence", profile: REPORT_ON, controls: [daily], expected: ["preferences", "cadence Daily"] },
   ])("$name: $expected", async ({ profile, controls, expected }) => {
     const user = userEvent.setup();
     renderModal(profile);
@@ -441,54 +423,51 @@ describe("Bevakning och e-post — what a save writes", () => {
     await done();
     expect(calls).toEqual(expected);
   });
-});
 
-// #1665: the backend decides from the version whether a yes covers the good matches in the report.
-it.each([
-  ["on", {}, true],
-  ["off", E_ON, false],
-] as const)("sends the version of the text the guide showed when e-mail is turned %s", async (_direction, profile, enabled) => {
-  const user = userEvent.setup();
-  renderModal(profile);
-  await choose(user, mailSwitch);
-  await save(user);
-
-  await waitFor(() =>
-    expect(noticeMocks.updateNotificationMailConsentAction.mock.calls).toStrictEqual([
-      [{ enabled, textVersion: svMessages.settings.notificationMailConsent.textVersion }],
-    ]),
-  );
+  // The report is every grade of match, both ways. The watch's own text stands beside the mails, so a yes covers it.
+  const GRADES = ["topMatchInReport", "strongMatchInReport", "goodMatchInReport"];
+  it.each([
+    ["the top matches on", {}, topSwitch, { mails: ["topMatch"], enabled: true, grantsWatch: true }],
+    ["the top matches off", TOP_ON, topSwitch, { mails: ["topMatch"], enabled: false, grantsWatch: false }],
+    ["the report on", {}, reportSwitch, { mails: GRADES, enabled: true, grantsWatch: true }],
+    ["the report off", REPORT_ON, reportSwitch, { mails: GRADES, enabled: false, grantsWatch: false }],
+  ] as const)("sends %s as one act", async (_name, profile, control, sent) => {
+    const user = userEvent.setup();
+    renderModal(profile);
+    await choose(user, control);
+    await save(user);
+    await done();
+    expect(noticeMocks.updateMailChoicesAction.mock.calls).toStrictEqual([[sent]]);
+  });
 });
 
 describe("Bevakning och e-post — a save that is not confirmed whole", () => {
-  it.each([
-    ["matching withdrawn, e-mail granted", M_ON, noticeMocks.updateNotificationConsentAction, "matching false", "dina önskemål, ”Bevaka nya annonser åt mig” och ”Få e-postnotiser”"],
-    ["e-mail withdrawn, matching granted", E_ON, noticeMocks.updateNotificationMailConsentAction, "mail false", "dina önskemål, ”Bevaka nya annonser åt mig” och ”Få e-postnotiser”"],
-  ] as const)("grants nothing after a refused withdrawal (%s)", async (_name, profile, mock, sent, listed) => {
+  const unsaved = (reason: string, listed: string) =>
+    `${reason} Det här är inte sparat: ${listed}. ${CHANGE_ELSEWHERE}`;
+
+  it("gives no yes after a refused withdrawal", async () => {
     const user = userEvent.setup();
-    refuseOnce(mock, SAVE_FAILED);
-    renderModal(profile);
-    await choose(user, matchingSwitch, mailSwitch);
+    refuseOnce(noticeMocks.updateMailChoicesAction, SAVE_FAILED);
+    renderModal(TOP_ON);
+    await choose(user, topSwitch, reportSwitch);
     await save(user);
     const alert = await screen.findByRole("alert");
-    expect(calls).toEqual([sent]);
-    expect(alert.textContent).toBe(`${SAVE_FAILED} Det här är inte sparat: ${listed}. ${CHANGE_ELSEWHERE}`);
+    expect(calls).toEqual(["top false"]);
+    expect(alert.textContent).toBe(unsaved(SAVE_FAILED, `dina önskemål, ”${TOP}” och ”${REPORT}”`));
   });
 
   it.each([
     ["is refused", refuseOnce, SAVE_FAILED],
     ["throws", (mock: NoticeMock) => throwOnce(mock, new TypeError("Failed to fetch")), NETWORK],
-  ] as const)("attempts the second withdrawal when the first %s, and names only what is not saved", async (_name, fail, reason) => {
+  ] as const)("attempts every withdrawal when the first %s, and names only what is not saved", async (_name, failing, reason) => {
     const user = userEvent.setup();
-    fail(noticeMocks.updateNotificationConsentAction, reason);
-    renderModal(BOTH_ON);
-    await choose(user, matchingSwitch, mailSwitch);
+    failing(noticeMocks.updateNotificationConsentAction, reason);
+    renderModal(ALL_ON);
+    await choose(user, watchSwitch);
     await save(user);
     const alert = await screen.findByRole("alert");
-    expect(calls).toEqual(["matching false", "mail false"]);
-    expect(alert.textContent).toBe(
-      `${reason} Det här är inte sparat: dina önskemål och ”Bevaka nya annonser åt mig”. ${CHANGE_ELSEWHERE}`,
-    );
+    expect(calls).toEqual(["watch false", "top false", "report false"]);
+    expect(alert.textContent).toBe(unsaved(reason, `dina önskemål och ”${WATCH}”`));
     expect(linkNames(alert)).toEqual(BOTH_PAGES);
     expect(reloadDocument).not.toHaveBeenCalled();
   });
@@ -496,40 +475,24 @@ describe("Bevakning och e-post — a save that is not confirmed whole", () => {
   it("refuses the preferences after a withdrawal: the withdrawal is saved, and the alert does not name it", async () => {
     const user = userEvent.setup();
     refuseOnce(prefsMock, TOO_MANY);
-    renderModal(M_ON);
-    await choose(user, matchingSwitch);
+    renderModal(WATCH_ON);
+    await choose(user, watchSwitch);
     await save(user);
     const alert = await screen.findByRole("alert");
-    expect(calls).toEqual(["matching false", "preferences"]);
+    expect(calls).toEqual(["watch false", "preferences"]);
     expect(alert.textContent).toBe(`${TOO_MANY} Det här är inte sparat: dina önskemål.`);
     expect(linkNames(alert)).toEqual([]);
   });
 
-  it("names the grants that were never sent behind refused preferences", async () => {
+  it("names the mail alone when the watch was saved and the mail refused, and stays on Granska", async () => {
     const user = userEvent.setup();
-    refuseOnce(prefsMock, TOO_MANY);
-    renderModal(M_ON);
-    await choose(user, matchingSwitch, mailSwitch);
-    await save(user);
-    const alert = await screen.findByRole("alert");
-    expect(calls).toEqual(["matching false", "preferences"]);
-    expect(alert.textContent).toBe(
-      `${TOO_MANY} Det här är inte sparat: dina önskemål och ”Få e-postnotiser”. ${CHANGE_ELSEWHERE}`,
-    );
-    expect(linkNames(alert)).toEqual(BOTH_PAGES);
-  });
-
-  it("names e-mail alone when matching was granted and e-mail refused, and stays on Granska", async () => {
-    const user = userEvent.setup();
-    refuseOnce(noticeMocks.updateNotificationMailConsentAction, TOO_MANY);
+    refuseOnce(noticeMocks.updateMailChoicesAction, TOO_MANY);
     const given = renderModal();
-    await choose(user, matchingSwitch, mailSwitch);
+    await choose(user, topSwitch);
     await save(user);
     const alert = await screen.findByRole("alert");
-    expect(calls).toEqual(["preferences", "matching true", "mail true"]);
-    expect(alert.textContent).toBe(
-      `${TOO_MANY} Det här är inte sparat: ”Få e-postnotiser”. ${CHANGE_ELSEWHERE}`,
-    );
+    expect(calls).toEqual(["preferences", "watch true", "top true"]);
+    expect(alert.textContent).toBe(unsaved(TOO_MANY, `”${TOP}”`));
     expect(screen.getByRole("heading", { name: "Granska och spara" })).toBeInTheDocument();
     expect(railItem("Granska")).toHaveTextContent("Återstår");
     await waitFor(() => expect(saveButton()).not.toHaveAttribute("aria-disabled"));
@@ -539,98 +502,99 @@ describe("Bevakning och e-post — a save that is not confirmed whole", () => {
     expect(given.onLeave).toHaveBeenCalledWith("/mina-sidor/notiser");
   });
 
-  it("does not send e-mail when matching is refused, and names both", async () => {
+  it("sends no mail's yes when the watch is refused, and names all three", async () => {
     const user = userEvent.setup();
     refuseOnce(noticeMocks.updateNotificationConsentAction, TOO_MANY);
     renderModal();
-    await choose(user, matchingSwitch, mailSwitch);
+    await choose(user, topSwitch, reportSwitch);
     await save(user);
     const alert = await screen.findByRole("alert");
-    expect(calls).toEqual(["preferences", "matching true"]);
-    expect(alert).toHaveTextContent(
-      "Det här är inte sparat: ”Bevaka nya annonser åt mig” och ”Få e-postnotiser”.",
-    );
+    expect(calls).toEqual(["preferences", "watch true"]);
+    expect(alert.textContent).toBe(unsaved(TOO_MANY, `”${WATCH}”, ”${TOP}” och ”${REPORT}”`));
   });
 
   it("lists everything, in Granska's order, when nothing could be saved", async () => {
     const user = userEvent.setup();
     refuseOnce(prefsMock, TOO_MANY);
-    renderModal({ topMatchMailEnabled: false, periodicReportMailEnabled: false });
-    await choose(user, matchingSwitch, mailSwitch, topSwitch, reportSwitch, daily);
+    renderModal();
+    await choose(user, reportSwitch, daily, topSwitch);
     await save(user);
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Det här är inte sparat: dina önskemål, ”Bevaka nya annonser åt mig”, ”Få e-postnotiser”, ”Toppmatchningar direkt”, ”Rapporten” och ”Hur ofta”.",
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toBe(
+      unsaved(TOO_MANY, `dina önskemål, ”${WATCH}”, ”${TOP}”, ”${REPORT}” och ”Hur ofta”`),
     );
+    expect(linkNames(alert)).toEqual(BOTH_PAGES);
     expect(calls).toEqual(["preferences"]);
   });
 
   it("retries only what was not confirmed", async () => {
     const user = userEvent.setup();
-    refuseOnce(noticeMocks.updateDigestCadenceAction, TOO_MANY);
+    refuseOnce(noticeMocks.updateMailChoicesAction, TOO_MANY);
     renderModal();
-    await choose(user, matchingSwitch, mailSwitch, topSwitch, daily);
+    await choose(user, reportSwitch, daily, topSwitch);
     await save(user);
     await screen.findByRole("alert");
-    expect(calls).toEqual(["preferences", "topMatch false", 'cadence "Daily"']);
+    expect(calls).toEqual(["preferences", "cadence Daily", "watch true", "top true"]);
     calls.length = 0;
 
     await user.click(saveButton());
     await done();
-    expect(calls).toEqual(['cadence "Daily"', "matching true", "mail true"]);
+    expect(calls).toEqual(["top true", "report true"]);
   });
 
-  it("clears the alert when the user leaves Granska, and writes a refused consent as off when it is taken back", async () => {
+  it("clears the alert when the user leaves Granska, and writes a refused mail as off when it is taken back", async () => {
     const user = userEvent.setup();
-    refuseOnce(noticeMocks.updateNotificationMailConsentAction, SAVE_FAILED);
-    renderModal();
-    await choose(user, mailSwitch);
+    refuseOnce(noticeMocks.updateMailChoicesAction, SAVE_FAILED);
+    renderModal(WATCH_ON);
+    await choose(user, topSwitch);
     await save(user);
     await screen.findByRole("alert");
     calls.length = 0;
 
     await user.click(railItem(STEP));
     expect(screen.queryByRole("alert")).toBeNull();
-    await user.click(mailSwitch());
+    await user.click(topSwitch());
     await user.click(railItem("Granska"));
     expect(screen.queryByRole("alert")).toBeNull();
     expect(railItem("Granska")).toHaveTextContent("Återstår");
     await user.click(saveButton());
     await done();
-    expect(calls).toEqual(["mail false"]);
+    expect(calls).toEqual(["top false"]);
   });
 });
 
 // ADR 0148 D8: a page from a previous build. The action never ran, and the reload reads what is saved.
 describe("Bevakning och e-post — a save from a stale build", () => {
   const stale = () => new UnrecognizedActionError('Server Action "00a89fc0" was not found on the server.');
+  const WITHDRAWALS = ["watch false", "top false"];
 
-  async function withdrawBothFromStalePage(user: User) {
+  async function withdrawFromStalePage(user: User) {
     throwOnce(noticeMocks.updateNotificationConsentAction, stale());
-    throwOnce(noticeMocks.updateNotificationMailConsentAction, stale());
-    renderModal(BOTH_ON);
-    await choose(user, matchingSwitch, mailSwitch);
+    throwOnce(noticeMocks.updateMailChoicesAction, stale());
+    renderModal(TOP_ON);
+    await choose(user, watchSwitch);
     await save(user);
   }
 
-  it("attempts both withdrawals, then reloads the page with no alert and no Klart", async () => {
+  it("attempts every withdrawal, then reloads the page with no alert and no Klart", async () => {
     const user = userEvent.setup();
-    await withdrawBothFromStalePage(user);
+    await withdrawFromStalePage(user);
     await vi.waitFor(() => expect(reloadDocument).toHaveBeenCalledTimes(1));
-    expect(calls).toEqual(["matching false", "mail false"]);
+    expect(calls).toEqual(WITHDRAWALS);
     expect(screen.queryByRole("alert")).toBeNull();
     expect(screen.queryByRole("heading", { name: "Dina val är sparade" })).toBeNull();
   });
 
-  it("names both and links their pages when the page may not reload again", async () => {
+  it("names them and links their pages when the page may not reload again", async () => {
     const user = userEvent.setup();
     // The actor is the reload itself: `stampAndReload` left this stamp within the last minute.
     sessionStorage.setItem("jp-stale-build-reload-at", String(Date.now()));
-    await withdrawBothFromStalePage(user);
+    await withdrawFromStalePage(user);
     const alert = await screen.findByRole("alert");
     expect(reloadDocument).not.toHaveBeenCalled();
-    expect(calls).toEqual(["matching false", "mail false"]);
+    expect(calls).toEqual(WITHDRAWALS);
     expect(alert.textContent).toBe(
-      `${NETWORK} Det här är inte sparat: dina önskemål, ”Bevaka nya annonser åt mig” och ”Få e-postnotiser”. ${CHANGE_ELSEWHERE}`,
+      `${NETWORK} Det här är inte sparat: dina önskemål, ”${WATCH}” och ”${TOP}”. ${CHANGE_ELSEWHERE}`,
     );
     expect(linkNames(alert)).toEqual(BOTH_PAGES);
   });
@@ -645,7 +609,7 @@ describe("Bevakning och e-post — the lock while the save runs", () => {
       return new Promise<ActionResult>((resolve) => (release = resolve));
     });
     const given = renderModal();
-    await choose(user, matchingSwitch);
+    await choose(user, watchSwitch);
     await save(user);
 
     const busy = screen.getByRole("button", { name: "Sparar…" });
@@ -664,7 +628,7 @@ describe("Bevakning och e-post — the lock while the save runs", () => {
 
     await act(async () => release({ success: true }));
     await done();
-    expect(calls).toEqual(["preferences", "matching true"]);
+    expect(calls).toEqual(["preferences", "watch true"]);
   });
 });
 

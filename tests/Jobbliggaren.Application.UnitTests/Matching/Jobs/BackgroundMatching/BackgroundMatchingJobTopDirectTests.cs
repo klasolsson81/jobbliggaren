@@ -1,5 +1,6 @@
 using Jobbliggaren.Application.Common.Abstractions;
 using Jobbliggaren.Application.Common.Exceptions;
+using Jobbliggaren.Application.JobSeekers.Commands.UpdateMailChoices;
 using Jobbliggaren.Application.JobSeekers.Commands.UpdateNotificationConsent;
 using Jobbliggaren.Application.Matching.Abstractions;
 using Jobbliggaren.Application.Matching.Jobs.BackgroundMatching;
@@ -9,6 +10,7 @@ using Jobbliggaren.Domain.Common;
 using Jobbliggaren.Domain.JobAds;
 using Jobbliggaren.Domain.JobSeekers;
 using Jobbliggaren.Domain.Matching;
+using Jobbliggaren.TestSupport;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
@@ -112,14 +114,16 @@ public class BackgroundMatchingJobTopDirectTests
 
     // ───────────────────────────── Seeding
 
-    // A consenting JobSeeker (opt-in ON, never withdrawn, e-mail consent granted) → inside the consenting set.
+    // A consenting JobSeeker (watch on, Toppmatch mail on, both the day before) → inside the consenting set, and every row
+    // a run writes is stored after the mail was turned on.
     private static async Task<Guid> SeedConsentingSeekerAsync(
         Jobbliggaren.Infrastructure.Persistence.AppDbContext db, CancellationToken ct)
     {
         var userId = Guid.NewGuid();
         var seeker = JobSeeker.Register(userId, TermsAcceptance.AcceptCurrent(NowClock), NowClock).Value;
-        seeker.UpdateNotificationConsent(enabled: true, NowClock);
-        seeker.UpdateNotificationMailConsent(enabled: true, NowClock);
+        var dayBefore = new FakeDateTimeProvider(NowClock.UtcNow.AddDays(-1));
+        seeker.UpdateNotificationConsent(enabled: true, dayBefore);
+        seeker.SetMail(MailChoice.TopMatch, on: true, dayBefore);
         db.JobSeekers.Add(seeker);
         await db.SaveChangesAsync(ct);
         return userId;
@@ -607,16 +611,16 @@ public class BackgroundMatchingJobTopDirectTests
             Arg.Any<string>(), Arg.Any<MatchNotificationEmail>(), Arg.Any<CancellationToken>());
     }
 
-    // T3 (#2413): the scan runs on the match consent alone, so a withdrawn e-mail consent still gets its Top row
+    // T3 (#2413), ADR 0217: the scan runs on the watch alone, so a user with the Toppmatch mail off still gets the Top row
     // written and left Pending for the app, and no mail.
     [Fact]
-    public async Task RunAsync_MailConsentWithdrawn_StillWritesTheTopRow_AndMailsNothing()
+    public async Task RunAsync_TheToppmatchMailOff_StillWritesTheTopRow_AndMailsNothing()
     {
         var ct = TestContext.Current.CancellationToken;
         var db = TestAppDbContextFactory.Create();
         var userId = await SeedConsentingSeekerAsync(db, ct);
         var seeker = await db.JobSeekers.SingleAsync(js => js.UserId == userId, ct);
-        seeker.UpdateNotificationMailConsent(enabled: false, NowClock);
+        seeker.SetMail(MailChoice.TopMatch, on: false, NowClock);
         await db.SaveChangesAsync(ct);
         var jobAdId = await SeedActiveAdAsync(db, "Backend-utvecklare", "Acme AB", ct);
 
@@ -638,7 +642,8 @@ public class BackgroundMatchingJobTopDirectTests
 
     // The whole round: a mailed Top match, a withdrawal that deletes it, a new grant. The list is filled from the last
     // seven days again. The ad from before the withdrawal is listed and not mailed a second time; the ad that came in
-    // while the consent was off was never mailed and is. The withdrawal is the real command's handler.
+    // while the consent was off was never mailed and is. The withdrawal and the new grant, which the mail's own switch
+    // gives with it (ADR 0217), are the real commands' handlers.
     [Fact]
     public async Task RunAsync_AfterAWithdrawalAndANewGrant_FillsTheListAgain_AndMailsNoAdTwice()
     {
@@ -661,7 +666,10 @@ public class BackgroundMatchingJobTopDirectTests
         clock.Advance(TimeSpan.FromHours(1));
         var whileOff = await SeedActiveAdAsync(db, "Frontend-utvecklare", "Ny AB", ct, clock.UtcNow);
         clock.Advance(TimeSpan.FromHours(1));
-        await SetMatchConsentAsync(db, userId, enabled: true, clock, ct);
+        (await new UpdateMailChoicesCommandHandler(db, OwnerOf(userId), clock)
+            .Handle(new UpdateMailChoicesCommand(TopMatch: true, GrantsWatch: true), ct)).Value.WatchGranted.ShouldBeTrue();
+        await db.SaveChangesAsync(ct);
+        clock.Advance(TimeSpan.FromMinutes(1));
         _emailSender.ClearReceivedCalls();
         StubScorer(new Dictionary<JobAdId, FullMatchScore>
         {
@@ -684,10 +692,15 @@ public class BackgroundMatchingJobTopDirectTests
         Jobbliggaren.Infrastructure.Persistence.AppDbContext db, Guid userId, bool enabled, IDateTimeProvider clock,
         CancellationToken ct)
     {
-        var owner = Substitute.For<ICurrentUser>();
-        owner.UserId.Returns(userId);
-        (await new UpdateNotificationConsentCommandHandler(db, owner, clock)
+        (await new UpdateNotificationConsentCommandHandler(db, OwnerOf(userId), clock)
             .Handle(new UpdateNotificationConsentCommand(enabled), ct)).IsSuccess.ShouldBeTrue();
         await db.SaveChangesAsync(ct);
+    }
+
+    private static ICurrentUser OwnerOf(Guid userId)
+    {
+        var owner = Substitute.For<ICurrentUser>();
+        owner.UserId.Returns(userId);
+        return owner;
     }
 }

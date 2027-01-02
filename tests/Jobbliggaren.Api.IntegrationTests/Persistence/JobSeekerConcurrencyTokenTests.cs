@@ -2,6 +2,7 @@ using Jobbliggaren.Api.IntegrationTests.Infrastructure;
 using Jobbliggaren.Domain.Common;
 using Jobbliggaren.Domain.JobSeekers;
 using Jobbliggaren.Infrastructure.Persistence;
+using Jobbliggaren.TestSupport;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Shouldly;
@@ -24,10 +25,9 @@ public sealed class JobSeekerConcurrencyTokenTests(ApiFactory factory)
     {
         ["SetDigestCadence"] = (seeker, clock) => seeker.SetDigestCadence(DigestCadence.Daily, clock),
         ["ChangeLanguage"] = (seeker, clock) => seeker.ChangeLanguage("en", clock),
-        ["UpdateFollowedCompanyNotificationConsent"] =
-            (seeker, clock) => seeker.UpdateFollowedCompanyNotificationConsent(true, clock),
+        ["TurnMailOn"] = (seeker, clock) => seeker.SetMail(MailChoice.TopMatch, on: true, clock),
         ["UpdateNotificationConsent"] = (seeker, clock) => seeker.UpdateNotificationConsent(true, clock),
-        ["SetPeriodicReportMail"] = (seeker, clock) => seeker.SetPeriodicReportMail(on: false, clock),
+        ["TurnMailOff"] = (seeker, clock) => seeker.SetMail(MailChoice.StrongMatchInReport, on: false, clock),
         ["AdvanceMatchScan"] = (seeker, clock) => seeker.AdvanceMatchScan(clock.UtcNow, clock),
     };
 
@@ -68,7 +68,7 @@ public sealed class JobSeekerConcurrencyTokenTests(ApiFactory factory)
         var userId = Guid.NewGuid();
         var seeker = JobSeeker.Register(userId, TermsAcceptance.AcceptCurrent(clock), clock).Value;
         seeker.UpdateNotificationConsent(enabled: true, clock);
-        seeker.UpdateNotificationMailConsent(enabled: true, clock);
+        seeker.SetMail(MailChoice.StrongMatchInReport, on: true, clock);
         db.JobSeekers.Add(seeker);
         await db.SaveChangesAsync(ct);
         return userId;

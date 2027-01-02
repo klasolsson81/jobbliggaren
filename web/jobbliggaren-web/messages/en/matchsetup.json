@@ -29,7 +29,6 @@
       "valda": "{count, plural, one {# selected} other {# selected}}",
       "badaAv": "Both off",
       "matchningPa": "Watch on",
-      "epostPa": "Email on",
       "badaPa": "Both on"
     }
   },

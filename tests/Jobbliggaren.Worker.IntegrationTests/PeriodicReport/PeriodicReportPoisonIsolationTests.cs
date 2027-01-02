@@ -162,7 +162,7 @@ $fn$ LANGUAGE plpgsql;";
         (await userManager.CreateAsync(user)).Succeeded.ShouldBeTrue();
 
         var seeker = JobSeeker.Register(user.Id, TermsAcceptance.AcceptCurrent(clock), clock).Value;
-        seeker.UpdateNotificationMailConsent(enabled: true, clock);
+        var chosen = new FixedClock(clock.UtcNow.AddHours(-1));
         var orgNr = "55" + (Math.Abs(Guid.NewGuid().GetHashCode()) % 100000000).ToString(
             "D8", System.Globalization.CultureInfo.InvariantCulture);
         var jobAd = NewActiveAd($"report-poison-{Guid.NewGuid():N}", orgNr);
@@ -170,14 +170,13 @@ $fn$ LANGUAGE plpgsql;";
 
         if (source == Source.Match)
         {
-            seeker.UpdateNotificationConsent(enabled: true, clock);
+            seeker.TurnMailOn([MailChoice.StrongMatchInReport], grantsWatch: true, chosen).IsSuccess.ShouldBeTrue();
             db.UserJobAdMatches.Add(UserJobAdMatch.Create(
                 user.Id, jobAd.Id, NotifiableMatchGrade.Strong, [], clock).Value);
         }
         else
         {
-            seeker.UpdateFollowedCompanyNotificationConsent(enabled: true, new FixedClock(clock.UtcNow.AddHours(-1)))
-                .IsSuccess.ShouldBeTrue();
+            seeker.SetMail(MailChoice.FollowedCompany, on: true, chosen);
             var watch = CompanyWatch.Follow(user.Id, OrganizationNumber.Create(orgNr).Value, clock).Value;
             db.CompanyWatches.Add(watch);
             db.FollowedCompanyAdHits.Add(FollowedCompanyAdHit.Create(user.Id, jobAd.Id, watch.Id, clock).Value);

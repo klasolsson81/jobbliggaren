@@ -27,7 +27,7 @@ public class DocxTextBesideStoriesTests
 
     private static CvExtractionResult Read(byte[] file)
     {
-        var read = PdfPigOpenXmlCvTextExtractor.Extract(file, CvFileKind.Docx, CancellationToken.None);
+        var read = DocxBothForms.Extract(file);
         read.Status.ShouldBe(CvExtractionStatus.Extracted);
         return read;
     }
@@ -82,14 +82,13 @@ public class DocxTextBesideStoriesTests
     }
 
     // The object stands in both branches, each with a part of its own.
-    private static byte[] PastedInATextBox()
+    private static byte[] PastedInATextBox(string secondWay = "<o:OLEObject Type='Embed' ProgID='PBrush' r:id='rIdB'/>")
     {
-        static string Object(string id) => $"<w:object><o:OLEObject Type='Embed' ProgID='PBrush' r:id='{id}'/></w:object>";
 
         using var stream = new MemoryStream();
         stream.Write(Body("<mc:AlternateContent><mc:Choice Requires='wps'><w:drawing><wp:anchor><wp:extent cx='1' cy='1'/>"
-            + Object("rIdA") + "</wp:anchor></w:drawing></mc:Choice><mc:Fallback>" + Object("rIdB")
-            + "</mc:Fallback></mc:AlternateContent>"));
+            + "<w:object><o:OLEObject Type='Embed' ProgID='PBrush' r:id='rIdA'/></w:object></wp:anchor></w:drawing></mc:Choice>"
+            + $"<mc:Fallback><w:object>{secondWay}</w:object></mc:Fallback></mc:AlternateContent>"));
         using (var document = WordprocessingDocument.Open(stream, isEditable: true))
         {
             foreach (var id in new[] { "rIdA", "rIdB" })
@@ -259,6 +258,8 @@ public class DocxTextBesideStoriesTests
         ["picture pasted from Paint"] = () => WithObject("PBrush", Compound),
         // Word writes a text box twice.
         ["picture pasted from Paint in a text box"] = () => PastedInATextBox(),
+        ["the same with its second way as a Strict file has it"] = () =>
+            PastedInATextBox("<w:objectEmbed w:progId='PBrush' r:id='rIdB'/>"),
         ["formula from an older Word"] = () => WithObject("Equation.3", Compound),
         ["picture pasted into a header"] = () => WithObject("Paint.Picture", Compound, "header"),
         // The first bytes of an embedded font are mixed with a random key.
@@ -353,7 +354,9 @@ public class DocxTextBesideStoriesTests
         var file = With(name, start + string.Concat(Enumerable.Repeat("1g", 1_500_000)) + end);
         var before = GC.GetAllocatedBytesForCurrentThread();
 
-        Read(file).Unread.Any.ShouldBeFalse();
+        var read = PdfPigOpenXmlCvTextExtractor.Extract(file, CvFileKind.Docx, CancellationToken.None);
+        read.Status.ShouldBe(CvExtractionStatus.Extracted);
+        read.Unread.Any.ShouldBeFalse();
 
         (GC.GetAllocatedBytesForCurrentThread() - before).ShouldBeLessThan(most);
     }

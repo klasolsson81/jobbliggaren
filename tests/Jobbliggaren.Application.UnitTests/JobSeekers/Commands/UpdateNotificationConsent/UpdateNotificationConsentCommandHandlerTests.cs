@@ -7,6 +7,7 @@ using Jobbliggaren.Domain.JobAds;
 using Jobbliggaren.Domain.JobSeekers;
 using Jobbliggaren.Domain.Matching;
 using Jobbliggaren.Infrastructure.Persistence;
+using Jobbliggaren.TestSupport;
 using NSubstitute;
 using Shouldly;
 
@@ -19,14 +20,14 @@ namespace Jobbliggaren.Application.UnitTests.JobSeekers.Commands.UpdateNotificat
 // stamping. SaveChanges is the UnitOfWorkBehavior's job — assertions read the tracked entity.
 //
 // Audit contract (security-auditor Major, ADR 0022): the command is IAuditableCommand and
-// returns Result<Guid> echoing the JobSeeker's Id, so AuditBehavior.ExtractAggregateId(response)
+// returns an outcome echoing the JobSeeker's Id, so AuditBehavior.ExtractAggregateId(response)
 // reads it for the audit_log AggregateId. So a success here asserts BOTH success AND
-// result.Value == jobSeeker.Id.Value (the echoed id that feeds the audit row). The audit row
+// result.Value.JobSeekerId == jobSeeker.Id.Value (the echoed id that feeds the audit row). The audit row
 // itself is written by AuditBehavior (a pipeline concern), proven at the integration level
 // (NotificationConsentEndpointTests) where the behavior actually runs.
 //
 // Typed-error contract (never Swedish message text — localization-fragile): unauthenticated
-// → Result.Failure<Guid> code "JobSeeker.Unauthorized"; no JobSeeker → DomainError.NotFound code
+// → Result.Failure code "JobSeeker.Unauthorized"; no JobSeeker → DomainError.NotFound code
 // "JobSeeker.NotFound".
 //
 // GDPR invariants pinned here (Art. 7): a grant from an "off" stamps NotificationConsentAt, a
@@ -105,7 +106,7 @@ public class UpdateNotificationConsentCommandHandlerTests
 
         result.IsSuccess.ShouldBeTrue();
         // The echoed id feeds the audit_log AggregateId (AuditBehavior.ExtractAggregateId).
-        result.Value.ShouldBe(seeker.Id.Value);
+        result.Value.JobSeekerId.ShouldBe(seeker.Id.Value);
         var prefs = db.JobSeekers.Single(js => js.UserId == _userId).Preferences;
         prefs.BackgroundMatchNotificationsEnabled.ShouldBeTrue();
         // Art. 7(1) — the opt-in evidence is stamped at the consent instant.
@@ -129,7 +130,7 @@ public class UpdateNotificationConsentCommandHandlerTests
             CancellationToken.None);
 
         result.IsSuccess.ShouldBeTrue();
-        result.Value.ShouldBe(seeker.Id.Value);
+        result.Value.JobSeekerId.ShouldBe(seeker.Id.Value);
         var prefs = db.JobSeekers.Single(js => js.UserId == _userId).Preferences;
         prefs.BackgroundMatchNotificationsEnabled.ShouldBeFalse();
         // Art. 7(3) — the revocation time is recorded at the opt-out instant.
@@ -155,7 +156,7 @@ public class UpdateNotificationConsentCommandHandlerTests
             CancellationToken.None);
 
         result.IsSuccess.ShouldBeTrue();
-        result.Value.ShouldBe(seeker.Id.Value);
+        result.Value.JobSeekerId.ShouldBe(seeker.Id.Value);
         var prefs = db.JobSeekers.Single(js => js.UserId == _userId).Preferences;
         prefs.BackgroundMatchNotificationsEnabled.ShouldBeTrue();
         prefs.NotificationConsentWithdrawnAt.ShouldBeNull();
@@ -186,14 +187,58 @@ public class UpdateNotificationConsentCommandHandlerTests
     // The audit row records the user's act, not the resulting state: a switch turned off on an
     // already-withdrawn consent changes nothing on Preferences and is still recorded as `false`.
     [Theory]
-    [InlineData(true, "{\"enabled\":true}")]
-    [InlineData(false, "{\"enabled\":false}")]
+    [InlineData(true, "{\"enabled\":true,\"mailsEnded\":[]}")]
+    [InlineData(false, "{\"enabled\":false,\"mailsEnded\":[]}")]
     public void BuildAuditPayload_RecordsTheRequestedEnabled(bool enabled, string expected)
     {
         var payload = new UpdateNotificationConsentCommand(Enabled: enabled).BuildAuditPayload(
-            Result.Success(Guid.NewGuid()), Substitute.For<IIdentifierPseudonymizer>());
+            Result.Success(new NotificationConsentOutcome(Guid.NewGuid(), [])), Substitute.For<IIdentifierPseudonymizer>());
 
         payload.ShouldBe(expected);
+    }
+
+    // ADR 0217 — the watch takes the mails about matches with it, and the row names the ones that stood.
+    [Fact]
+    public async Task Handle_WhenWithdrawing_EndsTheMailsAboutMatches_AndTheAuditPayloadNamesThem()
+    {
+        var db = TestAppDbContextFactory.Create();
+        var seeker = await SeedSeekerAsync(db, _userId);
+        seeker.TurnWatchAndEveryMailOn(ClockT0);
+        seeker.SetMail(MailChoice.GoodMatchInReport, on: false, ClockT1);
+        await db.SaveChangesAsync(CancellationToken.None);
+        var command = new UpdateNotificationConsentCommand(Enabled: false);
+
+        var result = await HandlerWith(db, ClockT2).Handle(command, CancellationToken.None);
+
+        result.Value.MailsEnded.ShouldBe(
+            [MailChoice.TopMatch, MailChoice.TopMatchInReport, MailChoice.StrongMatchInReport]);
+        command.BuildAuditPayload(result, Substitute.For<IIdentifierPseudonymizer>()).ShouldBe(
+            "{\"enabled\":false,\"mailsEnded\":[\"topMatch\",\"topMatchInReport\",\"strongMatchInReport\"]}");
+        var prefs = db.JobSeekers.Single(js => js.UserId == _userId).Preferences;
+        foreach (var ended in result.Value.MailsEnded)
+            prefs.Mail(ended).ShouldBe((false, ClockT0.UtcNow, ClockT2.UtcNow));
+        prefs.Mail(MailChoice.GoodMatchInReport).ShouldBe((false, ClockT0.UtcNow, ClockT1.UtcNow));
+        prefs.Mail(MailChoice.FollowedCompany).ShouldBe((true, ClockT0.UtcNow, null));
+        prefs.Mail(MailChoice.CriterionAds).ShouldBe((true, ClockT0.UtcNow, null));
+    }
+
+    // A later yes to the watch gives back no mail, and ends none.
+    [Fact]
+    public async Task Handle_WhenEnablingAgain_EndsNoMail_AndBringsNoneBack()
+    {
+        var db = TestAppDbContextFactory.Create();
+        var seeker = await SeedSeekerAsync(db, _userId);
+        seeker.TurnWatchAndEveryMailOn(ClockT0);
+        seeker.UpdateNotificationConsent(enabled: false, ClockT1);
+        await db.SaveChangesAsync(CancellationToken.None);
+
+        var result = await HandlerWith(db, ClockT2).Handle(
+            new UpdateNotificationConsentCommand(Enabled: true), CancellationToken.None);
+
+        result.Value.MailsEnded.ShouldBeEmpty();
+        var prefs = db.JobSeekers.Single(js => js.UserId == _userId).Preferences;
+        foreach (var mail in MailChoices.OfMatches)
+            prefs.Mail(mail).ShouldBe((false, ClockT0.UtcNow, ClockT1.UtcNow));
     }
 
     [Fact]
@@ -211,8 +256,8 @@ public class UpdateNotificationConsentCommandHandlerTests
 
         result.IsSuccess.ShouldBeTrue();
         // The echoed audit id is the ACTING user's JobSeeker, never the other user's.
-        result.Value.ShouldBe(ownSeeker.Id.Value);
-        result.Value.ShouldNotBe(otherSeeker.Id.Value);
+        result.Value.JobSeekerId.ShouldBe(ownSeeker.Id.Value);
+        result.Value.JobSeekerId.ShouldNotBe(otherSeeker.Id.Value);
         var untouched = db.JobSeekers.Single(js => js.UserId == otherUserId).Preferences;
         // Default OFF (opt-in) — the other user's consent must remain untouched.
         untouched.BackgroundMatchNotificationsEnabled.ShouldBeFalse();

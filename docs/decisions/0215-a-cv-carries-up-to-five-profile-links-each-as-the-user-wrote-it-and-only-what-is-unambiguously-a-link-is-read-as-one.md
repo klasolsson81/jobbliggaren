@@ -91,6 +91,9 @@ nobody listed a job or a list of tools would count as contact text. The rule is 
   e-mail address is made of it. Lines above such an address count when they reach up to the name, or when they stand under a
   contact heading. Further down than the top nothing but contact details may stand on the number's line, right above it or
   between it and the address. In return it follows the joined lines in a CV without headings too.
+- One number is read without that tie (#2556): below the jobs, under "Personuppgifter", "Personlig information" or "Personal
+  details". Such a heading is about the user, where "Kontakt" may stand over a contact person. It is asked last, and only when every
+  line there is a contact detail and none holds a word for another or another person's address.
 
 ### 4. A link is copied, never cut out of what the import reads
 

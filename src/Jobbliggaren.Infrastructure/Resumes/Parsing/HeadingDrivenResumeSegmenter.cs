@@ -85,7 +85,11 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
                     [.. contactBlocks[0]], ProfileLinkReader.OwnLines([[], contactBlocks[0]], [], email, name, _lexicon, _places),
                     inTheBlock.MayStandOn, inTheBlock.IsOfDetails)
                 : null)
-            ?? NumberAmongTheUsersOwnLines(lines, headings, anothers);
+            ?? NumberAmongTheUsersOwnLines(
+                lines, headings, anothers, (heading, first, last) => anothers.AreTheUsers(first, last, heading.Kind == ParsedSectionKind.Contact))
+            ?? NumberAmongTheUsersOwnLines(
+                lines, headings, anothers, (heading, first, last) =>
+                    ProfileLinkVocabulary.Shipped.PersonalHeadings.Contains(heading.Matched) && anothers.HoldNothingOfAnothers(first, last));
 
         // #2356 (ADR 0215): the profile links are copied. Nothing below reads the text without them, so no
         // other field and no line changes because a link was read.
@@ -340,7 +344,8 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
     }
 
     // Below the first job: under a contact heading, or last under another heading, when the lines are the user's.
-    private static string? NumberAmongTheUsersOwnLines(string[] lines, IReadOnlyList<DetectedHeading> headings, AnothersNumber anothers)
+    private static string? NumberAmongTheUsersOwnLines(
+        string[] lines, IReadOnlyList<DetectedHeading> headings, AnothersNumber anothers, Func<DetectedHeading, int, int, bool> areTheUsers)
     {
         for (var at = 0; at < headings.Count; at++)
         {
@@ -352,7 +357,7 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
 
             var last = (isLast ? lines.Length : headings[at + 1].Line) - 1;
             var first = isUnderContact ? headings[at].Line + 1 : FirstLineOfTheLastParagraph(lines, headings[at].Line, last);
-            if (first <= last && anothers.AreTheUsers(first, last, isUnderContact)
+            if (first <= last && areTheUsers(headings[at], first, last)
                 && PhoneNumberReader.FirstIn(lines, first, last, line => anothers.MayStandAmongTheUsers(line, first, last, isUnderContact)) is { } number)
             {
                 return number;

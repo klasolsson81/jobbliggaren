@@ -337,6 +337,11 @@ public class PhoneBelowTheFirstJobTests
     [InlineData("Testa Testsson\nErfaren säljare som 2015 - 2020 ledde en butik i Göteborg.\n070-000 00 00\ntesta@example.org\n\nErfarenhet\nTestare, Exempel AB")]
     [InlineData("Testa Testsson\n\nErfaren säljare som 2015 - 2020 ledde en butik i Göteborg.\n\nKontakt\n070-000 00 00\nkattis85@example.org\n\nErfarenhet\nTestare, Exempel AB")]
     [InlineData("Kontakt\ntesta@example.org\n\nChef Chefsson\n\nTesta Testsson\n070-000 00 00\n\nErfarenhet\nTestare, Exempel AB")]
+    // Under a heading that is about the user, with nothing of another's there. The lines that are tied to the user come first.
+    [InlineData("Testa Testsson\n\nErfarenhet\nTestare, Exempel AB\n2020 - 2022\n\nPersonuppgifter\nkattis85@example.org\n070-000 00 00")]
+    [InlineData("Testa Testsson\n\nErfarenhet\nTestare, Exempel AB\n2020 - 2022\n\nPersonlig information\nAdress: Exempelgatan 5, 412 58 Göteborg\nTelefon: 070-000 00 00")]
+    [InlineData("Testa Testsson\ntesta@example.org\n\nErfarenhet\nTestare, Exempel AB\n2020 - 2022\n\nPersonal details\nNationality: Swedish\n070-000 00 00")]
+    [InlineData("Testa Testsson\n\nErfarenhet\nTestare, Exempel AB\n2020 - 2022\n\nPersonuppgifter\n010-111 11 11\n\nSpråk\nSvenska\n\n070-000 00 00\ntesta@example.org")]
     public void Segment_WhereNothingSaysThatTheNumberIsAnothers_ItIsRead(string cv) => Phone(cv).ShouldBe("070-000 00 00");
 
     // Known limits: the user's own number is empty.
@@ -346,7 +351,6 @@ public class PhoneBelowTheFirstJobTests
     [InlineData("Testa Testsson\ntesta@example.org\n\nErfarenhet\nTestare, Exempel AB\n2020 - 2022\n\nKontakt\n070-000 00 00")]
     [InlineData("Testa Testsson\n\nUtbildning\nExempelgymnasiet\n2016 - 2019\n\nkattis85@example.org\n070-000 00 00")]
     [InlineData("Testa Testsson\n\nUtbildning\nExempelgymnasiet\n2016 - 2019\n\n070-000 00 00")]
-    [InlineData("Testa Testsson\n\nErfarenhet\nTestare, Exempel AB\n2020 - 2022\n\nPersonuppgifter\nkattis85@example.org\n070-000 00 00")]
     // Under a job in the middle of the CV an address with only the surname may be the employer's.
     [InlineData("Testa Testsson\n\nErfarenhet\nTestare, Exempel AB\n2020 - 2022\n\n070-000 00 00\ntestsson@example.org\n\nSpråk\nSvenska")]
     // Below a workplace and a period, which is how a job is written, and digits that could also be a personnummer.
@@ -390,6 +394,11 @@ public class PhoneBelowTheFirstJobTests
     [InlineData("Testa Testsson\n\nErfarenhet\nTestare, Exempel AB\n2020 - 2022\n\nKontakt\ntesta@example.org\nArbetsplats 2\n08-465 004 05")]
     [InlineData("Testa Testsson\n\nErfarenhet\nTestare, Exempel AB\n2020 - 2022\n\nKontakt\ntesta@example.org\nMedborgare: Andersson\n08-465 004 05")]
     [InlineData("Testa Testsson\n\nErfarenhet\nTestare, Exempel AB\n2020 - 2022\n\nKontakt\ntesta@example.org\n08-465 004 05\nMamma")]
+    // Under a heading that is about the user, where nothing names anybody.
+    [InlineData("Testa Testsson\n\nErfarenhet\nTestare, Exempel AB\n2020 - 2022\n\nPersonuppgifter\n08-465 004 05")]
+    [InlineData("Testa Testsson\n\nErfarenhet\nTestare, Exempel AB\n2020 - 2022\n\nPersonuppgifter\nPlatschef\n08-465 004 05")]
+    [InlineData("Testa Testsson\n\nErfarenhet\nTestare, Exempel AB\n2020 - 2022\n\nPersonuppgifter\nExempelgatan 5, 412 58 Göteborg\n08-465 004 05")]
+    [InlineData("Testa Testsson\n\nErfarenhet\nTestare, Exempel AB\n2020 - 2022\n\nPersonuppgifter\nchef@example.com\n08-465 004 05")]
     public void Segment_WhereNoWordSaysThatTheNumberIsAnothers_ItIsRead(string cv) => Phone(cv).ShouldBe("08-465 004 05");
 
     // A person beside an address made of that name, one that the user shares with a relative or a workplace, and one named beside the heading.
@@ -409,6 +418,15 @@ public class PhoneBelowTheFirstJobTests
     [InlineData("Testa Testsson\n\nErfarenhet\nTestare, Exempel AB\n2019-01 - 2021-12\n\nKontakt\ntesta@example.org\nSambo: 08-465 004 05")]
     [InlineData("Testa Testsson\n\nErfarenhet\nTestare, Exempel AB\n2019-01 - 2021-12\n\nKontakt\nKontoret\n08-465 004 05\ntesta@example.org")]
     [InlineData("Testa Testsson\n\nErfarenhet\nChaufför på Testsson\n2016 - 2019\ntestsson@example.org\n08-465 004 05")]
+    // Under a heading that is about the user, with something of another's anywhere there.
+    [InlineData("Testa Testsson\n\nErfarenhet\nTestare, Exempel AB\n2020 - 2022\n\nPersonuppgifter\nChef Chefsson\n08-465 004 05")]
+    [InlineData("Testa Testsson\n\nErfarenhet\nTestare, Exempel AB\n2020 - 2022\n\nPersonuppgifter\n08-465 004 05\nMamma")]
+    [InlineData("Testa Testsson\n\nErfarenhet\nTestare, Exempel AB\n2020 - 2022\n\nPersonuppgifter\n08-465 004 05\nOrt: Växel")]
+    [InlineData("Testa Testsson\n\nErfarenhet\nTestare, Exempel AB\n2020 - 2022\n\nPersonuppgifter\nSambo: 08-465 004 05")]
+    [InlineData("Testa Testsson\n\nErfarenhet\nTestare, Exempel AB\n2020 - 2022\n\nPersonuppgifter\nKontoret\n08-465 004 05")]
+    [InlineData("Testa Testsson\n\nErfarenhet\nTestare, Exempel AB\n2020 - 2022\n\nPersonuppgifter\n08-465 004 05\nGöteborg\nKontaktperson")]
+    [InlineData("Testa Testsson\ntesta@example.org\n\nErfarenhet\nTestare, Exempel AB\n2020 - 2022\n\nPersonuppgifter\n08-465 004 05\nGöteborg\nchef@example.com")]
+    [InlineData("Testa Testsson\n\nErfarenhet\nTestare, Exempel AB\n2020 - 2022\n\nPersonuppgifter\n08-465 004 05\n\nChef Chefsson")]
     public void Segment_AnothersNumberAmongTheUsersOwnLines_IsNotRead(string cv) => Phone(cv).ShouldBeNull();
 
     [Theory]

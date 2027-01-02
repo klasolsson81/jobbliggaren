@@ -95,13 +95,20 @@ internal sealed class AnothersNumber(
             || (isUnderContact && lines[first..(last + 1)].Any(text => text.Contains(name, StringComparison.OrdinalIgnoreCase))));
 
     /// <summary>
+    /// Whether lines below the first job that neither the user's name nor their address stands in hold only contact details, no word
+    /// for another and no other person's address. Under a heading such as "Personuppgifter" they are then taken for the user's.
+    /// </summary>
+    internal bool HoldNothingOfAnothers(int first, int last) => Enumerable.Range(first, last - first + 1).All(i =>
+        IsOfDetails(i) && !HoldsAWordForAnother(lines[i], isProse: false) && !HoldsAnothersAddress(lines[i]));
+
+    /// <summary>
     /// Whether a number on such a line may be another's all the same: something says so, another person's address stands beside
     /// it, or something else than contact details stands on its line, in the lines right above it, or between it and the user's name or address.
     /// </summary>
     internal bool MayStandAmongTheUsers(int line, int first, int last, bool isUnderContact)
     {
         var address = TheUsersAddress(isAmongOthers: !isUnderContact);
-        return !(IsJoined(-1) || IsJoined(1)) || IsBelowAnotherWord() || (line < last && Names(lines[line + 1]))
+        return (AreTheUsers(first, last, isUnderContact) && !(IsJoined(-1) || IsJoined(1))) || IsBelowAnotherWord() || (line < last && Names(lines[line + 1]))
             || MayStandOn(line, first, isAmongTheUsers: true)
             || Enumerable.Range(line - 1, 3).Any(i => i >= first && i <= last && HoldsAnothersAddress(lines[i]));
 

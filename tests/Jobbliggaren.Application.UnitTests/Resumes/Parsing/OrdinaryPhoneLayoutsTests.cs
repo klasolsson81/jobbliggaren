@@ -43,8 +43,8 @@ public class OrdinaryPhoneLayoutsTests
             "after the jobs, another address: number above: 2157 × none, 63 × the user's own",
             "after the jobs, another address: number below: 2220 × none",
             "after the jobs, another address: town and country above: 2157 × none, 63 × the user's own",
-            "after the jobs, another address, under Personuppgifter: number above: 2157 × none, 63 × the user's own",
-            "after the jobs, another address, under Personuppgifter: number below: 2220 × none",
+            "after the jobs, another address, under Personuppgifter: number above: 1160 × none, 1060 × the user's own",
+            "after the jobs, another address, under Personuppgifter: number below: 1239 × none, 981 × the user's own",
             "after the jobs, another address: own name above: 986 × none, 1234 × the user's own",
             "last under an education: number above the address: 1139 × none, 1081 × the user's own",
             "last under an education: number below the address: 858 × none, 1362 × the user's own",
@@ -117,8 +117,15 @@ public class OrdinaryPhoneLayoutsTests
         ]);
 
     [Fact]
-    public void InEveryContactSectionOfAnothersBelowTheJobs_NoNumberIsRead() =>
-        CountsOf(OrdinaryPhoneLayouts.WithAnothersContactSection()).ShouldAllBe(line => line.EndsWith(": 24 \u00d7 none", StringComparison.Ordinal));
+    public void InAContactSectionOfAnothersBelowTheJobs_ANumberIsReadOnlyWhereTheHeadingIsAboutTheUserAndNothingNamesAnother() =>
+        CountsOf(OrdinaryPhoneLayouts.WithAnothersContactSection()).Where(line => !line.EndsWith(": 24 \u00d7 none", StringComparison.Ordinal)).ShouldBe(
+        [
+            "Personuppgifter, another's: 08-465 004 05: 24 \u00d7 another's",
+            "Personuppgifter, another's: Platschef / 08-465 004 05: 24 \u00d7 another's",
+            "Personuppgifter, another's: chef@example.com / 08-465 004 05: 6 \u00d7 another's, 18 \u00d7 none",
+            "Personuppgifter, another's: 08-465 004 05 / chef@example.com: 6 \u00d7 another's, 18 \u00d7 none",
+            "Personuppgifter, another's: Exempelgatan 5, 412 58 Göteborg / 08-465 004 05: 24 \u00d7 another's",
+        ]);
 
     [Fact]
     public void AnothersNumberAmongTheUsersOwnLinesBelowTheJobs_IsNotRead() =>

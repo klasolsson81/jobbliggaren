@@ -20,7 +20,8 @@ internal sealed record ProfileLinkVocabulary(
     FrozenSet<string> WordsBeforeAName,
     FrozenSet<string> WordsAboutTheUser,
     IReadOnlyList<string> StreetEndings,
-    FrozenSet<string> WordsBeforeAPlace)
+    FrozenSet<string> WordsBeforeAPlace,
+    FrozenSet<string> PersonalHeadings)
 {
     /// <summary>Where a service keeps a person's page: a host and the start of the path.</summary>
     internal sealed record ProfileAddress(string Host, string Path);
@@ -44,7 +45,7 @@ internal sealed record ProfileLinkVocabulary(
                 Version: > 0, ServiceLabels.Count: > 0, SiteLabels.Count: > 0, Addresses.Count: > 0,
                 TopDomains.Count: > 0, TopDomainsAfterWww.Count: > 0, Captions.Count: > 0, PhoneCaptions.Count: > 0,
                 WordsForAnother.Count: > 0, WordsBeforeAName.Count: > 0, WordsAboutTheUser.Count: > 0, StreetEndings.Count: > 0,
-                WordsBeforeAPlace.Count: > 0
+                WordsBeforeAPlace.Count: > 0, PersonalHeadings.Count: > 0
             })
         {
             throw new InvalidOperationException($"{ResourceName} lacks a version or one of its lists.");
@@ -63,7 +64,8 @@ internal sealed record ProfileLinkVocabulary(
             file.WordsBeforeAName.ToFrozenSet(StringComparer.Ordinal),
             file.WordsAboutTheUser.ToFrozenSet(StringComparer.Ordinal),
             file.StreetEndings,
-            file.WordsBeforeAPlace.ToFrozenSet(StringComparer.Ordinal));
+            file.WordsBeforeAPlace.ToFrozenSet(StringComparer.Ordinal),
+            file.PersonalHeadings.ToFrozenSet(StringComparer.Ordinal));
     }
 
     private static ProfileAddress ToAddress(string entry)
@@ -87,5 +89,6 @@ internal sealed record ProfileLinkVocabulary(
         IReadOnlyList<string> WordsBeforeAName,
         IReadOnlyList<string> WordsAboutTheUser,
         IReadOnlyList<string> StreetEndings,
-        IReadOnlyList<string> WordsBeforeAPlace);
+        IReadOnlyList<string> WordsBeforeAPlace,
+        IReadOnlyList<string> PersonalHeadings);
 }

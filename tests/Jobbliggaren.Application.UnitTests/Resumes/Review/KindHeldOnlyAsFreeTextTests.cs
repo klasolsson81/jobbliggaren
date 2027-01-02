@@ -32,6 +32,11 @@ public class KindHeldOnlyAsFreeTextTests
     private const string ExperienceIsText = "Din erfarenhet är sparad som fritext, så ";
     private const string EducationIsText = "Din utbildning är sparad som fritext, så ";
     private const string SectionsAndOrder = "sektionerna och deras ordning kan inte bedömas.";
+    private const string OnlyTheProfile = "Bara profiltexten är bedömd, eftersom din erfarenhet är sparad som fritext.";
+    private const string OnlyTheProfileBesideAJob = "Bara profiltexten är bedömd, eftersom en del av din erfarenhet är sparad som fritext.";
+    private const string CleanProfile = "Tekniker med tio års vana av service.";
+
+    private static readonly string[] ProseCriteria = ["A7", "A9", "C2", "C3", "C4", "C6", "C7"];
 
     private static readonly CvReviewEngine Engine = new(
         CvReviewFixtures.RealRubricProvider(), CvReviewFixtures.RealClicheLexicon(), CvReviewFixtures.RealVerbMapper(),
@@ -130,21 +135,71 @@ public class KindHeldOnlyAsFreeTextTests
         Said(review["B1"]).ShouldContain("Saknar sektion(er): kontakt.");
     }
 
-    // With a profile there is prose to judge, and the experience is not in it. So no criterion that gives a
-    // grade may say that the experience was read: not on a clean profile, and not on one with a fault for
-    // each of the seven that read prose.
+    // With a profile there is prose to judge, and the experience is not in it: here it holds three acronyms.
+    // Each form of Pass over the prose says that the profile alone was judged. The same profile beside a job
+    // whose text was read says nothing of it.
     [Theory]
-    [InlineData("Noggrann tekniker med tio års vana.")]
-    [InlineData("Driven lagspelare! Social och noggrann! HEJSAN! Hon har blivit utsedd av ABC och DEF och brinner för kvalitetssäkringgg.")]
-    public async Task Review_AProfileBesideTheOnlyJobAsText_GradesTheProfileAndDoesNotSayThatTheJobWasRead(string profile)
+    [InlineData("A7", "Driven lagspelare med tio års vana.", "enstaka klyscha under gränsen")]
+    [InlineData("A9", CleanProfile, "Inga obestyrkta personlighetsadjektiv funna.")]
+    [InlineData("A9", "Noggrann tekniker som minskade felen med 30 procent.", "Personlighetsadjektiv styrks")]
+    [InlineData("C2", CleanProfile, "Saklig, neutral ton")]
+    [InlineData("C3", CleanProfile, "Övervägande aktivt språk")]
+    [InlineData("C4", CleanProfile, "Konsekvent perspektiv")]
+    [InlineData("C6", CleanProfile, "Inga förkortningar med 2 till 5 versaler hittades i texten.")]
+    [InlineData("C6", "Tekniker med tio års vana av regler inom EU.", "Bara en allmänt känd förkortning hittades, EU.")]
+    [InlineData("C6", "Arbetar med Key Performance Indicator (KPI).", "1 förkortning hittades, och den är utskriven intill.")]
+    [InlineData("C6", "Arbetar med KPI.", "1 förkortning är inte utskriven, gränsen är 2.")]
+    [InlineData("C7", CleanProfile, "Inga misstänkta stavfel mot ordlistan.")]
+    [InlineData("C7", "Tekniker med vana av kvalitetssäkringgg.", "1 möjligt stavfel, gränsen är 2.")]
+    public async Task Review_AProfileBesideTheOnlyJobAsText_ThePassSaysThatOnlyTheProfileWasJudged(string criterion, string profile, string finding)
+    {
+        var alone = (await ReviewAsync(
+            Contact, ["Profil", profile], ["Erfarenhet", "Frilansande fotograf", "2016 – 2020", "Ansvarade för KPI, NPS och ROI."], Education, Skills))[criterion];
+        var control = (await ReviewAsync(Contact, ["Profil", profile], Job, Education, Skills))[criterion];
+
+        alone.Verdict.ShouldBe(CriterionVerdict.Pass);
+        Said(alone).First().ShouldStartWith(finding);
+        alone.Evidence[^1].ShouldBeOfType<StructuralEvidence>().Observation.ShouldBe(OnlyTheProfile);
+
+        control.Verdict.ShouldBe(CriterionVerdict.Pass);
+        Said(control).ShouldAllBe(said => !said.Contains("profiltexten"));
+        control.Evidence.Count.ShouldBe(alone.Evidence.Count - 1);
+    }
+
+    // A fault for each of the seven. Each verdict cites the profile's own text, so it says nothing of the rest.
+    [Fact]
+    public async Task Review_AProfileWithFaultsBesideTheOnlyJobAsText_CitesThemAndDoesNotSpeakOfTheExperience()
     {
         var review = await ReviewAsync(
-            Contact, ["Profil", profile], ["Erfarenhet", "Frilansande fotograf", "2016 – 2020", "Brinner för bröllop."], Education, Skills);
+            Contact,
+            ["Profil", "Driven lagspelare! Social och noggrann! HEJSAN! Hon brinner för kvalitetssäkringgg och projektledninggg. Arbetet granskades av ABC, DEF och GHI."],
+            ["Erfarenhet", "Frilansande fotograf", "2016 – 2020", "Fotograferade bröllop."], Education, Skills);
 
-        foreach (var prose in new[] { "A7", "A9", "C2", "C3", "C4", "C6", "C7" })
-            review[prose].Verdict.ShouldNotBe(CriterionVerdict.NotAssessed, prose);
-        foreach (var verdict in review.Values.Where(verdict => verdict.Verdict != CriterionVerdict.NotAssessed))
-            Said(verdict).ShouldAllBe(said => !said.Contains("erfarenhet", StringComparison.OrdinalIgnoreCase), verdict.CriterionId);
+        foreach (var criterion in ProseCriteria)
+        {
+            review[criterion].Verdict.ShouldBeOneOf(CriterionVerdict.Warn, CriterionVerdict.Fail);
+            Said(review[criterion]).ShouldAllBe(said => !said.Contains("erfarenhet") && !said.Contains("profiltexten"), criterion);
+        }
+    }
+
+    // A job with both its names and no text of its own, beside one kept as text: a part is free text, and the
+    // profile is still all that was read.
+    [Fact]
+    public async Task Review_AProfileBesideAJobWithoutTextAndOneKeptAsText_SaysThatAPartIsText()
+    {
+        var saved = Save(Cv(
+            Contact, ["Profil", CleanProfile], ["Arbetslivserfarenhet", "Testledare — Kund Ett AB", "2020 – 2023", "", .. JobAsText[1..]], Education, Skills));
+        saved.Experiences.ShouldHaveSingleItem().Company.ShouldBe("Kund Ett AB");
+        saved.Sections.ShouldHaveSingleItem().Heading.ShouldBe("Arbetslivserfarenhet");
+
+        var review = await ReviewAsync(saved);
+
+        Said(review["A7"]).ShouldContain("Inga klyschor från klyscha-listan funna i profiltexten.");
+        foreach (var criterion in ProseCriteria.Except(["A7"]))
+        {
+            review[criterion].Verdict.ShouldBe(CriterionVerdict.Pass, criterion);
+            review[criterion].Evidence[^1].ShouldBeOfType<StructuralEvidence>().Observation.ShouldBe(OnlyTheProfileBesideAJob, criterion);
+        }
     }
 
     [Fact]
@@ -155,14 +210,21 @@ public class KindHeldOnlyAsFreeTextTests
 
         review["A7"].Verdict.ShouldBe(CriterionVerdict.Pass);
         Said(review["A7"]).ShouldContain("Inga klyschor från klyscha-listan funna i profiltexten.");
+        review["A7"].Evidence.ShouldHaveSingleItem();
     }
 
     [Fact]
     public async Task Review_AProfileBesideAJobWithText_SaysThatBothWereRead()
     {
-        var review = await ReviewAsync(Contact, ["Profil", "Noggrann tekniker med tio års vana."], [.. Job, "", .. JobAsText[1..]], Education, Skills);
+        // The second job became text. That the built job alone was read beside the profile is a stated limit.
+        var saved = Save(Cv(Contact, ["Profil", CleanProfile], [.. Job, "", .. JobAsText[1..]], Education, Skills));
+        saved.Sections.ShouldHaveSingleItem().Heading.ShouldBe("Arbetslivserfarenhet");
+
+        var review = await ReviewAsync(saved);
 
         Said(review["A7"]).ShouldContain("Inga klyschor från klyscha-listan funna i profil/erfarenhet.");
+        foreach (var criterion in ProseCriteria)
+            Said(review[criterion]).ShouldAllBe(said => !said.Contains("profiltexten"), criterion);
     }
 
     // Several jobs, none with both its names, are text as one job is, and the reason covers all of them.

@@ -33,8 +33,8 @@ namespace Jobbliggaren.Application.Resumes.Common;
 /// <para><b>Moving may empty a kind.</b> The saved CV then has no job, or no education, and holds the
 /// text under the user's heading. The review reads that heading, so it says that the part cannot be
 /// judged and never that it is missing. A kind with no buildable entry stays, and the CV is held back,
-/// when it has <see cref="MostEntriesRead"/> entries: text past them was not read, and a CV saved as text
-/// must hold all of it.</para>
+/// when it has <see cref="MostEntriesRead"/> entries: text past them may have been dropped, and the CV would
+/// be saved without it and without a word.</para>
 ///
 /// <para><b>What a moved entry is.</b> Its <see cref="ParsedExperience.RawText"/> or
 /// <see cref="ParsedEducation.RawText"/> lines, verbatim and in document order, as one entry with no

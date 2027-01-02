@@ -11,12 +11,14 @@
   },
   "notices": {
     "matchOffWhere": "You turn off the watch for new job ads under <matchning>Matching</matchning>.",
-    "withdraw": "Turn off"
+    "notSaved": "The change was not saved.",
+    "notSavedReportOff": "The change was not saved. The report is off.",
+    "notSavedMailOff": "The change was not saved. Email notifications are off."
   },
   "notificationMailConsent": {
     "toggleLabel": "Get email notifications",
-    "toggleDescription": "Turning this on means you consent to us emailing you top matches right away and a report with top matches, strong matches and good matches, while the watch for new job ads is on. The report can also show how many other matches you have had. The consent also covers new ads from companies you follow and from your industry watches if you have chosen that. You choose which emails you get. You can turn this off at any time.",
-    "textVersion": "2",
+    "toggleDescription": "Turning this on means you consent to us emailing you new matches, right away and in a report. Then you choose which emails you want. You can turn this off at any time.",
+    "textVersion": "3",
     "errors": {
       "notLoggedIn": "You are no longer signed in. Sign in and try again.",
       "invalidInput": "Invalid input.",
@@ -55,9 +57,6 @@
   "followedCompanyNotifications": {
     "toggleLabel": "Companies you follow",
     "toggleDescription": "New ads from companies you follow always appear in the app. Turning this on means you consent to us also emailing them to you. You can withdraw your consent at any time by turning this off.",
-    "mailOffLine": "You have said yes to emails about new ads from companies you follow. They are not sent while email notifications are off.",
-    "reportOffLine": "You have said yes to emails about new ads from companies you follow. They are not sent while the report is off.",
-    "withdrawLabel": "Turn off emails about companies you follow",
     "errors": {
       "notLoggedIn": "You are no longer signed in. Sign in and try again.",
       "invalidInput": "Invalid input.",
@@ -68,9 +67,6 @@
   "criterionAdMailConsent": {
     "toggleLabel": "Industry watches",
     "toggleDescription": "New ads from your industry watches appear in the app. Turning this on means you consent to us also emailing them to you in the report, with the ad's title and the employer's name. You only get ads that we find after you have turned it on. You can withdraw your consent at any time by turning this off.",
-    "mailOffLine": "You have said yes to emails about new ads from your industry watches. They are not sent while email notifications are off.",
-    "reportOffLine": "You have said yes to emails about new ads from your industry watches. They are not sent while the report is off.",
-    "withdrawLabel": "Turn off emails about industry watches",
     "errors": {
       "notLoggedIn": "You are no longer signed in. Sign in and try again.",
       "invalidInput": "Invalid input.",

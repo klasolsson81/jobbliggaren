@@ -285,6 +285,7 @@ public sealed partial class PeriodicReportJob(
                 GoodMatches = goodMatches.Any(open => open.UserId == js.UserId),
                 js.Preferences.GoodMatchReportMailAt,
                 Followed = followed.Any(open => open.UserId == js.UserId),
+                js.Preferences.FollowedCompanyNotificationConsentAt,
                 Criteria = criteria.Any(open => open.UserId == js.UserId),
                 js.Preferences.CriterionAdMailConsentAt,
             })
@@ -295,7 +296,7 @@ public sealed partial class PeriodicReportJob(
                 read.TopMatches ? read.TopMatchReportMailAt : null,
                 read.StrongMatches,
                 read.GoodMatches ? read.GoodMatchReportMailAt : null,
-                read.Followed,
+                read.Followed ? read.FollowedCompanyNotificationConsentAt : null,
                 read.Criteria ? read.CriterionAdMailConsentAt : null);
     }
 
@@ -321,14 +322,14 @@ public sealed partial class PeriodicReportJob(
 
     /// <summary>
     /// <paramref name="TopSince"/> and <paramref name="GoodSince"/> are when the open choice of those matches was made, and
-    /// <paramref name="CriteriaSince"/> when the open Branschbevakning consent was given. Each is null when its gate is
-    /// closed.
+    /// <paramref name="FollowedSince"/> and <paramref name="CriteriaSince"/> when the open consent to those ads was given.
+    /// Each is null when its gate is closed.
     /// </summary>
     private readonly record struct Gates(
         DateTimeOffset? TopSince,
         bool StrongMatches,
         DateTimeOffset? GoodSince,
-        bool Followed,
+        DateTimeOffset? FollowedSince,
         DateTimeOffset? CriteriaSince);
 
     private sealed record Recipient(
@@ -346,8 +347,8 @@ public sealed partial class PeriodicReportJob(
 
         public Sections Admitted(Gates gates) => new(
             Matches?.Admitted(gates.TopSince, gates.StrongMatches, gates.GoodSince),
-            gates.Followed ? Followed : null,
-            gates.CriteriaSince is { } since && since == Criteria?.ConsentAt ? Criteria : null);
+            gates.FollowedSince is { } followed && followed == Followed?.ConsentAt ? Followed : null,
+            gates.CriteriaSince is { } criteria && criteria == Criteria?.ConsentAt ? Criteria : null);
 
         public PeriodicReportEmail Compose()
         {

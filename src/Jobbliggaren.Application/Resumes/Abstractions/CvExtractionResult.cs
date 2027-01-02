@@ -56,7 +56,7 @@ public enum CvExtractionStatus
 /// paragraph running on into the next one.
 /// For a PDF it holds the lines that reading every page in the content stream's order gives and
 /// <see cref="RawText"/>, where a page is read top to bottom, does not hold (#2365), and after them the runs of digits in
-/// the text that a page's own content gives for what it shows (#2556).
+/// the text that the pages' own content or a tag of the document gives for what the page shows (#2556).
 /// For a PDF <see cref="AuxiliaryText"/> is empty, but for a scan with a stamp or a page number as text, which it
 /// holds (#2556). <see cref="RevisionText"/> is empty for a DOCX
 /// whose readings hold the same lines and for a PDF whose readings do and that gives no such text. The personnummer scan reads
@@ -84,10 +84,10 @@ public sealed record CvExtractionResult(
     /// PDF's is its pages read again, all of it, and has no number here.</summary>
     public int RereadLength { get; init; }
 
-    /// <summary>The runs of digits, long enough to be a personnummer, that the file holds beside its text, each once
-    /// and on a line of its own (#2556): in a PDF its fields, notes, bookmarks, properties, attached text files and the
-    /// text for a screen reader; in a DOCX its properties, the data in its other parts and what its markup does not
-    /// show. Read by the personnummer scan alone.</summary>
+    /// <summary>The runs of digits, long enough to be a personnummer, that the file holds beside its text, each on
+    /// a line of its own (#2556): in a PDF its fields, notes, bookmarks, properties, attached text files, the text for
+    /// a screen reader, and its earlier versions as far as they are read; in a DOCX its properties, the data in its other
+    /// parts and what its markup does not show. Read by the personnummer scan alone.</summary>
     public string NumbersBesideText { get; init; } = string.Empty;
 
     /// <summary>What the personnummer scan reads: <see cref="RawText"/>, then

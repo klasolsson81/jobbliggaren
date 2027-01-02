@@ -424,7 +424,7 @@ public class PdfTextBesidePagesTests
         read.Unread.HasOtherPart.ShouldBeTrue();
     }
 
-    // What something in the file refers to but its own table does not list is read as the kind of text it is, or the
+    // Each of these is referred to in the file and left out of its table. It is read as the kind of text it is, or the
     // file is reported.
     private static readonly Dictionary<string, (Func<PositionedPdf, string> Add, bool Unread)> NotListed = new(StringComparer.Ordinal)
     {

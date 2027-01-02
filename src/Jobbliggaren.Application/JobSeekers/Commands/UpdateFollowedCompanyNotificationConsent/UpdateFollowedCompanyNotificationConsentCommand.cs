@@ -17,8 +17,9 @@ namespace Jobbliggaren.Application.JobSeekers.Commands.UpdateFollowedCompanyNoti
 /// OWN Art. 7(1)/7(3) evidence pair; the digest CADENCE is SHARED (ADR 0087 D2) and set via
 /// <c>SetDigestCadenceCommand</c> — this command deliberately carries ONLY the opt-in flag. The
 /// Domain method <see cref="JobSeeker.UpdateFollowedCompanyNotificationConsent"/> (shipped in PR-4)
-/// owns the consent stamping (the first-ever opt-in is immutable Art. 7(1) evidence; an opt-out
+/// owns the consent stamping (every opt-in from an "off" is stamped anew, Art. 7(1); an opt-out
 /// stamps the Art. 7(3) withdrawal) — this command is a thin transport. NO AI/LLM, no PII (a bool).
+/// An opt-in is a 409 while e-mail or the report is off (#1665), on a replay too. An opt-out always goes through.
 /// <para>
 /// <b>Write-API deferral resolved (ADR 0087 D5-note, senior-cto-advisor 2026-07-01):</b> PR-4
 /// shipped the domain method + persistence so the scan/dispatch can READ the flag; this command +
@@ -32,8 +33,9 @@ namespace Jobbliggaren.Application.JobSeekers.Commands.UpdateFollowedCompanyNoti
 /// owner-scoped <c>UpdateNotificationConsent</c> mutation. The aggregate is the JobSeeker; the
 /// handler echoes its id via <see cref="Result{T}"/> so <see cref="ExtractAggregateId"/> can read
 /// it (the command carries no id — it is owner-scoped on the server-side UserId). The Art. 7(1)/7(3)
-/// EVIDENCE (the immutable consent-at / withdrawn-at) lives on <c>Preferences</c>; the audit row is
-/// the who/when/where trail and carries the requested <c>enabled</c>.
+/// EVIDENCE of the grant in force (consent-at / withdrawn-at) lives on <c>Preferences</c>; the audit rows are
+/// the who/when/where trail, carry the requested <c>enabled</c>, and are what shows earlier grants. The e-mail
+/// consent's and the report's rows say when their "off" withdrew this consent.
 /// </para>
 /// <para>
 /// No validator: <see cref="Enabled"/> needs no rule (any bool is valid — the Domain owns the

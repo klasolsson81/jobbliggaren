@@ -93,8 +93,9 @@ public static class MeEndpoints
         // ADR 0087 D3/D5 (#311 PR-2b) — company-follow notification consent (the SEPARATE opt-in
         // toggle gating company-follow digests; a distinct GDPR Art. 6/7 processing purpose from
         // background-match notifications, ADR 0087 D5). PUT = idempotent set of {enabled}; the
-        // aggregate owns the GDPR consent stamping (first opt-in immutable Art. 7(1); opt-out
-        // records the Art. 7(3) withdrawal). The current state is READ via GET /profile (the flag
+        // aggregate owns the GDPR consent stamping (every new opt-in stamped, Art. 7(1); opt-out
+        // records the Art. 7(3) withdrawal). A grant is a 409 while e-mail or the report is off (#1665).
+        // The current state is READ via GET /profile (the flag
         // rides the JobSeekerProfileDto projection) — no dedicated read endpoint. The digest cadence
         // is SHARED with background-match (ADR 0087 D2) and set via /digest-cadence, so it is NOT
         // part of this contract. Without this endpoint the shipped follow-notification rail (PR-4)
@@ -110,8 +111,9 @@ public static class MeEndpoints
           .RequireRateLimiting(RateLimitingExtensions.ConsentWritePolicy);
 
         // #2413 — the e-mail consent: whether any notification mail may be sent. PUT = idempotent set of
-        // {enabled, textVersion?}; the aggregate owns the stamping. A new grant under the text version that names Top
-        // and Good matches in the report turns those on too (#1665). READ via GET /profile. ConsentWritePolicy.
+        // {enabled, textVersion?}; the aggregate owns the stamping. A new grant under a text version that covers Top
+        // and Good matches in the report turns those on too, and a withdrawal takes the consents to mail about followed
+        // companies and Branschbevakningar with it (#1665). READ via GET /profile. ConsentWritePolicy.
         group.MapPut("/notification-mail-consent", async (
             UpdateNotificationMailConsentCommand command, IMediator mediator, CancellationToken ct) =>
         {
@@ -123,8 +125,8 @@ public static class MeEndpoints
           .RequireRateLimiting(RateLimitingExtensions.ConsentWritePolicy);
 
         // #1665 — the consent to get new ads from the user's Branschbevakningar by e-mail. PUT = idempotent set of
-        // {enabled}; the aggregate stamps every new grant anew and writes this consent's own keys only. READ via
-        // GET /profile. ConsentWritePolicy.
+        // {enabled}; the aggregate stamps every new grant anew and writes this consent's own keys only. A grant is a 409
+        // while e-mail or the report is off. READ via GET /profile. ConsentWritePolicy.
         group.MapPut("/criterion-ad-mail-consent", async (
             UpdateCriterionAdMailConsentCommand command, IMediator mediator, CancellationToken ct) =>
         {
@@ -159,9 +161,9 @@ public static class MeEndpoints
         }).RequireAuthorization()
           .RequireRateLimiting(RateLimitingExtensions.ConsentWritePolicy);
 
-        // ADR 0164 (#2107) — the mail-type pauses: the Toppmatch mail and the summary. One control, one write,
-        // each an idempotent set of {enabled} that writes no consent. READ via GET /profile. MeWritePolicy
-        // (user-owned mutation).
+        // ADR 0164 (#2107) — the mail-type pauses: the Toppmatch mail and, below, the Strong matches in the report. One
+        // control, one write, each an idempotent set of {enabled} that writes no consent. READ via GET /profile.
+        // MeWritePolicy (user-owned mutation).
         group.MapPut("/top-match-mail", async (
             SetTopMatchMailCommand command, IMediator mediator, CancellationToken ct) =>
         {
@@ -172,6 +174,9 @@ public static class MeEndpoints
         }).RequireAuthorization()
           .RequireRateLimiting(RateLimitingExtensions.MeWritePolicy);
 
+        // ADR 0164 (#1665) — the whole report: an idempotent set of {enabled}. "Off" withdraws the consents to mail about
+        // followed companies and Branschbevakningar, which work only through the report. READ via GET /profile.
+        // ConsentWritePolicy: it is a withdrawal, so browsing must never spend its tokens.
         group.MapPut("/periodic-report-mail", async (
             SetPeriodicReportMailCommand command, IMediator mediator, CancellationToken ct) =>
         {
@@ -180,7 +185,7 @@ public static class MeEndpoints
                 ? Results.NoContent()
                 : result.Error.ToProblemResult();
         }).RequireAuthorization()
-          .RequireRateLimiting(RateLimitingExtensions.MeWritePolicy);
+          .RequireRateLimiting(RateLimitingExtensions.ConsentWritePolicy);
 
         group.MapPut("/match-summary-mail", async (
             SetMatchSummaryMailCommand command, IMediator mediator, CancellationToken ct) =>

@@ -112,8 +112,7 @@ public class NotificationFeedGateTests
     {
         var seeker = JobSeeker.Register(Guid.NewGuid(), TermsAcceptance.AcceptCurrent(BaseClock), BaseClock).Value;
         Apply(state.MatchConsent, seeker.UpdateNotificationConsent, fromHour: 1);
-        Apply(state.FollowConsent, seeker.UpdateFollowedCompanyNotificationConsent, fromHour: 4);
-        Apply(state.MailConsent, seeker.UpdateNotificationMailConsent, fromHour: 7);
+        ApplyMailAndWatchConsents(seeker, state.MailConsent, state.FollowConsent, Lifecycle.NeverGranted, fromHour: 1);
         seeker.SetTopMatchMail(state.OtherMailOn, Later(10));
         seeker.SetMatchSummaryMail(state.OtherMailOn, Later(11));
         seeker.SetPeriodicReportMail(state.OtherMailOn, Later(11));

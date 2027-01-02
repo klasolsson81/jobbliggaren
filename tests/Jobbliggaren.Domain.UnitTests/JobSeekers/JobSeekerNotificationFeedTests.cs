@@ -170,7 +170,8 @@ public class JobSeekerNotificationFeedTests
     {
         var seeker = NewSeeker();
         seeker.UpdateNotificationConsent(enabled: true, Later(1));
-        seeker.UpdateFollowedCompanyNotificationConsent(enabled: true, Later(2));
+        seeker.UpdateNotificationMailConsent(enabled: true, Later(1));
+        seeker.UpdateFollowedCompanyNotificationConsent(enabled: true, Later(2)).IsSuccess.ShouldBeTrue();
 
         seeker.SetNotificationFeedMatches(on: false, Later(3));
         seeker.SetNotificationFeedFollowedAds(on: false, Later(4));
@@ -203,8 +204,7 @@ public class JobSeekerNotificationFeedTests
     {
         var seeker = NewSeeker();
         Apply(consents, seeker.UpdateNotificationConsent, fromHour: 1);
-        Apply(consents, seeker.UpdateFollowedCompanyNotificationConsent, fromHour: 4);
-        Apply(consents, seeker.UpdateNotificationMailConsent, fromHour: 7);
+        ApplyMailAndWatchConsents(seeker, mail: consents, followedCompany: consents, Lifecycle.NeverGranted, fromHour: 1);
         seeker.SetDigestCadence(DigestCadence.Daily, Later(10)).IsSuccess.ShouldBeTrue();
         // Every other switch the user owns is in the "other" state: the e-mail pauses and the other bell type.
         seeker.SetTopMatchMail(on: !otherStateOff, Later(10));
@@ -241,10 +241,12 @@ public class JobSeekerNotificationFeedTests
         Action<bool, IDateTimeProvider> update = consent switch
         {
             Consent.Match => seeker.UpdateNotificationConsent,
-            Consent.FollowedCompany => seeker.UpdateFollowedCompanyNotificationConsent,
-            Consent.NotificationMail => seeker.UpdateNotificationMailConsent,
+            Consent.FollowedCompany => (enabled, clock) => seeker.UpdateFollowedCompanyNotificationConsent(enabled, clock),
+            Consent.NotificationMail => (enabled, clock) => seeker.UpdateNotificationMailConsent(enabled, clock),
             _ => throw new ArgumentOutOfRangeException(nameof(consent), consent, null),
         };
+        if (consent == Consent.FollowedCompany)
+            seeker.UpdateNotificationMailConsent(enabled: true, BaseClock);
         Apply(before, update, fromHour: 1);
         foreach (var setter in Enum.GetValues<Setter>())
             Set(seeker, setter, on: false, Later(8 + (int)setter));

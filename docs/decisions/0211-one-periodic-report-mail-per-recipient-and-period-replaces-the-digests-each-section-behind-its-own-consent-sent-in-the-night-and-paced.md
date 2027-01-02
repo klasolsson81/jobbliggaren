@@ -246,3 +246,18 @@ mail sent right away, and take the list from whoever turns those mails off. Reje
 hold back a mail that is promised within fifteen minutes.
 
 **Two policy texts share version 2026-12-27.** #2599 changed the privacy policy earlier the same day. Klas decided to release this PR the same day: "släpp idag" (2026-12-27). `security-auditor` graded it Minor (GDPR Art. 5(2)): every visitor is shown the text in force and the consents carry their own stamps, so no data subject's right is affected. The texts are told apart by `TermsAcceptance.AcceptedAt` against the time this release went live, as in ADR 0164 D8; a stamp from while the release was going out counts as the earlier text. The times are kept in the processing register. A third policy text on the same day is not covered.
+
+## Amendment 2026-12-27 — the report's own consents end with it, and the follow section has a lower bound
+
+[ADR 0164](./0164-one-switch-pauses-every-notification-mail-and-one-switch-per-mail-type-pauses-that-mail-pauses-inside-the-consents-never-a-consent-or-a-withdrawal.md), Amendment 2026-12-27, holds the rule and its reason. For the report it means:
+
+1. **Point 2 of Amendment 2026-12-26 (b)** no longer holds for the two consents: "off" withdraws them in the same save. `PeriodicReportMailOffAt` is still the only stamp of the switch itself, and for the match choices it is still a pause.
+2. **Point 5 of the same amendment is gone**, with the lines and their buttons.
+3. **The reason for rejecting a switch derived from its parts changes.** That turning it off would withdraw two consents is now wanted. It stays rejected, because turning it on would have to grant them again.
+4. **The follow section lists only ads found after the consent**: `FollowedCompanyAdHit.CreatedAt` later than `FollowedCompanyNotificationConsentAt`, as the Branschbevakning section has done since D6. The bound is read when recipients are chosen, when the
+   rows are read and before the claim, so a consent that ended and was given again during a run takes none of the rows read under the old one. Older rows stay Pending and are never mailed; they show in the app.
+5. **What waits while the report is off** is then matches only.
+
+## Amendment 2026-12-31 — two text versions cover the report
+
+[ADR 0144](./0144-copy-density-the-self-evident-is-not-explained.md), Amendment 2026-12-31. The e-mail consent's text is shorter and has version "3". Point 3 of Amendment 2026-12-26 holds for a closed set of versions, "2" and "3" (`UpdateNotificationMailConsentCommand.TextsCoveringTheReport`). The audit event carries the version that matched, and `unknown` for any other.

@@ -87,8 +87,13 @@ nobody listed a job or a list of tools would count as contact text. The rule is 
   if it holds an e-mail address.
 - The phone reader asks for the same part when the first number it finds cannot be trusted (`ProfileLinkReader.OwnLines`, #2556).
   A wrong number is worse than a missing link, so it demands more: the lines end at another person's name, at a period or a year, and
-  at a label that does not name a phone number. They are tied to the user's name, and lines above the address count only when
-  they reach up to it. In return it follows the joined lines in a CV without headings too.
+  at a label that does not name a phone number. They are tied to the user's name: it stands on them or right above them, or the
+  e-mail address is made of it. Lines above such an address count when they reach up to the name, or when they stand under a
+  contact heading. Further down than the top nothing but contact details may stand on the number's line, right above it or
+  between it and the address. In return it follows the joined lines in a CV without headings too.
+- One number is read without that tie (#2556): below the jobs, under "Personuppgifter", "Personlig information" or "Personal
+  details". Such a heading is about the user, where "Kontakt" may stand over a contact person. It is asked last, and only when every
+  line there is a contact detail and none holds a word for another or another person's address.
 
 ### 4. A link is copied, never cut out of what the import reads
 

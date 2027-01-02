@@ -11,8 +11,8 @@ namespace Jobbliggaren.Application.UnitTests.Resumes.Parsing;
 /// <para>Each line says why the old value was refused, what it was and what is read now. A line break in the old value
 /// counts as a space. "No number" is a value that holds none of the CV's numbers whole. "The user's own -> none" is a
 /// number that passes as a personnummer, or one broken over two lines where nothing says that the halves belong
-/// together, or one below a blank line or another word after a number that could not be read. "The referee's" as before is
-/// the first number in the CV, or the user has none that could be read.</para>
+/// together, or one below a blank line or another word after a number that could not be read, or one that stands below the
+/// first job and not surely among the user's own contact lines. The referee's number is never read.</para>
 /// </summary>
 public partial class PhoneNumberLayoutsTests
 {
@@ -42,44 +42,51 @@ public partial class PhoneNumberLayoutsTests
             "1361 × a line break: the referee's -> none",
             "2 × a line break: the referee's -> none, and the CV has none",
             "790 × a line break: the referee's -> the user's own",
-            "9790 × a line break: the user's own -> none",
-            "1933 × a line break: the user's own -> the user's own",
-            "2520 × a line break: the user's own and more -> none",
-            "1348 × a line break: the user's own and more -> the user's own",
+            "10172 × a line break: the user's own -> none",
+            "1977 × a line break: the user's own -> the user's own",
+            "2524 × a line break: the user's own and more -> none",
+            "1358 × a line break: the user's own and more -> the user's own",
             "1185 × a personnummer: no number -> none",
             "1519 × a personnummer: no number -> none, and the CV has none",
             "682 × a personnummer: no number -> the user's own",
-            "20 × a personnummer: the referee's -> none",
+            "24 × a personnummer: the referee's -> none",
+            "4 × a personnummer: the referee's -> none, and the CV has none",
             "36 × a personnummer: the user's own and more -> none",
             "2598 × a personnummer: the user's own, like a personnummer -> none",
             "755 × a personnummer: the user's own, like a personnummer -> the user's own",
-            "5859 × an address: no number -> none",
-            "5236 × an address: no number -> none, and the CV has none",
+            "7704 × an address: no number -> none",
+            "6786 × an address: no number -> none, and the CV has none",
             "1350 × an address: no number -> the user's own",
             "30 × an address: the referee's -> none",
-            "2 × an address: the referee's -> none, and the CV has none",
-            "30694 × as before, on one line: the user's own",
-            "3564 × as before: no number",
+            "10 × an address: the referee's -> none, and the CV has none",
+            "30141 × as before, on one line: the user's own",
             "3027 × as before: none",
             "832 × as before: none, and the CV has none",
-            "19550 × as before: the referee's",
-            "35255 × as before: the user's own",
-            "284 × as before: the user's own and more",
-            "29843 × dates: no number -> none",
+            "34223 × as before: the user's own",
+            "18 × below the first job: no number -> none, and the CV has none",
+            "8021 × below the first job: the referee's -> none",
+            "3072 × below the first job: the referee's -> none, and the CV has none",
+            "8031 × below the first job: the referee's -> the user's own",
+            "415 × below the first job: the user's own -> none",
+            "24763 × dates: no number -> none",
             "15149 × dates: no number -> none, and the CV has none",
-            "11671 × dates: no number -> the user's own",
+            "16751 × dates: no number -> the user's own",
             "116 × dates: the referee's -> none",
+            "48 × dates: the referee's -> none, and the CV has none",
             "54 × dates: the user's own and more -> none",
+            "54 × other digits beside it: no number -> none, and the CV has none",
             "132 × other digits beside it: the referee's -> none",
-            "27686 × several of them: no number -> none",
-            "6686 × several of them: no number -> none, and the CV has none",
+            "90 × other digits beside it: the user's own and more -> none",
+            "180 × other digits beside it: the user's own and more -> the user's own",
+            "27699 × several of them: no number -> none",
+            "6770 × several of them: no number -> none, and the CV has none",
             "15246 × several of them: no number -> the user's own",
             "710 × several of them: none -> the user's own",
-            "1330 × several of them: the referee's -> none",
-            "46 × several of them: the referee's -> none, and the CV has none",
+            "1381 × several of them: the referee's -> none",
+            "357 × several of them: the referee's -> none, and the CV has none",
             "701 × several of them: the referee's -> the user's own",
-            "433 × several of them: the user's own -> none",
-            "1128 × several of them: the user's own -> the user's own",
+            "1143 × several of them: the user's own -> none",
+            "1162 × several of them: the user's own -> the user's own",
             "691 × several of them: the user's own and more -> none",
             "290 × several of them: the user's own and more -> the user's own",
             "836 × several of them: the user's own, like a personnummer -> none",
@@ -121,12 +128,16 @@ public partial class PhoneNumberLayoutsTests
         if (before is not null && after == OnOneLine(before))
             return $"as before, on one line: {now}";
 
+        if (reasons.Count == 0 && was is "the user's own and more" or "no number")
+            reasons.Add("other digits beside it");
+
         return $"{(reasons.Count switch { 0 => "NO REASON", 1 => reasons.Single(), _ => "several of them" })}: {was} -> {now}";
     }
 
     // What was read before, and what is wrong with the runs of digits up to and including it.
     private static (HashSet<string> Reasons, string? Phone) Before(string text)
     {
+        var firstJob = FirstJob().Match(text) is { Success: true } job ? text.LastIndexOf('\n', Math.Max(0, job.Index - 1)) + 1 : text.Length;
         var reasons = new HashSet<string>();
         var hasPassedDigits = false;
         foreach (Match run in ContactPatterns.PhoneOverLines().Matches(text))
@@ -138,7 +149,10 @@ public partial class PhoneNumberLayoutsTests
             AddIfItTouches(PhoneNumberLayouts.Addresses, "an address");
             AddIfItTouches(PhoneNumberLayouts.Personnummer, "a personnummer");
             if (ContactPatterns.IsPhoneShaped(run.Value))
-                return (reasons.Count > 0 || !hasPassedDigits ? reasons : ["other digits beside it"], run.Value.Trim());
+            {
+                return (reasons.Count > 0 ? reasons : hasPassedDigits ? ["other digits beside it"]
+                    : run.Index + run.Length > firstJob ? ["below the first job"] : [], run.Value.Trim());
+            }
 
             hasPassedDigits |= run.Value.Count(char.IsAsciiDigit) > 15;
 
@@ -170,6 +184,10 @@ public partial class PhoneNumberLayoutsTests
 
     // "070-" above "000 00 00" is "070-000 00 00".
     private static string OnOneLine(string phone) => OneSpace().Replace(BreakAfterAHyphen().Replace(phone, string.Empty), " ");
+
+    // A heading over jobs, educations or references, or a period.
+    [GeneratedRegex(@"^(?:Erfarenhet|Utbildning|Referenser)\b|\b(?:19|20)\d\d(?:-\d\d)? [-–] (?:19|20)\d\d|\b\d\d (?:19|20)\d\d - ", RegexOptions.Multiline)]
+    private static partial Regex FirstJob();
 
     [GeneratedRegex(@"\s+")]
     private static partial Regex OneSpace();

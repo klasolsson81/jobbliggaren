@@ -25,7 +25,7 @@ internal static class PhoneNumberLayouts
     internal sealed record Layout(string Text, string[] OwnNumbers);
 
     // What is written, and the phone number in it.
-    private static readonly (string Text, string? Number)[] Items =
+    internal static readonly (string Text, string? Number)[] Items =
     [
         ("070-000 00 00", "070-000 00 00"), ("08-000 00 00", "08-000 00 00"), ("+46 70 000 00 00", "+46 70 000 00 00"),
         ("0046 70 000 00 00", "0046 70 000 00 00"), ("(070) 111 11 11", "070) 111 11 11"), ("Tel: 010-111 11 11", "010-111 11 11"),
@@ -167,6 +167,120 @@ internal static class PhoneNumberLayouts
         from job in Jobs
         select new Layout($"Testa Testsson\n{above}{number}\n{item}{separator}testa@example.se\n\nErfarenhet\n{job}\n\nReferenser\n{Referee}", [number]);
 
+    private const string SwitchboardInAJob = $"Exempel AB, växel {RefereesNumber}\n2019 - 2023";
+
+    // The user's own contact lines, below what holds an employer's or a referee's number.
+    internal static readonly (string Name, Func<string, string> Cv)[] CvsWithTheContactLinesLast =
+    [
+        // Under a contact heading of their own, on each side of an address, one made of the user's name and one not. The
+        // employer's number runs into a year, below a heading that is known and below one that is not.
+        ("known heading, number below its address", part => $"Testa Testsson\nSäljare\n\nErfarenhet\n{SwitchboardInAJob}\n\nKontakt\ntesta@example.org\n{part}"),
+        ("known heading, number below another address", part => $"Testa Testsson\nSäljare\n\nErfarenhet\n{SwitchboardInAJob}\n\nKontakt\nkattis85@example.org\n{part}"),
+        ("known heading, number above its address", part => $"Testa Testsson\nSäljare\n\nErfarenhet\n{SwitchboardInAJob}\n\nKontakt\n{part}\ntesta@example.org"),
+        ("known heading, number above another address", part => $"Testa Testsson\nSäljare\n\nErfarenhet\n{SwitchboardInAJob}\n\nKontakt\n{part}\nkattis85@example.org"),
+        ("unknown heading, number below another address", part => $"Testa Testsson\nSäljare\n\nErfarenheter\n{SwitchboardInAJob}\n\nKontakt\nkattis85@example.org\n{part}"),
+        ("unknown heading, number above its address", part => $"Testa Testsson\nSäljare\n\nErfarenheter\n{SwitchboardInAJob}\n\nKontakt\n{part}\ntesta@example.org"),
+        ("unknown heading, number above another address", part => $"Testa Testsson\nSäljare\n\nErfarenheter\n{SwitchboardInAJob}\n\nKontakt\n{part}\nkattis85@example.org"),
+        // No number but the user's own.
+        ("no other number, its address", part => $"Testa Testsson\nSäljare\n\nErfarenhet\n{JobInYears}\n\nKontakt\ntesta@example.org\n{part}"),
+        ("no other number, another address", part => $"Testa Testsson\nSäljare\n\nErfarenhet\n{JobInYears}\n\nKontakt\nkattis85@example.org\n{part}"),
+        ("no other number, name under the heading", part => $"Erfarenhet\n{JobInYears}\n\nKontakt\nTesta Testsson\ntesta@example.org\n{part}"),
+        ("no other number, name and another address under the heading", part => $"Erfarenhet\n{JobInYears}\n\nKontakt\nTesta Testsson\nkattis85@example.org\n{part}"),
+        // A column beside the others, last in the text and without a heading.
+        ("last under references, below its address", part => $"Testa Testsson\nSäljare\n\nErfarenhet\n{Job}\n\nReferenser\n{Referee}\n\ntesta@example.org\n{part}"),
+        ("last under references, above its address", part => $"Testa Testsson\nSäljare\n\nErfarenhet\n{Job}\n\nReferenser\n{Referee}\n\n{part}\ntesta@example.org"),
+        ("last under an education, below its address", part => $"Testa Testsson\nSäljare\n\nErfarenhet\n{Job}\n\nUtbildning\nExempelgymnasiet\n2016 - 2019\ntesta@example.org\n{part}"),
+        ("last under an education, above its address", part => $"Testa Testsson\nSäljare\n\nErfarenhet\n{Job}\n\nUtbildning\nExempelgymnasiet\n2016 - 2019\n{part}\ntesta@example.org"),
+        ("last under an education, blank line, above its address", part => $"Testa Testsson\nSäljare\n\nErfarenhet\n{Job}\n\nUtbildning\nExempelgymnasiet\n2016 - 2019\n\n{part}\ntesta@example.org"),
+        ("last under an education, below another address", part => $"Testa Testsson\nSäljare\n\nErfarenhet\n{Job}\n\nUtbildning\nExempelgymnasiet\n2016 - 2019\nkattis85@example.org\n{part}"),
+        ("last under an education, no address", part => $"Testa Testsson\ntesta@example.org\n\nErfarenhet\n{Job}\n\nUtbildning\nExempelgymnasiet\n2016 - 2019\n{part}"),
+    ];
+
+    // Every item and every pair, on one line and on two.
+    internal static IEnumerable<(string Name, Layout Layout)> WithTheContactLinesLast() =>
+        from cv in CvsWithTheContactLinesLast
+        from one in Items
+        from other in Items.Where(item => item != one).Prepend(default)
+        from separator in other.Text is null ? (string[])[""] : [" | ", "\n"]
+        select (cv.Name, new Layout(cv.Cv(one.Text + separator + other.Text), Numbers(one, other)));
+
+    // The user has no number that can be read.
+    private static readonly string[] NumbersNotRead =
+        ["", "070.000.00.00", "070/000 00 00", "Tel: 070.000.00.00", "Mobil: 070/0000000", "+46.70.000.00.00", "Mobil: " + NumberLikeAPersonnummer,
+         $"Mobil: {NumberLikeAPersonnummer}\n1985", $"Mobil: {NumberLikeAPersonnummer}\n1985-01-02", "Personnummer: 010101-9818", "412 58 Göteborg"];
+
+    private static readonly Func<string, string>[] CvsWithAnothersNumber =
+    [
+        others => $"Erfarenhet\n{Job}\n\nReferenser\n{others}",
+        others => $"Erfarenhet\n{JobInYears}\n\nReferenser\n{others}",
+        others => $"Erfarenhet\n{Job}\nReferens: {others}\n\nUtbildning\nExempelgymnasiet",
+        others => $"Utbildning\nExempelgymnasiet\n{others}\n\nErfarenhet\n{JobInYears}",
+        others => $"Erfarenhet\n{JobInYears}\n\nReferenser: {others}",
+        others => $"Erfarenhet\n{JobInYears}\n\nReferenser\n{others}\n\nSpråk\nSvenska",
+        // Under a heading that is not known, and under a contact heading of a referee's.
+        others => $"Erfarenheter\n{JobInYears}\n\nReferens\n{others}",
+        others => $"Erfarenhet\n{JobInYears}\n\nReferenspersoner\n{others}",
+        others => $"Erfarenhet\n{JobInYears}\n\nÖvrigt\n{others}",
+        others => $"Erfarenhet\n{JobInYears}\n\nReferenser\nChef Chefsson\nKontakt: {others}",
+    ];
+
+    private static readonly string[] Others =
+    [
+        Referee, $"Chef Chefsson\n{RefereesNumber}", $"Chef Chefsson\nchef@example.com\n{RefereesNumber}", $"Chef Chefsson\n{RefereesNumber}\nchef@example.com",
+        $"Chef Chefsson, {RefereesNumber}, 010-111 11 11",
+    ];
+
+    internal static IEnumerable<Layout> WithNoNumberOfTheUsers() =>
+        from number in NumbersNotRead
+        from cv in CvsWithAnothersNumber
+        from others in Others
+        from address in (string[])["testa@example.org", "kattis85@example.org", ""]
+        select new Layout($"Testa Testsson\nSäljare\n{address}\n{number}\n\n{cv(others)}", []);
+
+    // Another's number above the first known heading over jobs, educations and references.
+    internal static readonly string[] AnothersNumberAtTheTop =
+    [
+        // Something says whose it is.
+        $"Referenspersoner\nChef Chefsson\n{RefereesNumber}", $"Referenser: Chef Chefsson, {RefereesNumber}", $"\u2022 Referenser\nChef Chefsson\n{RefereesNumber}",
+        $"Kontaktperson\nChef Chefsson\n{RefereesNumber}", $"Närmast anhörig: Anna Testsson, {RefereesNumber}", $"Nuvarande arbetsgivare: Exempel AB, växel {RefereesNumber}",
+        $"Profil\nSäljare på Exempel AB, växel {RefereesNumber}", $"Profil\nRing Anna på {RefereesNumber}", $"Övrigt\nChef Chefsson, {RefereesNumber}",
+        $"Övrigt\nChef Chefsson\n{RefereesNumber}", $"Chef Chefsson, {RefereesNumber}", $"\u2022 Erfarenhet\nTestare, Exempel AB\n{RefereesNumber}\n2020 - 2022",
+        $"E R F A R E N H E T\nTestare, Exempel AB {RefereesNumber}\n2020 - 2022", $"Karriär\nTestare, Exempel AB {RefereesNumber}\n2020 - 2022",
+        $"Karriär\nExempel AB\n{RefereesNumber}\n2020 - 2022",
+        $"Chef Chefsson\n{RefereesNumber}", $"Exempel AB\n{RefereesNumber}", $"Karriär\nTestare\n{RefereesNumber}\nProvade och skrev ner vad som hände.\n2020 - 2022",
+        // Nothing does.
+        $"{RefereesNumber}", $"Exempel\n{RefereesNumber}", $"Chefen {RefereesNumber}", $"Profil\nExempel Två\n\n{RefereesNumber}",
+    ];
+
+    internal static IEnumerable<(string Name, Layout Layout)> WithAnothersNumberAtTheTop() =>
+        from others in AnothersNumberAtTheTop
+        from number in NumbersNotRead
+        from address in (string[])["testa@example.org", "kattis85@example.org", ""]
+        from job in Jobs
+        select (others, new Layout($"Testa Testsson\nSäljare\n{address}\n{number}\n\n{others}\n\nErfarenhet\n{job}", []));
+
+    // The user's own number, near words that could name another.
+    internal static readonly Func<string, string>[] CvsWithOtherWordsAtTheTop =
+    [
+        part => $"Testa Testsson\nSoftware Engineer\n{part}\nkattis85@example.org", part => $"Testa Testsson\nSoftware Engineer | {part}\nkattis85@example.org",
+        part => $"Testa Testsson\nSäljare på Exempel AB\n{part}\nkattis85@example.org", part => $"Testa Testsson\nGöteborg {part}\nkattis85@example.org",
+        part => $"Testa Testsson\n\nProfil\nVan vid att arbeta i lag.\n\nKontakt\n{part}\nkattis85@example.org",
+        part => $"Testa Testsson\n\nProfil\nVan vid att arbeta i lag.\n\n{part}\nkattis85@example.org",
+        part => $"Testa Testsson\n\nOm mig\nJag har goda referenser från alla mina jobb som säljare.\n\n{part}\nkattis85@example.org",
+        part => $"Testa Testsson\nRing mig på {part}\nkattis85@example.org", part => $"Testa Testsson\nTel Privat: {part}\nkattis85@example.org",
+        part => $"Testa Testsson\nKONTAKT OM MIG\n{part}\nkattis85@example.org", part => $"Testa Testsson, {part}\nkattis85@example.org",
+        part => $"T-testa TESTSSON 2\n{part}\nkattis85@example.org",
+        part => $"Testa Testsson\n\nSoftware Engineer\n{part}\nkattis85@example.org", part => $"Testa Testsson\nSoftware Engineer, Exempel AB\n{part}\nkattis85@example.org",
+        part => $"Testa Testsson\nProjektledare, IT, Exempel AB\n{part}\nkattis85@example.org", part => $"Testa Testsson\nSäljare, Exempel AB, Göteborg\n{part}\nkattis85@example.org",
+    ];
+
+    internal static IEnumerable<(string Name, Layout Layout)> WithOtherWordsAtTheTop() =>
+        from cv in CvsWithOtherWordsAtTheTop
+        from item in Items
+        where item.Number is not null
+        from job in Jobs
+        select (cv("..."), new Layout($"{cv(item.Text)}\n\nErfarenhet\n{job}\n\nReferenser\n{Referee}", Numbers(item)));
+
     private static readonly Func<string, string>[] Cvs =
     [
         part => $"{Own}\n{part}\n\nErfarenhet\n{Job}\n\nReferenser\n{Referee}",
@@ -191,6 +305,6 @@ internal static class PhoneNumberLayouts
         part => $"{Own}\n{part}\nKarriär\n{Job}\nReferens\n{Referee}",
     ];
 
-    private static string[] Numbers(params (string Text, string? Number)[] items) =>
+    internal static string[] Numbers(params (string Text, string? Number)[] items) =>
         [.. items.Select(item => item.Number).OfType<string>()];
 }

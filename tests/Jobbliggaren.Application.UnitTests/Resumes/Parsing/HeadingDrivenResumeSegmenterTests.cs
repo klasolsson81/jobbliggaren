@@ -129,7 +129,7 @@ public class HeadingDrivenResumeSegmenterTests
     [InlineData("08-\n222 22 22", null)]
     [InlineData("08-222\n412 58", null)]
     // What stands on one line is what the user wrote, and a landline can have eight digits.
-    [InlineData("070-000 00", "070-000 00")]
+    [InlineData("070-000 00", null)]
     [InlineData("08-000 00\n00", "08-000 00 00")]
     public void Segment_APhoneNumber_IsReadInsideOneLine(string lines, string? expected)
     {
@@ -177,13 +177,13 @@ public class HeadingDrivenResumeSegmenterTests
     [InlineData("01-2020 \u2013 2021\n070-000 00 00", null)]
     [InlineData("05-21 - 08-24", null)]
     [InlineData("21-05-03 \u2013 24-08-01", null)]
-    // Digits that no year can be told from: they are read as before.
+    // Digits that no year can be told from: read only when they have as many digits as a number.
     [InlineData("08-12 34 - 56", "08-12 34 - 56")]
-    [InlineData("08-2019 050", "08-2019 050")]
-    [InlineData("070-2020 05 12", "070-2020 05 12")]
-    [InlineData("08-12 2019 30", "08-12 2019 30")]
-    [InlineData("0101 2020", "0101 2020")]
-    [InlineData("070-000 11 11 1985", "070-000 11 11 1985")]
+    [InlineData("08-2019 050", null)]
+    [InlineData("070-2020 05 12", null)]
+    [InlineData("08-12 2019 30", null)]
+    [InlineData("0101 2020", null)]
+    [InlineData("070-000 11 11 1985", "070-000 11 11")]
     [InlineData("070-000 11 11 2019 - 2023", null)]
     // Cells of a table row.
     [InlineData("Telefon\t070-000 00 00\tGöteborg", "070-000 00 00")]
@@ -214,7 +214,7 @@ public class HeadingDrivenResumeSegmenterTests
     // Two numbers of the user's own below each other: the first, and not the referee's.
     [InlineData("Testa Testsson\n070-000 00 00\n08-000 00 00\n\nReferenser\nChef Chefsson, 08-465 004 05", "070-000 00 00")]
     // The two halves of a number do not meet over a heading.
-    [InlineData("Testa Testsson\n070-000 00\nKontakt\n00\ntesta@example.se\n\nProfil\n412 58", "070-000 00")]
+    [InlineData("Testa Testsson\n070-000 00\nKontakt\n00\ntesta@example.se\n\nProfil\n412 58", null)]
     [InlineData("Testa Testsson\nlinkedin.com/in/testa-01234567\n070-000 00\nKontakt\n00\ntesta@example.se", null)]
     // Without a known heading: the lines that stand together with the CV's own address.
     [InlineData("Testa Testsson\ntesta@example.se\nlinkedin.com/in/testa-01234567\n070-000 00 00\n\nChef Chefsson, 08-465 004 05", "070-000 00 00")]
@@ -265,8 +265,8 @@ public class HeadingDrivenResumeSegmenterTests
     [InlineData("Testa Testsson\nlinkedin.com/in/testa-01234567\nAnna Andersson\nEnhetschef\n08-465 004 05\nTesta Testsson\ntesta@example.se\n070-000 00 00", "070-000 00 00")]
     // Another name below the user's is no title.
     [InlineData("Testa Testsson\nKonsultchef Anna Andersson\n08-465 004 05\n070-000 00 00\ntesta@example.se\n\nProfil\nVan vid lagarbete.", null)]
-    [InlineData("Testa Testsson\nSäljare\nKarriär\nSäljare, Exempel AB\n2021-05 - 2024-08\nReferenspersoner\nTesta Testsson\nAnna Andersson\n08-465 004 05\nKontakt\ntesta@example.se\n070-000 00 00", null)]
-    [InlineData("Testa Testsson\nlinkedin.com/in/testa-01234567\nKarriär\nSäljare på Exempel AB i många år.\nReferenspersoner\nTesta Testsson\nAnna Andersson\n08-465 004 05\ntesta@example.se\n070-000 00 00", null)]
+    [InlineData("Testa Testsson\nSäljare\nKarriär\nSäljare, Exempel AB\n2021-05 - 2024-08\nReferenspersoner\nTesta Testsson\nAnna Andersson\n08-465 004 05\nKontakt\ntesta@example.se\n070-000 00 00", "070-000 00 00")]
+    [InlineData("Testa Testsson\nlinkedin.com/in/testa-01234567\nKarriär\nSäljare på Exempel AB i många år.\nReferenspersoner\nTesta Testsson\nAnna Andersson\n08-465 004 05\ntesta@example.se\n070-000 00 00", "070-000 00 00")]
     [InlineData("Testa Testsson\nExempel AB\n08-465 004 05\n010-111 11 11\ntesta@example.se\nMob: 070-000 00 00", "070-000 00 00")]
     [InlineData("Testa Testsson\nKonsultchef Anna Andersson\nanna.andersson@example.org\n08-465 004 05\n070-000 00 00\ntesta@example.se\n\nProfil\nVan vid lagarbete.", null)]
     [InlineData("Testa Testsson\nKonsultchef Anna Andersson\nanna.andersson@example.org\n08-465 004 05\n010-111 11 11\ntesta@example.se\nMob: 070-000 00 00", "070-000 00 00")]
@@ -300,8 +300,8 @@ public class HeadingDrivenResumeSegmenterTests
     // Every kind of line break ends a number.
     [InlineData("Testa Testsson\ntesta@example.se\n070-000 00 00\f412 58 Göteborg\n\nProfil\nVan vid lagarbete.", null)]
     [InlineData("Testa Testsson\ntesta@example.se\n070-000 00 00\u2028412 58 Göteborg\n\nProfil\nVan vid lagarbete.", null)]
-    // A first run that is no part of anything else is taken wherever it stands, as before.
-    [InlineData("Testa Testsson\ntesta@example.se\n\nErfarenhet\nTestare, Exempel AB\n2020 - 2022\n\nÖvrigt\n070-000 00 00", "070-000 00 00")]
+    // Below the first job a number is read only from the user's own contact lines: this one may be anybody's.
+    [InlineData("Testa Testsson\ntesta@example.se\n\nErfarenhet\nTestare, Exempel AB\n2020 - 2022\n\nÖvrigt\n070-000 00 00", null)]
     // Below digits that cannot be read as one number, a number under another heading may be anybody's.
     [InlineData("Testa Testsson\ntesta@example.se\n\nErfarenhet\nTestare, Exempel AB\n0123456789012\n2020 - 2022\n\nÖvrigt\n070-000 00 00", null)]
     public void Segment_AfterADigitRunThatIsNoPhoneNumber_OnlyTheContactPartIsRead(string cv, string? expected) =>
@@ -381,6 +381,35 @@ public class HeadingDrivenResumeSegmenterTests
         var clock = System.Diagnostics.Stopwatch.StartNew();
 
         _sut.Segment($"linkedin.com/company/testa-01234567\n{line}");
+
+        clock.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(60));
+    }
+
+    // The same with a name at the top, so that every text beside a number is asked whether it is another's name.
+    [Theory]
+    [InlineData("Chef Chefsson 08-465 004 05 ")]
+    [InlineData("08-465 004 05 Exempel Två, ")]
+    [InlineData("Exempel Två 08-465 004 05\n")]
+    public void Segment_ManyNamesBesideNumbers_AreReadInOnePass(string repeated)
+    {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+
+        _sut.Segment($"Testa Testsson\nlinkedin.com/in/testa-01234567\n{string.Concat(Enumerable.Repeat(repeated, 250_000 / repeated.Length))}\ntesta@example.se");
+
+        clock.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(60));
+    }
+
+    // Below the jobs every contact section is asked.
+    [Theory]
+    [InlineData("Växel 08-465 004 05\n")]
+    [InlineData("Chef Chefsson, VD, 08-465 004 05\n")]
+    [InlineData("Kontakt\nVäxel 08-465 004 05\n")]
+    public void Segment_ManyOfAnothersNumbersBelowTheJobs_AreReadInOnePass(string repeated)
+    {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+
+        _sut.Segment("Testa Testsson\n\nErfarenhet\nTestare, Exempel AB\n2020 - 2022\n\nKontakt\ntesta@example.org\n"
+            + string.Concat(Enumerable.Repeat(repeated, 250_000 / repeated.Length)));
 
         clock.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(60));
     }

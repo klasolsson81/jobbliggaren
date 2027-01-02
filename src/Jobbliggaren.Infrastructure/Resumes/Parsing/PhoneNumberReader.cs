@@ -6,8 +6,10 @@ using Jobbliggaren.Domain.Privacy;
 namespace Jobbliggaren.Infrastructure.Resumes.Parsing;
 
 /// <summary>
-/// The CV's phone number (#2556): the first run of digits written like one, wherever it stands. A run is refused when it
-/// goes on over a line break or holds digits that are part of something else:
+/// The CV's phone number (#2556): the first run of digits written like one, above the first job,
+/// education or reference. From there on a number may be an employer's or a referee's, and only the user's own contact lines
+/// are read, as after a refused run. A run is refused when it goes on over a line break or holds digits that are part of
+/// something else:
 /// <list type="bullet">
 /// <item>what follows the host in a web address ("linkedin.com/in/testa-0701740605"), and an e-mail address from its
 /// first letter on;</item>
@@ -24,18 +26,41 @@ namespace Jobbliggaren.Infrastructure.Resumes.Parsing;
 /// </summary>
 internal static partial class PhoneNumberReader
 {
-    /// <param name="text">The whole CV, with "\n" between its lines.</param>
-    /// <param name="ownParts">The user's own contact lines. Enumerated only after a refusal.</param>
-    internal static string? First(string text, IEnumerable<ProfileLinkReader.OwnPart> ownParts)
+    /// <param name="lines">The whole CV.</param>
+    /// <param name="firstOfOthers">The line where the first job, education or reference begins. From there on only the user's
+    /// own contact lines are read.</param>
+    /// <param name="ownParts">The user's own contact lines. Enumerated only when the first number is not taken.</param>
+    /// <param name="mayBeAnothers">Whether something says that a number on the line is another's. It is then read only from the
+    /// user's own contact lines.</param>
+    /// <param name="isOfDetails">Whether the line holds nothing but contact details. Asked about a number below the user's address.</param>
+    internal static string? First(
+        string[] lines, int firstOfOthers, IEnumerable<ProfileLinkReader.OwnPart> ownParts, Func<int, bool>? mayBeAnothers = null,
+        Func<int, bool>? isOfDetails = null)
     {
-        ArgumentNullException.ThrowIfNull(text);
+        ArgumentNullException.ThrowIfNull(lines);
         ArgumentNullException.ThrowIfNull(ownParts);
 
+        var text = string.Join('\n', lines);
+        var othersStart = Math.Min(text.Length, lines.Take(firstOfOthers).Sum(line => line.Length + 1));
         string? covered = null;
         var hasPassedOne = false;
         var passedNumberEnd = -1;
         foreach (Match run in ContactPatterns.PhoneOverLines().Matches(text))
         {
+            // The run may begin on the line above the heading.
+            if (run.Index + run.Length > othersStart)
+            {
+                hasPassedOne = true;
+                break;
+            }
+
+            // "070/000 00 00" is not read, and its second half is no number.
+            if (IsSecondHalfAfterAMark(text, run))
+            {
+                (hasPassedOne, passedNumberEnd) = (true, run.Index + run.Length);
+                continue;
+            }
+
             var isShaped = ContactPatterns.IsPhoneShaped(run.Value);
             covered ??= string.Join('\n', text.Split('\n').Select(Covered));
             var isRefused = covered.AsSpan(run.Index, run.Length).ContainsAny(Refused);
@@ -44,39 +69,170 @@ internal static partial class PhoneNumberReader
             // digits beside or below it.
             if (!isShaped)
             {
-                if (HoldsANumber(covered.AsSpan(run.Index, run.Length)))
+                if (HoldsANumber(covered.AsSpan(run.Index, run.Length)) || HoldsANumberLikeAPersonnummer(run.Value, covered.AsSpan(run.Index, run.Length)))
                     passedNumberEnd = run.Index + run.Length;
 
                 hasPassedOne |= isRefused || passedNumberEnd >= 0;
                 continue;
             }
 
-            var number = isRefused ? BrokenNumber(covered, run) : run.Value.Trim();
+            var number = EndsAUserName(text, run.Index) ? null : isRefused ? BrokenNumber(covered, run) : WithoutOtherDigits(run.Value.Trim());
+            // A date without marks or half a number is none, and the next one in the CV is likely somebody else's.
+            if (number is not null && !IsWhole(number))
+                number = null;
+
+            if (number is not null && mayBeAnothers?.Invoke(text.AsSpan(0, run.Index).Count('\n')) == true)
+            {
+                hasPassedOne = true;
+                break;
+            }
+
             if (number is not null && !hasPassedOne)
                 return number;
 
             var parts = Own().ToList();
             var own = parts.SelectMany(NumbersIn).ToList();
-            var mayBeOwn = own.Count == 0 && (passedNumberEnd < 0 || StandsInTheSameLines(text[passedNumberEnd..run.Index], parts));
+            var mayBeOwn = passedNumberEnd < 0
+                ? own.Count == 0
+                : own.TrueForAll(one => one is null) && IsWholeByItself(number)
+                    && StandsInTheSameLines(text[passedNumberEnd..run.Index], parts);
             return number is not null && (mayBeOwn || own.Exists(one => one is not null && Digits(one) == Digits(number)))
                 ? number
                 : own.Find(one => one is not null);
         }
 
-        return hasPassedOne ? Own().SelectMany(NumbersIn).FirstOrDefault(one => one is not null) : null;
+        if (!hasPassedOne)
+            return null;
+
+        var ownLast = Own().ToList();
+        return ownLast.SelectMany(NumbersIn).FirstOrDefault(one => one is not null) ?? BelowTheAddress(text, ownLast, isOfDetails);
 
         // Below a heading that the CV has between the name and the title, the title may be another's.
         IEnumerable<ProfileLinkReader.OwnPart> Own() =>
             ownParts.Where(part => part.Title is null || text.Contains(part.Title, StringComparison.Ordinal));
     }
 
+    /// <summary>The number in contact lines that stand alone, when it is both the first there and one in the user's own part of them.</summary>
+    internal static string? FirstAndOwn(
+        string[] lines, IEnumerable<ProfileLinkReader.OwnPart> ownParts, Func<int, bool> mayBeAnothers, Func<int, bool> isOfDetails) =>
+        First(lines, 0, ownParts, isOfDetails: isOfDetails) is { } number && First(lines, lines.Length, [], mayBeAnothers) == number && IsWholeByItself(number) ? number : null;
+
+    /// <summary>The first number in some of the CV's lines, when it is whole and nothing says that it is another's.</summary>
+    internal static string? FirstIn(string[] lines, int first, int last, Func<int, bool> mayBeAnothers)
+    {
+        // A user name may stand below its label ("2019 - 2023 | LinkedIn", "testa-012345678").
+        var label = first > 0 && EndsInAServiceLabel(lines[first - 1].AsSpan().TrimEnd()) ? ProfileLinkVocabulary.Shipped.ServiceLabels.First() : string.Empty;
+        var number = First([label, .. lines[first..(last + 1)]], last - first + 2, [], line => mayBeAnothers(first + line - 1));
+        return number is not null && lines[first..(last + 1)].Where((line, i) => i > 0 && Opens(line, number)
+                && GoesOnFromAPersonnummer(string.Join('\n', lines[Math.Max(first, first + i - LinesOfAPersonnummer)..(first + i)]), number)).Any()
+            ? null : number;
+    }
+
+    private static bool Opens(string line, string number) =>
+        (Digits(number), Digits(line)) is var (digits, opening) && opening.Length > 0
+        && (opening.StartsWith(digits, StringComparison.Ordinal) || digits.StartsWith(opening, StringComparison.Ordinal));
+
+    // Whether the digits of the number are a personnummer together with the last ones above it.
+    private static bool GoesOnFromAPersonnummer(string above, string number)
+    {
+        var digits = Digits(number);
+        var tail = Digits(DigitsAtTheEnd().Match(above).Value);
+        var together = tail[Math.Max(0, tail.Length - MaxDigitsOfAPersonnummer)..] + digits;
+        return Enumerable.Range(0, together.Length - digits.Length).Any(start => ((int[])[10, MaxDigitsOfAPersonnummer])
+            .Any(length => start + length <= together.Length && PersonnummerScanner.ScanWithGaps(together.Substring(start, length)).Count > 0));
+    }
+
+    private const int MaxDigitsOfAPersonnummer = 12;
+
+    // With a blank line between each two digits.
+    private const int LinesOfAPersonnummer = 2 * MaxDigitsOfAPersonnummer;
+
+    [GeneratedRegex(@"[\d\s().\-\u2010-\u2015]+$", RegexOptions.CultureInvariant | RegexOptions.RightToLeft)]
+    private static partial Regex DigitsAtTheEnd();
+
+    // Whether digits and a slash, a full stop or a comma stand in front of the run, on its line, and it is too short or too
+    // long to be a number of its own: "070/000 00 00", "(070) / 000 00 00". "1990/070-000 00 00" holds a whole one.
+    private static bool IsSecondHalfAfterAMark(string text, Match run)
+    {
+        var mark = LastBeforeTheGap(text, run.Index);
+        return mark > 0 && text[mark] is '/' or '.' or ',' && LastBeforeTheGap(text, mark) is >= 0 and var digit
+            && char.IsAsciiDigit(text[digit]) && !IsWhole(run.Value.Split('\n')[0]);
+
+        static int LastBeforeTheGap(string text, int at)
+        {
+            do
+                at--;
+            while (at >= 0 && text[at] is ' ' or '\t' or '\u00a0' or '(' or ')');
+
+            return at;
+        }
+    }
+
+    // "testa-012345678" below "LinkedIn".
+    private static bool EndsAUserName(string text, int start)
+    {
+        if (start < 2 || text[start - 1] is not ('-' or '_' or '.') || !char.IsLetter(text[start - 2]))
+            return false;
+
+        var line = text.LastIndexOf('\n', start - 1);
+        return line > 0 && EndsInAServiceLabel(text.AsSpan(text.LastIndexOf('\n', line - 1) + 1, line - text.LastIndexOf('\n', line - 1) - 1).TrimEnd());
+    }
+
+    // "070-000 00 00 412 58" is a whole number and a postal code. Null when it cannot be told where the number ends.
+    private static string? WithoutOtherDigits(string run)
+    {
+        var whole = WhiteSpace().Matches(run).Select(space => run[..space.Index].TrimEnd(' ', '-', '\u2010', '\u2011', '\u2012', '\u2013', '\u2014', '\u2015'))
+            .Where(IsWhole).DistinctBy(Digits).ToList();
+        return IsWhole(run) || whole.Count == 0 ? run : whole is [var number] ? number : null;
+    }
+
+    // Whether the number has a length that one can have, and its digits are no personnummer.
+    private static bool IsWholeByItself(string? number) =>
+        number is not null && IsWhole(number) && PersonnummerScanner.ScanWithGaps(Digits(number)).Count == 0;
+
+    // The first number below the user's own address, with nothing but contact details between the two.
+    private static string? BelowTheAddress(string text, IEnumerable<ProfileLinkReader.OwnPart> parts, Func<int, bool>? isOfDetails)
+    {
+        if (AddressIn(parts) is not { } address || text.IndexOf(address, StringComparison.Ordinal) is not (>= 0 and var at))
+            return null;
+
+        var rest = text[(at + address.Length)..];
+        var covered = string.Join('\n', rest.Split('\n').Select(Covered));
+        if (ContactPatterns.PhoneOverLines().Matches(rest).FirstOrDefault(run => ContactPatterns.IsPhoneShaped(run.Value)) is not { } first
+            || IsSecondHalfAfterAMark(rest, first) || rest.AsSpan(0, first.Index).Contains('@') || !StandsInTheSameLines(rest[..first.Index], [])
+            || rest[..first.Index].Split('\n').Any(EndsTheContactPart) || !EndsItsItem(covered, first))
+        {
+            return null;
+        }
+
+        if (isOfDetails?.Invoke(text.AsSpan(0, at + address.Length + first.Index).Count('\n')) == false)
+            return null;
+
+        var number = covered.AsSpan(first.Index, first.Length).ContainsAny(Refused) ? BrokenNumber(covered, first)
+            : IsWhole(first.Value) ? first.Value.Trim() : null;
+        // Without the word in front of it on its line ("Telefon:").
+        var line = rest.LastIndexOf('\n', first.Index) + 1;
+        var above = rest[..(rest.AsSpan(line, first.Index - line).ContainsAnyInRange('0', '9') ? first.Index : line)];
+        return number is null || GoesOnFromAPersonnummer(above, number) ? null : number;
+    }
+
+    // "08-465 004 05 Chef Chefsson" names whose it is. Only contact details and words for them may stand after it.
+    private static bool EndsItsItem(string covered, Match run)
+    {
+        var after = FirstItem(covered[(run.Index + run.Length)..].Split('\n')[0]);
+        return ProfileLinkReader.IsPhoneCaption(Bare(after))
+            || after.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).All(ProfileLinkReader.IsAContactWord);
+    }
+
+    private static string? AddressIn(IEnumerable<ProfileLinkReader.OwnPart> parts) =>
+        parts.SelectMany(part => part.Lines.Take(part.Last + 1).Skip(part.First))
+            .Select(line => ContactPatterns.Email().Match(line)).FirstOrDefault(email => email.Success)?.Value;
+
     // Whether nothing but contact details and words for them stand between a number that was passed and the next one, or
     // between the user's own address and it. Below a blank line or any other word the next number may be another's.
     private static bool StandsInTheSameLines(string between, IEnumerable<ProfileLinkReader.OwnPart> parts)
     {
-        var address = parts.SelectMany(part => part.Lines.Take(part.Last + 1).Skip(part.First))
-            .Select(line => ContactPatterns.Email().Match(line)).FirstOrDefault(email => email.Success)?.Value;
-        if (address is not null && between.LastIndexOf(address, StringComparison.Ordinal) is >= 0 and var at)
+        if (AddressIn(parts) is { } address && between.LastIndexOf(address, StringComparison.Ordinal) is >= 0 and var at)
             between = between[(at + address.Length)..];
 
         return !BlankLine().IsMatch(between)
@@ -86,12 +242,36 @@ internal static partial class PhoneNumberReader
     // Whether enough digits for a phone number stand after each other, over line breaks too.
     private static bool HoldsANumber(ReadOnlySpan<char> run)
     {
-        foreach (var part in run.Split(Cover))
+        foreach (var part in run.SplitAny(Cover, PersonnummerCover))
         {
             var text = run[part].ToString();
             if (NumberStart().Match(text) is { Success: true } start && Digits(text[start.Index..]) is var digits
                 && (digits.Length > MaxDigits || ContactPatterns.IsPhoneShaped(digits)))
                 return true;
+        }
+
+        return false;
+    }
+
+    // Whether digits that are taken for a personnummer are written as a whole phone number. They are not read, but the
+    // number may be the user's own.
+    private static bool HoldsANumberLikeAPersonnummer(string run, ReadOnlySpan<char> covered)
+    {
+        for (var start = covered.IndexOf(PersonnummerCover); start >= 0;)
+        {
+            var end = start;
+            while (end < run.Length && (covered[end] == PersonnummerCover || char.IsAsciiDigit(run[end])))
+                end++;
+            while (start > 0 && (char.IsAsciiDigit(run[start - 1]) || run[start - 1] == '+'))
+                start--;
+
+            var number = run[start..end].Trim();
+            if (NumberStart().Match(number) is { Success: true, Index: 0 } && LengthOf(number, readsPersonnummer: false) is var length
+                && Digits(number).Length is var digits && digits >= length.Min && digits <= length.Max)
+                return true;
+
+            var next = covered[end..].IndexOf(PersonnummerCover);
+            start = next < 0 ? -1 : end + next;
         }
 
         return false;
@@ -128,7 +308,7 @@ internal static partial class PhoneNumberReader
     {
         for (var i = part.First; i <= part.Last; i++)
         {
-            foreach (var item in ItemsWithANumber(part.Lines[i]).Where(item => item.StandsAlone))
+            foreach (var item in ItemsWithANumber(part.Lines[i]).Where(item => item.StandsAlone && part.MayHoldTheNumber(i)))
             {
                 var above = item.Opens ? NextLine(part.Lines, i, -1) : string.Empty;
                 var below = item.Ends ? Covered(NextLine(part.Lines, i, 1)).Trim() : string.Empty;
@@ -206,16 +386,16 @@ internal static partial class PhoneNumberReader
             start = Math.Min(end + 1, line.Length);
         }
 
-        static bool IsText(char c) => char.IsLetterOrDigit(c) || c == Cover;
+        static bool IsText(char c) => char.IsLetterOrDigit(c) || c is Cover or PersonnummerCover;
     }
 
     // Without what is covered, and without icons, brackets and marks at the ends.
     private static string Bare(string text) =>
-        string.Concat(text.Where(c => c != Cover)).Trim().Trim(text.Where(c => !char.IsLetterOrDigit(c) && c != ':').Distinct().ToArray());
+        string.Concat(text.Where(c => c is not (Cover or PersonnummerCover))).Trim().Trim(text.Where(c => !char.IsLetterOrDigit(c) && c != ':').Distinct().ToArray());
 
     // ── What a whole number looks like ──────────────────────────────────────────────────────────────
 
-    private static bool IsWhole(string run) =>
+    internal static bool IsWhole(string run) =>
         LengthOf(run) is var length && Digits(run).Length is var digits && digits >= length.Min && digits <= length.Max;
 
     private static bool IsMobileNumber(string run) =>
@@ -254,12 +434,14 @@ internal static partial class PhoneNumberReader
 
     // How many digits a number that begins like this one may have. No number has the length (int.MaxValue, 0), so a run
     // that is not written as a phone number is never whole.
-    private static (int Min, int Max) LengthOf(string run)
+    private static (int Min, int Max) LengthOf(string run, bool readsPersonnummer = true)
     {
         var none = (int.MaxValue, 0);
         var digits = Digits(run);
         var groups = DigitGroups().Matches(run).Select(group => group.Value).ToArray();
-        if (groups.Length == 0 || groups.Skip(1).Any(group => group.Length == 4 && group[..2] is "19" or "20"))
+
+        // A year, unless three digits stand in front of it: "070-555 2012". A day and a month have two.
+        if (groups.Length == 0 || groups.Where((group, i) => i > 0 && group.Length == 4 && group[..2] is "19" or "20" && groups[i - 1].Length != 3).Any())
             return none;
 
         var isInternational = run.StartsWith('+');
@@ -267,7 +449,7 @@ internal static partial class PhoneNumberReader
 
         // A run written as a phone number is asked as one.
         var isWrittenAsOne = groups[0].Length == 3 && !isInternational && !isWithZeros;
-        if (!isWrittenAsOne && PersonnummerScanner.ScanWithGaps(digits).Count > 0)
+        if (readsPersonnummer && !isWrittenAsOne && PersonnummerScanner.ScanWithGaps(digits).Count > 0)
             return none;
 
         if (isInternational || isWithZeros)
@@ -291,7 +473,8 @@ internal static partial class PhoneNumberReader
             3 when !isMobile => (8, 10),
             4 when !isMobile => (9, 10),
             3 or 4 => (10, 10),
-            _ when groups.Length == 1 => (isMobile ? 10 : 9, 10),
+            // "07012 34567", "07 01 23 45 67".
+            _ when groups.Length == 1 || (isMobile && digits.Length == 10) => (isMobile ? 10 : 9, 10),
             _ => none,
         };
     }
@@ -308,8 +491,11 @@ internal static partial class PhoneNumberReader
     // No phone number holds it, so a covered run is never read as one.
     private const char Cover = '|';
 
+    // The same, for the digits of what is taken for a personnummer.
+    private const char PersonnummerCover = '\u0001';
+
     // A covered digit, or a line break of any kind.
-    private static readonly SearchValues<char> Refused = SearchValues.Create("|\n\v\f\r\u0085\u2028\u2029");
+    private static readonly SearchValues<char> Refused = SearchValues.Create("|\u0001\n\v\f\r\u0085\u2028\u2029");
 
     // The line, as long as it was, with the digits that are part of something else covered.
     private static string Covered(string line)
@@ -341,7 +527,25 @@ internal static partial class PhoneNumberReader
         }
 
         foreach (var number in PersonnummerScanner.ScanWithGaps(line))
-            Hide(covered, number.StartOffset, number.Length);
+        {
+            for (var i = number.StartOffset; i < number.StartOffset + number.Length; i++)
+                covered[i] = covered[i] == Cover ? Cover : PersonnummerCover;
+        }
+
+        // The digits next to the number are asked together.
+        foreach (var ten in TenDigits().Matches(line).Select(match => match.Groups["ten"])
+            .Where(ten => PersonnummerScanner.ScanWithGaps(Digits(ten.Value)).Count > 0))
+        {
+            for (var i = ten.Index; i < ten.Index + ten.Length; i++)
+                covered[i] = covered[i] == Cover ? Cover : PersonnummerCover;
+        }
+
+        foreach (Match flat in FlatNumber().Matches(line))
+            Hide(covered, flat.Index, flat.Length);
+
+        // A foreign number has no known length, so the postal code would pass as its last digits.
+        foreach (var code in PostalCodeAfterAForeignNumber().Matches(line).Select(match => match.Groups["code"]))
+            Hide(covered, code.Index, code.Length);
 
         foreach (Match dates in Dates().Matches(line))
             Hide(covered, dates.Index, dates.Length);
@@ -406,6 +610,20 @@ internal static partial class PhoneNumberReader
     [GeneratedRegex(
         @":\s*(?:/?in/)?(?<name>[A-Za-z][A-Za-z\d\-_]*)", RegexOptions.CultureInvariant)]
     private static partial Regex UserName();
+
+    // "Lgh 0903" in a postal address.
+    [GeneratedRegex(@"\b(?:lgh|lägenhet)\.?\s*(?:nr\.?\s*)?\d{4}(?!\d)", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+    private static partial Regex FlatNumber();
+
+    [GeneratedRegex(@"(?<![\d+])(?:\d{2})?(?=(?<ten>\d{2}[ \t\u00a0./\-\u2010-\u2015]{1,3}\d(?:[ \t\u00a0./\-\u2010-\u2015]{0,3}\d){7})(?!\d))", RegexOptions.CultureInvariant)]
+    private static partial Regex TenDigits();
+
+    // "+47 40 11 11 11 412 58 Göteborg", "+47 40 11 11 11 0150 Oslo". "+358 40 123 4567 Testa" ends with the number's own digits.
+    [GeneratedRegex(
+        @"(?:\+|(?<!\d[ \t\u00a0()\-]{0,3})00)(?!46)(?:[\d \t\u00a0()\-]{8,24}?[ \t\u00a0](?<code>\d{3} \d{2})"
+        + @"|(?:[ \t\u00a0()\-]{0,2}\d){10,12}[ \t\u00a0]+(?<code>\d{4,5}))(?=[ \t\u00a0]+\p{Lu}\p{Ll})",
+        RegexOptions.CultureInvariant)]
+    private static partial Regex PostalCodeAfterAForeignNumber();
 
     [GeneratedRegex(@"\s+", RegexOptions.CultureInvariant)]
     private static partial Regex WhiteSpace();

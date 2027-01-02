@@ -59,7 +59,7 @@ public class PhoneBesideTheAddressTests
     [Fact]
     public void AboveWhatStandsBesideTheAddress_TheCountsAreExact() =>
         PhoneNumberLayouts.Counts(PhoneNumberLayouts.AboveWhatStandsBesideTheAddress(), Phone)
-            .ShouldBe(["1184 × none", "1096 × the user's own"]);
+            .ShouldBe(["1124 × none", "1156 × the user's own"]);
 
     private string? Phone(string cv) => _sut.Segment(cv).Content.Contact.Phone;
 }

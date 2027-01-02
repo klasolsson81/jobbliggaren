@@ -99,9 +99,8 @@ public class DocxListItemTests
     {
         shape.ShouldNotBeEmpty();
 
-        var result = PdfPigOpenXmlCvTextExtractor.Extract(
-            DocxStoryFixture.Build(Paragraph("<w:pStyle w:val=\"Punktlista\"/>", Kept("a")) + Item(Kept("b")), ("styles", part)),
-            CvFileKind.Docx, CancellationToken.None);
+        var result = DocxBothForms.Extract(
+            DocxStoryFixture.Build(Paragraph("<w:pStyle w:val=\"Punktlista\"/>", Kept("a")) + Item(Kept("b")), ("styles", part)));
 
         result.RawText.ShouldBe("a\nb");
         ListLines(result).ShouldBe(["b"]);
@@ -112,10 +111,9 @@ public class DocxListItemTests
     {
         var styles = Style("Punktlista", InList) + "<!--" + new string(' ', 17 * 1024 * 1024) + "-->";
 
-        var result = PdfPigOpenXmlCvTextExtractor.Extract(
+        var result = DocxBothForms.Extract(
             DocxStoryFixture.Build(Paragraph("<w:pStyle w:val=\"Punktlista\"/>", Kept("a")) + Item(Kept("b")),
-                DocxStoryFixture.Part("styles", styles), DocxStoryFixture.Part("header", Para(Kept(Pnr)))),
-            CvFileKind.Docx, CancellationToken.None);
+                DocxStoryFixture.Part("styles", styles), DocxStoryFixture.Part("header", Para(Kept(Pnr)))));
 
         result.RawText.ShouldBe("a\nb");
         result.AuxiliaryText.ShouldBe(Pnr);
@@ -132,19 +130,17 @@ public class DocxListItemTests
         var name = new string('a', length);
         string[] expected = isListItem ? ["direct", "based on it"] : [];
 
-        ListLines(PdfPigOpenXmlCvTextExtractor.Extract(
+        ListLines(DocxBothForms.Extract(
             DocxStoryFixture.Build(
                 Paragraph("<w:pStyle w:val=\"" + name + "\"/>", Kept("direct"))
                 + Paragraph("<w:pStyle w:val=\"Kort\"/>", Kept("based on it")) + Para(Kept("plain")),
-                DocxStoryFixture.Part("styles", Style(name, InList) + Style("Kort", basedOn: name))),
-            CvFileKind.Docx, CancellationToken.None)).ShouldBe(expected);
+                DocxStoryFixture.Part("styles", Style(name, InList) + Style("Kort", basedOn: name))))).ShouldBe(expected);
     }
 
     [Fact]
     public void Extract_DocxHeaderListItems_AreNotCarried() =>
-        PdfPigOpenXmlCvTextExtractor.Extract(
-                DocxStoryFixture.Build(Para(Kept("a")), DocxStoryFixture.Part("header", Item(Kept("b")))),
-                CvFileKind.Docx, CancellationToken.None)
+        DocxBothForms.Extract(
+                DocxStoryFixture.Build(Para(Kept("a")), DocxStoryFixture.Part("header", Item(Kept("b")))))
             .Provenance.ShouldBeSameAs(CvTextProvenance.None);
 
     // ---------------------------------------------------------------------------------------
@@ -164,8 +160,8 @@ public class DocxListItemTests
         "</mc:Fallback></mc:AlternateContent>";
 
     private static CvExtractionResult Extract(string body) =>
-        PdfPigOpenXmlCvTextExtractor.Extract(
-            DocxStoryFixture.Build(body, DocxStoryFixture.Part("styles", Styles)), CvFileKind.Docx, CancellationToken.None);
+        DocxBothForms.Extract(
+            DocxStoryFixture.Build(body, DocxStoryFixture.Part("styles", Styles)));
 
     private static string[] ListLines(CvExtractionResult result) =>
         [.. result.RawText.Split('\n').Where((_, line) => result.Provenance[line].IsListItem).Select(line => line.Trim())];

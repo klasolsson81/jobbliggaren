@@ -27,8 +27,6 @@ internal sealed partial class DocxTextBesideStories
 
     private const string WordNamespace = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 
-    private const string StrictWordNamespace = "http://purl.oclc.org/ooxml/wordprocessingml/main";
-
     private const string InkNamespace = "http://www.w3.org/2003/InkML";
 
     private const string SignatureNamespace = "http://www.w3.org/2000/09/xmldsig#";
@@ -231,7 +229,7 @@ internal sealed partial class DocxTextBesideStories
     private void ReadXml(ZipArchiveEntry part, bool textIsRead)
     {
         using var stream = Capped(part);
-        using var reader = XmlReader.Create(stream, _settings);
+        using var reader = DocxXmlReader.Create(stream, _settings);
         var text = new StringBuilder();
         var code = new StringBuilder();
         var inCode = false;
@@ -293,7 +291,7 @@ internal sealed partial class DocxTextBesideStories
 
     private static bool IsSharePointId(string? name) => name is "_dlc_DocId" or "_dlc_DocIdUrl";
 
-    private static bool IsWord(XmlReader reader) => reader.NamespaceURI is WordNamespace or StrictWordNamespace;
+    private static bool IsWord(XmlReader reader) => reader.NamespaceURI == WordNamespace;
 
     private static bool EndsText(XmlReader reader) =>
         IsWord(reader)

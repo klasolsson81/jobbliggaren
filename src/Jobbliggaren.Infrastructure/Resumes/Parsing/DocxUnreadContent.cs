@@ -40,7 +40,6 @@ internal sealed class DocxUnreadContent(bool countsPictures)
     private const string OfficeNamespace = "urn:schemas-microsoft-com:office:office";
 
     private const string RelationshipsNamespace = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
-    private const string StrictRelationshipsNamespace = "http://purl.oclc.org/ooxml/officeDocument/relationships";
 
     private const double EmusPerTwip = 635;
 
@@ -137,7 +136,7 @@ internal sealed class DocxUnreadContent(bool countsPictures)
             if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == passedOver)
                 _passedOver = null;
             // The same object once more, which Word may keep in a part of its own.
-            else if (reader is { NodeType: XmlNodeType.Element, LocalName: "OLEObject", NamespaceURI: OfficeNamespace })
+            else if (reader.NodeType == XmlNodeType.Element && IsObject(reader))
                 HoldsNoDocument(reader);
         }
         else if (reader.NodeType == XmlNodeType.Element)
@@ -168,7 +167,7 @@ internal sealed class DocxUnreadContent(bool countsPictures)
                 break;
 
             // The picture that shows it is measured as any other.
-            case (OfficeNamespace, "OLEObject"):
+            case (OfficeNamespace or WordNamespace, _) when IsObject(reader):
                 if (!HoldsNoDocument(reader))
                     Any = true;
                 break;
@@ -251,13 +250,16 @@ internal sealed class DocxUnreadContent(bool countsPictures)
         }
     }
 
+    // A Strict file may name the object in Word's own way, beside the older one or alone (#2465).
+    private static bool IsObject(XmlReader reader) => (reader.NamespaceURI, reader.LocalName) is
+        (OfficeNamespace, "OLEObject") or (WordNamespace, "objectEmbed" or "objectLink");
+
     private bool HoldsNoDocument(XmlReader reader)
     {
-        if (!NoDocument.Contains(reader.GetAttribute("ProgID")))
+        if (!NoDocument.Contains(reader.GetAttribute("ProgID") ?? reader.GetAttribute("progId", WordNamespace)))
             return false;
 
-        if ((reader.GetAttribute("id", RelationshipsNamespace)
-            ?? reader.GetAttribute("id", StrictRelationshipsNamespace)) is { } part)
+        if (reader.GetAttribute("id", RelationshipsNamespace) is { } part)
             _holdNoDocument.Add(part);
         return true;
     }
@@ -342,8 +344,10 @@ internal sealed class DocxUnreadContent(bool countsPictures)
     private static int? TextOverLargePictures(Drawing drawing, double limit) =>
         drawing.Pictures.Where(picture => picture.Area >= limit).Select(picture => (int?)(drawing.Text - picture.TextBefore)).Min();
 
+    // A Strict file gives the unit: "595.30pt" (#2465).
     private static double Twips(XmlReader reader, string attribute, double otherwise) =>
-        Number(reader.GetAttribute(attribute, WordNamespace)) ?? otherwise;
+        reader.GetAttribute(attribute, WordNamespace) is not { } size ? otherwise
+            : Number(size) ?? (Length(size) is > 0 and var length ? length : otherwise);
 
     private static double Emus(XmlReader reader, string attribute) =>
         (Number(reader.GetAttribute(attribute)) ?? 0) / EmusPerTwip;
@@ -393,6 +397,7 @@ internal sealed class DocxUnreadContent(bool countsPictures)
         return value[^2..].ToLowerInvariant() switch
         {
             "pt" => number * 20,
+            "pc" or "pi" => number * 240,
             "in" => number * 1440,
             "cm" => number * 1440 / 2.54,
             "mm" => number * 144 / 2.54,

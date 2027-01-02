@@ -79,7 +79,7 @@ public class DocxEmptyParagraphTests
     private static (string?, string?, string?)[] Read(string body)
     {
         var bytes = DocxStoryFixture.Build(Lines("Anna Andersson") + body);
-        var extraction = PdfPigOpenXmlCvTextExtractor.Extract(bytes, CvFileKind.Docx, CancellationToken.None);
+        var extraction = DocxBothForms.Extract(bytes);
 
         return [.. new HeadingDrivenResumeSegmenter(CvParsingLexiconLoader.Load(), CvParsingLexiconFixture.Places())
             .Segment(extraction.RawText, extraction.Provenance).Content.Experience.Select(e => (e.Title, e.Organization, e.Period))];

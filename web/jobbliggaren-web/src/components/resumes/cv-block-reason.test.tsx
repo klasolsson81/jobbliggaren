@@ -35,13 +35,18 @@ describe("CvBlockReason", () => {
   });
 
   it("says that a text may be too long, and never that an entry has to be completed", () => {
-    // Since ADR 0196's amendment of 2026-12-28 an entry with one of its two names is saved as text,
-    // so what holds a CV back under this reason is a text over its cap. The other case is a file
-    // uploaded before headings were stored, which uploading again solves: "kan bero på" is true of both.
+    // ADR 0196, amendment 2026-12-28. Three things hold a CV back under this reason: a text over its cap,
+    // an import stored before headings were carried (uploading the file again saves it), and a list of 100
+    // jobs or educations with no complete one (neither helps). Only the first is too long, so both the
+    // cause and the advice to shorten are conditional.
     render(<CvBlockReason reason="IncompleteContent" />);
 
-    expect(screen.getByText(/kan bero på att en text är för lång/i)).toBeInTheDocument();
-    expect(screen.getByText(/ladda upp den igen/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "En del av filen går inte att spara. Det kan bero på att en text är för lång, till exempel en profiltext eller ett stycke på mer än 2\u00a0000 tecken. Korta i så fall texten och ladda upp filen igen.",
+        { normalizer: (text) => text },
+      ),
+    ).toBeInTheDocument();
     expect(screen.queryByText(/arbetsgivare|lärosäte|komplettera/i)).not.toBeInTheDocument();
   });
 

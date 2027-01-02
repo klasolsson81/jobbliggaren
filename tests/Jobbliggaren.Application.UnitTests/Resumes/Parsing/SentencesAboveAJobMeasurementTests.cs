@@ -86,6 +86,7 @@ public class SentencesAboveAJobMeasurementTests
             "CVs with a right field lost: 45",
             "CVs with a wrong field more: 293",
             "CVs with a word lost: 0",
+            // Counts entries only. A job kept as text has no period field, so the 153 below cannot lose one.
             "CVs with a period lost: 0",
             "held back before or now: 0",
             "every job was text, some are jobs now: 153",

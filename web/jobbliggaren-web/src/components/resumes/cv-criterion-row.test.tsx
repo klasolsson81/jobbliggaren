@@ -115,6 +115,7 @@ describe("CvCriterionRow", () => {
     ["InsufficientData", "För lite underlag i CV:t", "Perioderna kunde inte tolkas till datum."],
     ["NotInVersion", "Ingår inte i den här versionen", "Vi bedömer inte karriärutveckling i den här versionen."],
     ["BeyondLimit", "Mer än vi kan granska", "CV:t är längre än 50\u00a0000 tecken."],
+    ["HeldAsFreeText", "Sparat som fritext", "Din erfarenhet är sparad som fritext, så mätbarhet kan inte bedömas."],
   ] as const)("Ej bedömt of kind %s shows the tag, then the reason", (kind, tag, reason) => {
     renderRow({
       verdict: verdict({ verdict: "NotAssessed", evidence: [], notAssessedReason: reason, notAssessedKind: kind }),

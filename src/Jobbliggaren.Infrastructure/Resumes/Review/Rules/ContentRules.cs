@@ -188,8 +188,8 @@ internal sealed class A4GapsRule : ICriterionRule
             // #2357 (senior-cto-advisor R6, "Other criteria"): "one dated role" is an absence the
             // free text may refute — a job the automatic save kept word for word under an Experience
             // heading carries its own period line there.
-            if (ReviewText.ExperienceHeldAsFreeTextReason(context, "tidsluckor") is { } oneRole)
-                return CvCriterionVerdict.NotAssessed("A4", category, NotAssessedKind.InsufficientData, oneRole);
+            if (ReviewText.ExperienceHeldAsFreeText(context, "tidsluckor") is { } oneRole)
+                return oneRole;
 
             return CvCriterionVerdict.Assessed("A4", category, CriterionVerdict.Pass,
                 ReviewText.Cite(ReviewText.Structural("En daterad roll; inga tidsluckor att bedöma.")));
@@ -236,8 +236,8 @@ internal sealed class A4GapsRule : ICriterionRule
         // Experience heading may cover the gap, and its period is free text the rule does not read
         // (ADR 0109 §1). The same honest abstention as the arm above, on the same ground; that arm
         // keeps its own reason when both apply, because it names something the user can fix.
-        if (gaps.Count > 0 && ReviewText.ExperienceHeldAsFreeTextReason(context, "tidsluckor") is { } gap)
-            return CvCriterionVerdict.NotAssessed("A4", category, NotAssessedKind.InsufficientData, gap);
+        if (gaps.Count > 0 && ReviewText.ExperienceHeldAsFreeText(context, "tidsluckor") is { } gap)
+            return gap;
 
         return gaps.Count == 0
             ? CvCriterionVerdict.Assessed("A4", category, CriterionVerdict.Pass,
@@ -332,8 +332,9 @@ internal sealed class A7ClicheRule : ICriterionRule
         // Warn. Prose↔data agreement pinned by the A7 golden drift-guard (#489).
         if (hits.Count == 0)
         {
+            var read = ReviewText.ReadsTheProfileAlone(context) ? "profiltexten" : "profil/erfarenhet";
             return CvCriterionVerdict.Assessed("A7", category, CriterionVerdict.Pass,
-                ReviewText.Cite(ReviewText.Structural("Inga klyschor från klyscha-listan funna i profil/erfarenhet.")));
+                ReviewText.Cite(ReviewText.Structural($"Inga klyschor från klyscha-listan funna i {read}.")));
         }
 
         var passBelow = context.Criterion.RequiredThreshold(RubricThresholdKeys.PassBelowCount);
@@ -507,7 +508,7 @@ internal sealed class A10EducationRule : ICriterionRule
         // #2556 (ADR 0196 amendment 2026-12-28): the text is there, as free text this rule does not read.
         if (ReviewText.IsHeldOnlyAsFreeText(context, ParsedSectionKind.Education))
         {
-            return CvCriterionVerdict.NotAssessed("A10", category, NotAssessedKind.InsufficientData,
+            return CvCriterionVerdict.NotAssessed("A10", category, NotAssessedKind.HeldAsFreeText,
                 "Din utbildning är sparad som fritext, så den kan inte bedömas.");
         }
 

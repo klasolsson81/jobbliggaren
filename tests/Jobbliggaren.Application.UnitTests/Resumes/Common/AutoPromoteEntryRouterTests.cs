@@ -134,7 +134,7 @@ public class AutoPromoteEntryRouterTests
 
     // ── The only entry of its kind ──────────────────────────────────────────────────────
 
-    // Klas 2026-12-28: "Ja, spara ändå". Until then these four CVs were held back.
+    // Klas 2026-12-28: "Ja, spara ändå". Until then such a CV was held back.
     [Fact]
     public void Gate_TheOnlyJob_IsMoved_AndTheCvIsSavedWithNoJob()
     {
@@ -212,14 +212,15 @@ public class AutoPromoteEntryRouterTests
             CodeOf(verdict).ShouldBe("Resume.ExperienceCompanyRequired");
     }
 
-    // What is left behind the notice "En text kan vara för lång". Each file is read by the real segmenter.
+    // The texts over a cap, one of the causes behind blockReason.IncompleteContent. Each file is read by the
+    // real segmenter.
     [Theory]
-    [InlineData("Profil", "", 2_001, "Resume.SummaryTooLong")]
-    [InlineData("Intressen", "", 2_001, "Resume.SectionEntryTooLong")]
-    [InlineData("Utbildning", "Exempelgymnasiet", 2_001, "Resume.EducationInstitutionRequired")]
-    public void Gate_ATextOverItsCap_HoldsTheCvBack(string heading, string above, int length, string code)
+    [InlineData("Profil", "", "Resume.SummaryTooLong")]
+    [InlineData("Intressen", "", "Resume.SectionEntryTooLong")]
+    [InlineData("Utbildning", "Exempelgymnasiet", "Resume.EducationInstitutionRequired")]
+    public void Gate_ATextOverItsCap_HoldsTheCvBack(string heading, string above, string code)
     {
-        string[] lines = [.. above.Split('|', StringSplitOptions.RemoveEmptyEntries), new string('a', length)];
+        string[] lines = [.. above.Split('|', StringSplitOptions.RemoveEmptyEntries), new string('a', 2_001)];
 
         CodeOf(Gate(Section(Experience, EntryOne), Section(heading, lines))).ShouldBe(code);
     }
@@ -490,14 +491,16 @@ public class AutoPromoteEntryRouterTests
     }
 
     [Fact]
-    public void Gate_APersonnummerInTheOnlyJobsMovedText_BlocksOnPersonnummerPresent()
+    public void Gate_APersonnummerInTheOnlyEducationsMovedText_BlocksOnPersonnummerPresent()
     {
         // The state above, for a kind that the move empties: the guard reads what the CV would hold.
         // Only the entry's own text carries the number, so a guard that ran before the move would pass it.
         var content = new ParsedResumeContent(
             new ParsedContact(null, "testa@example.com", null, null),
-            experience: [new ParsedExperience("Frilansande fotograf", null, null,
-                "Frilansande fotograf\nReferens 811218--9876", SectionHeading: Experience)]);
+            experience: [new ParsedExperience("Testledare", "Kund Ett AB", "2020 – 2023",
+                "Testledare — Kund Ett AB\n2020 – 2023", SectionHeading: Experience)],
+            education: [new ParsedEducation(null, "Kurs: Databaser 7,5 hp", null,
+                "Kurs: Databaser 7,5 hp\nReferens 811218--9876", SectionHeading: "Utbildning")]);
 
         Evaluate(content, "stored").ShouldBeOfType<AutoPromoteGateVerdict.Blocked>().Reason
             .ShouldBe(AutoPromoteBlockReason.PersonnummerPresent);

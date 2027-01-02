@@ -53,6 +53,14 @@ describe("ResumeCard (F6 P3a v3)", () => {
     expect(screen.getByText("1 sektion")).toBeInTheDocument();
   });
 
+  it("shows no count when it is 0: every section may be saved as free text, which it leaves out", () => {
+    const { container } = render(
+      <ResumeCard resume={{ ...baseResume, sectionCount: 0, latestRole: null, topSkills: [] }} />,
+    );
+    expect(screen.queryByText(/sektion/)).not.toBeInTheDocument();
+    expect(container.querySelector(".jp-cv__meta")).toHaveTextContent(/^SVUppd\./);
+  });
+
   it("renderar Standard-pill när isPrimary=true", () => {
     render(<ResumeCard resume={{ ...baseResume, isPrimary: true }} />);
     expect(screen.getByText("Standard")).toBeInTheDocument();

@@ -72,7 +72,7 @@ public class KindHeldOnlyAsFreeTextTests
     private static void ShouldNotBeAssessed(CvCriterionVerdict verdict, string reason)
     {
         verdict.Verdict.ShouldBe(CriterionVerdict.NotAssessed, verdict.CriterionId);
-        verdict.NotAssessedKind.ShouldBe(NotAssessedKind.InsufficientData);
+        verdict.NotAssessedKind.ShouldBe(NotAssessedKind.HeldAsFreeText);
         verdict.NotAssessedReason.ShouldBe(reason);
     }
 
@@ -124,10 +124,69 @@ public class KindHeldOnlyAsFreeTextTests
     {
         var review = await ReviewAsync(["Testa Testsson"], JobAsText, EducationAsText);
 
-        ShouldNotBeAssessed(review["D6"], "Sektionerna i CV:t är sparade som fritext, så rubrikerna kan inte bedömas.");
+        ShouldNotBeAssessed(review["D6"], "Det som står under standardrubrikerna är sparat som fritext, så rubrikerna kan inte bedömas.");
         // The contact details are missing, and that is all that is.
         review["B1"].Verdict.ShouldBe(CriterionVerdict.Warn);
         Said(review["B1"]).ShouldContain("Saknar sektion(er): kontakt.");
+    }
+
+    // With a profile there is prose to judge, and the experience is not in it. So no criterion that gives a
+    // grade may say that the experience was read: not on a clean profile, and not on one with a fault for
+    // each of the seven that read prose.
+    [Theory]
+    [InlineData("Noggrann tekniker med tio års vana.")]
+    [InlineData("Driven lagspelare! Social och noggrann! HEJSAN! Hon har blivit utsedd av ABC och DEF och brinner för kvalitetssäkringgg.")]
+    public async Task Review_AProfileBesideTheOnlyJobAsText_GradesTheProfileAndDoesNotSayThatTheJobWasRead(string profile)
+    {
+        var review = await ReviewAsync(
+            Contact, ["Profil", profile], ["Erfarenhet", "Frilansande fotograf", "2016 – 2020", "Brinner för bröllop."], Education, Skills);
+
+        foreach (var prose in new[] { "A7", "A9", "C2", "C3", "C4", "C6", "C7" })
+            review[prose].Verdict.ShouldNotBe(CriterionVerdict.NotAssessed, prose);
+        foreach (var verdict in review.Values.Where(verdict => verdict.Verdict != CriterionVerdict.NotAssessed))
+            Said(verdict).ShouldAllBe(said => !said.Contains("erfarenhet", StringComparison.OrdinalIgnoreCase), verdict.CriterionId);
+    }
+
+    [Fact]
+    public async Task Review_AProfileWithoutClichesBesideTheOnlyJobAsText_SaysThatTheProfileWasRead()
+    {
+        var review = await ReviewAsync(
+            Contact, ["Profil", "Noggrann tekniker med tio års vana."], ["Erfarenhet", "Frilansande fotograf", "Brinner för bröllop."], Education, Skills);
+
+        review["A7"].Verdict.ShouldBe(CriterionVerdict.Pass);
+        Said(review["A7"]).ShouldContain("Inga klyschor från klyscha-listan funna i profiltexten.");
+    }
+
+    [Fact]
+    public async Task Review_AProfileBesideAJobWithText_SaysThatBothWereRead()
+    {
+        var review = await ReviewAsync(Contact, ["Profil", "Noggrann tekniker med tio års vana."], [.. Job, "", .. JobAsText[1..]], Education, Skills);
+
+        Said(review["A7"]).ShouldContain("Inga klyschor från klyscha-listan funna i profil/erfarenhet.");
+    }
+
+    // Several jobs, none with both its names, are text as one job is, and the reason covers all of them.
+    [Theory]
+    [InlineData("Frilansande fotograf|2016 – 2020|Fotograferade bröllop.", "Frilansande illustratör|2012 – 2016|Ritade omslag.")]
+    [InlineData("Exempelbolaget AB|2016 – 2020", "Provlagret AB|2012 – 2016")]
+    [InlineData("Frilansande fotograf|2016 – 2020|Fotograferade bröllop.", "Provlagret AB|2012 – 2016", "Frilansande illustratör|2008 – 2012|Ritade omslag.")]
+    public async Task Review_SeveralJobsAndNoneWithBothNames_AreAllTextAndNoneIsCalledMissing(params string[] jobs)
+    {
+        string[] written = [.. jobs.SelectMany(job => job.Split('|'))];
+
+        var saved = Save(Cv([Contact, ["Arbetslivserfarenhet"], .. jobs.Select(job => job.Split('|')), Education, Skills]));
+
+        saved.Experiences.ShouldBeEmpty();
+        var section = saved.Sections.ShouldHaveSingleItem();
+        section.Heading.ShouldBe("Arbetslivserfarenhet");
+        section.Entries.Count.ShouldBe(jobs.Length);
+        section.Entries.SelectMany(entry => entry.Lines).ShouldBe(written);
+
+        var review = await ReviewAsync(saved);
+        ShouldNotBeAssessed(review["B1"], ExperienceIsText + SectionsAndOrder);
+        ShouldNotBeAssessed(review["A1"], ExperienceIsText + "mätbarhet kan inte bedömas.");
+        ShouldNotBeAssessed(review["A4"], ExperienceIsText + "tidsluckor kan inte bedömas.");
+        review["A10"].Verdict.ShouldBe(CriterionVerdict.Pass);
     }
 
     // ── What is missing is still said to be ─────────────────────────────────────────────

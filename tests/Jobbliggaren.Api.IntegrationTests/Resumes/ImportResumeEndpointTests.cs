@@ -487,11 +487,18 @@ public class ImportResumeEndpointTests(ApiFactory factory)
         var ct = TestContext.Current.CancellationToken;
         await AuthenticateAsync(ct);
 
-        (await EntriesAsync(asList: false)).ShouldBe(1);
-        (await EntriesAsync(asList: true)).ShouldBe(0);
+        (await SavedAsync(asList: false)).Entries.ShouldBe(1);
 
-        // The entries of the section's kind in the saved CV. Every line written is saved, in either form.
-        async Task<int> EntriesAsync(bool asList)
+        var (entries, sections) = await SavedAsync(asList: true);
+        entries.ShouldBe(0);
+        var text = sections.ShouldHaveSingleItem();
+        text.GetProperty("heading").GetString().ShouldBe(section.Split('|')[0]);
+        text.GetProperty("entries").EnumerateArray()
+            .SelectMany(entry => entry.GetProperty("lines").EnumerateArray()).Select(line => line.GetString()!.TrimStart('•', ' '))
+            .ShouldBe(section.Split('|', StringSplitOptions.RemoveEmptyEntries)[1..].Select(line => line.TrimStart('*')));
+
+        // How many entries of the section's kind the saved CV has, and its text.
+        async Task<(int Entries, JsonElement[] Sections)> SavedAsync(bool asList)
         {
             string[] lines = ["Testa Testsson", "testa@example.com", "070-123 45 67", .. section.Split('|')];
             using var form = FileForm(
@@ -501,8 +508,8 @@ public class ImportResumeEndpointTests(ApiFactory factory)
             var resumeId = (await response.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("resumeId").GetString();
             var content = (await _client.GetFromJsonAsync<JsonElement>($"/api/v1/resumes/{resumeId}", ct))
                 .GetProperty("versions")[0].GetProperty("content");
-            return content.GetProperty(section.StartsWith("Utbildning", StringComparison.Ordinal) ? "educations" : "experiences")
-                .GetArrayLength();
+            return (content.GetProperty(section.StartsWith("Utbildning", StringComparison.Ordinal) ? "educations" : "experiences")
+                .GetArrayLength(), [.. content.GetProperty("sections").EnumerateArray()]);
         }
 
         static Paragraph Line(string line, bool asList)

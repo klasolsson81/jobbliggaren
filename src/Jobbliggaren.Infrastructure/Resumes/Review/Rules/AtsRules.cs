@@ -74,8 +74,8 @@ internal sealed class D6StandardHeadingsRule : ICriterionRule
         // #2556 (ADR 0196 amendment 2026-12-28): the standard sections are there, as free text.
         if (detected.Count == 0 && context.FreeSectionKinds.Count > 0)
         {
-            return CvCriterionVerdict.NotAssessed("D6", category, NotAssessedKind.InsufficientData,
-                "Sektionerna i CV:t är sparade som fritext, så rubrikerna kan inte bedömas.");
+            return CvCriterionVerdict.NotAssessed("D6", category, NotAssessedKind.HeldAsFreeText,
+                "Det som står under standardrubrikerna är sparat som fritext, så rubrikerna kan inte bedömas.");
         }
 
         if (detected.Count == 0)

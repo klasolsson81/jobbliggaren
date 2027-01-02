@@ -112,7 +112,7 @@ internal sealed class B1SectionsRule : ICriterionRule
             var held = experienceIsFreeText && educationIsFreeText
                 ? "Din erfarenhet och din utbildning är sparade som fritext"
                 : experienceIsFreeText ? "Din erfarenhet är sparad som fritext" : "Din utbildning är sparad som fritext";
-            return CvCriterionVerdict.NotAssessed("B1", category, NotAssessedKind.InsufficientData,
+            return CvCriterionVerdict.NotAssessed("B1", category, NotAssessedKind.HeldAsFreeText,
                 $"{held}, så sektionerna och deras ordning kan inte bedömas.");
         }
 

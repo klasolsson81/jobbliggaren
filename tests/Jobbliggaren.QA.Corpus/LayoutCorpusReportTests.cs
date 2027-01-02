@@ -110,7 +110,7 @@ public sealed class LayoutCorpusReportTests
     /// adds the five middle-dot arms.</para>
     ///
     /// <para>Bumped to <c>a199958b</c> on 2026-12-28 (#2556), in the same commit as the regeneration that
-    /// saves the two lone-entry arms.</para>
+    /// saves six arms with no complete job or no complete education: rows 35, 36 and 50–53.</para>
     /// </summary>
     private const string BaseCommit = "a199958b";
 

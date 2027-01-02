@@ -42,8 +42,8 @@ public class DottedHeaderChangesNothingElseTests
     // Placements are the written entries that are right only as text: an occupation at a company is no education.
     private sealed record Cv(string Kind, string Text, Written[] Entries, int Placements);
 
-    // KindIsText: every job, or every education, that was read is saved as text.
-    private sealed record Saved(List<(Written Entry, string Description)> Entries, Dictionary<string, int> Words, bool KindIsText);
+    // KindIsText: every job, or every education, that was read is saved as text. Text: each heading and line of it.
+    private sealed record Saved(List<(Written Entry, string Description)> Entries, List<string> Text, Dictionary<string, int> Words, bool KindIsText);
 
     private static readonly (string Title, string Organization)[][] JobNames =
     [
@@ -211,7 +211,10 @@ public class DottedHeaderChangesNothingElseTests
         if (after.KindIsText)
         {
             return !before.KindIsText ? ("a kind becomes text", "a kind becomes text")
-                : ("a kind is text in both", LosesAWrittenWord(before) || LosesAWrittenWord(after) ? "a written word is lost" : null);
+                : ("a kind is text in both",
+                    !before.Entries.SequenceEqual(after.Entries) ? "an entry of the other kind is lost, changed or moved"
+                    : !before.Text.SequenceEqual(after.Text) ? "the text is not the same"
+                    : LosesAWrittenWord(before) || LosesAWrittenWord(after) ? "a written word is lost" : null);
         }
 
         // An entry main reads is main's, right or wrong. In a CV where a kind was text every entry counts.
@@ -263,7 +266,9 @@ public class DottedHeaderChangesNothingElseTests
             .. content.Experiences.Select(job => (new Written(job.Role, job.Company, job.RawPeriod ?? ""), job.Description ?? "")),
             .. content.Educations.Select(edu => (new Written(edu.Degree, edu.Institution, edu.RawPeriod ?? ""), edu.Description ?? "")),
         ];
-        return new Saved(entries, Words(
+        List<string> sections =
+            [.. content.Sections.SelectMany(section => section.Entries.SelectMany(entry => entry.Lines.Prepend(entry.Title ?? "")).Prepend(section.Heading))];
+        return new Saved(entries, sections, Words(
         [
             .. entries.SelectMany(entry => new[] { entry.Item1.Title, entry.Item1.Organization, entry.Item1.Period, entry.Item2 }),
             .. content.Sections.SelectMany(section => section.Entries.SelectMany(entry => entry.Lines.Prepend(entry.Title ?? ""))),

@@ -124,7 +124,8 @@
       "InsufficientData": "För lite underlag i CV:t",
       "NotInVersion": "Ingår inte i den här versionen",
       "RequiresJobAd": "Bedöms mot en jobbannons",
-      "BeyondLimit": "Mer än vi kan granska"
+      "BeyondLimit": "Mer än vi kan granska",
+      "HeldAsFreeText": "Sparat som fritext"
     },
     "status": {
       "markResolved": "Markera som åtgärdad",

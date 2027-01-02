@@ -67,7 +67,7 @@ public sealed class TopMatchesInTheReportTests(WorkerTestFixture fixture) : IAsy
         Titles(PeriodicReportRig.ReportsTo(sender, email)[^1].Matches.ShouldNotBeNull().Top).ShouldBe(["Efter mejlet"]);
     }
 
-    // The account from before the choice: everything is on but the choice itself.
+    // Every mail is on but this one.
     [Fact]
     public async Task WithTheChoiceOff_NothingIsListedOrClaimed_AndTheNumberStays()
     {
@@ -98,7 +98,7 @@ public sealed class TopMatchesInTheReportTests(WorkerTestFixture fixture) : IAsy
     {
         var (userId, email) = await SeekerAsync(topInTheReport: false, cadence: DigestCadence.Daily);
         await ChangeAsync(userId, Now.AddHours(chosenAtHour),
-            (seeker, clock) => seeker.UpdateTopMatchReportMail(enabled: true, clock));
+            (seeker, clock) => seeker.SetMail(MailChoice.TopMatchInReport, on: true, clock));
         await MatchAsync(userId, "Mejlad direkt", NotifiableMatchGrade.Top, Now.AddHours(-6));
         await DispatchAsync(Now.AddHours(-5));
         var sender = Substitute.For<IEmailSender>();
@@ -193,12 +193,35 @@ public sealed class TopMatchesInTheReportTests(WorkerTestFixture fixture) : IAsy
         (await PeriodicReportRig.RunAsync(fixture, sender, Now, Ct)).ShouldBe(1);
         Titles(PeriodicReportRig.ReportsTo(sender, email).ShouldHaveSingleItem().Matches!.Top).ShouldBe(["Topp"]);
 
-        await ChangeAsync(userId, Now.AddMinutes(1), (seeker, clock) => seeker.SetTopMatchMail(on: true, clock));
+        await ChangeAsync(userId, Now.AddMinutes(1), (seeker, clock) => seeker.SetMail(MailChoice.TopMatch, on: true, clock));
         await DispatchAsync(Now.AddMinutes(2), mails: 0);
         await MatchAsync(userId, "Nästa dag", NotifiableMatchGrade.Good, Now.AddHours(23));
         (await PeriodicReportRig.RunAsync(fixture, sender, Now.AddDays(1), Ct)).ShouldBe(1);
         PeriodicReportRig.ReportsTo(sender, email)[^1].Matches.ShouldNotBeNull().Top
             .ShouldBeNull("the report sent it, the Toppmatch mail did not");
+    }
+
+    // ADR 0217: the Toppmatch mail never takes a match stored before it was turned on, so the report does not leave that one
+    // to it, however new it is. Both sides of the bound, and both mails, over the same jsonb stamp.
+    [Fact]
+    public async Task WithTheToppmatchMailTurnedOnLate_TheReportTakesWhatCameBefore_AndTheMailWhatCameAfter()
+    {
+        var (userId, email) = await SeekerAsync(toppmatchMail: false);
+        var turnedOn = Now.AddHours(-3);
+        await ChangeAsync(userId, turnedOn, (seeker, clock) => seeker.SetMail(MailChoice.TopMatch, on: true, clock));
+        await MatchAsync(userId, "Före", NotifiableMatchGrade.Top, turnedOn.AddSeconds(-1));
+        await MatchAsync(userId, "Samtidigt", NotifiableMatchGrade.Top, turnedOn);
+        await MatchAsync(userId, "Efter", NotifiableMatchGrade.Top, turnedOn.AddSeconds(1));
+        var sender = Substitute.For<IEmailSender>();
+
+        (await PeriodicReportRig.RunAsync(fixture, sender, Now, Ct)).ShouldBe(1);
+        await DispatchAsync(Now.AddMinutes(1), mails: 1, sender);
+
+        Titles(PeriodicReportRig.ReportsTo(sender, email).ShouldHaveSingleItem().Matches!.Top).ShouldBe(["Samtidigt", "Före"]);
+        var rows = await RowsAsync(userId);
+        rows["Före"].ShouldBe(new Row(NotificationStatus.Sent, Now, ReportedAt: Now));
+        rows["Samtidigt"].ShouldBe(new Row(NotificationStatus.Sent, Now, ReportedAt: Now));
+        rows["Efter"].ShouldBe(new Row(NotificationStatus.Sent, Now.AddMinutes(1), ReportedAt: null));
     }
 
     // A report with Top matches alone is a report: it holds back a second one the same night, and not the Toppmatch mail.
@@ -240,7 +263,7 @@ public sealed class TopMatchesInTheReportTests(WorkerTestFixture fixture) : IAsy
                 firstEmail, Arg.Any<MatchNotificationEmail>(), Arg.Any<CancellationToken>())
             .Returns(async Task (_) =>
             {
-                await ChangeAsync(second, Now, (seeker, clock) => seeker.SetTopMatchMail(on: false, clock));
+                await ChangeAsync(second, Now, (seeker, clock) => seeker.SetMail(MailChoice.TopMatch, on: false, clock));
                 (await PeriodicReportRig.RunAsync(fixture, reports, Now, Ct)).ShouldBe(1);
             });
 
@@ -252,31 +275,31 @@ public sealed class TopMatchesInTheReportTests(WorkerTestFixture fixture) : IAsy
         (await RowsAsync(second))["Den andras"].ShouldBe(new Row(NotificationStatus.Sent, Now, ReportedAt: Now));
     }
 
-    // The report has read the row when its recipient turns the Toppmatch mail on and the dispatcher takes it. The report's
-    // claim then fails whole, nothing is sent, and its next run lists the match as one already mailed.
+    // The match passes 24 hours between the starts of the two runs. To the dispatcher, which started first, it is still new;
+    // to the report it is too old for that mail. The dispatcher claims it when the report has read it. The report's claim
+    // then fails whole, nothing is sent, and its next run lists the match as one already mailed.
     [Fact]
     public async Task WhenTheDispatcherClaimsARowTheReportHasRead_TheReportSendsNothing_AndItsNextRunReadsAgain()
     {
-        var (userId, email) = await SeekerAsync(toppmatchMail: false);
-        await MatchAsync(userId, "Topp", NotifiableMatchGrade.Top, Now.AddHours(-1));
+        var (userId, email) = await SeekerAsync();
+        var dispatched = Now.AddMinutes(-1);
+        await MatchAsync(userId, "Topp", NotifiableMatchGrade.Top,
+            Now - TopMatchMailDispatcher.DirectMailWindow - TimeSpan.FromSeconds(30));
         await FollowedAdAsync(userId, "Följd");
         var reports = Substitute.For<IEmailSender>();
 
         // The followed ad is graded after the matches are read and before anything is claimed.
-        (await PeriodicReportRig.RunAsync(fixture, reports, Now, Ct, real => new BeforeTheProfile(real, async () =>
-        {
-            await ChangeAsync(userId, Now, (seeker, clock) => seeker.SetTopMatchMail(on: true, clock));
-            await DispatchAsync(Now);
-        }))).ShouldBe(0);
+        (await PeriodicReportRig.RunAsync(fixture, reports, Now, Ct,
+            real => new BeforeTheProfile(real, () => DispatchAsync(dispatched)))).ShouldBe(0);
 
         PeriodicReportRig.ReportsTo(reports, email).ShouldBeEmpty();
-        (await RowsAsync(userId))["Topp"].ShouldBe(new Row(NotificationStatus.Sent, Now, ReportedAt: null));
+        (await RowsAsync(userId))["Topp"].ShouldBe(new Row(NotificationStatus.Sent, dispatched, ReportedAt: null));
 
         (await PeriodicReportRig.RunAsync(fixture, reports, Now.AddMinutes(1), Ct)).ShouldBe(1);
         var mail = PeriodicReportRig.ReportsTo(reports, email).ShouldHaveSingleItem();
         Titles(mail.Matches!.Top).ShouldBe(["Topp"]);
         mail.FollowedCompanies.ShouldNotBeNull().Items.Select(item => item.JobTitle).ShouldBe(["Följd"]);
-        (await RowsAsync(userId))["Topp"].SentAt.ShouldBe(Now);
+        (await RowsAsync(userId))["Topp"].SentAt.ShouldBe(dispatched);
     }
 
     private sealed record Row(NotificationStatus Status, DateTimeOffset? SentAt, DateTimeOffset? ReportedAt);
@@ -309,12 +332,13 @@ public sealed class TopMatchesInTheReportTests(WorkerTestFixture fixture) : IAsy
         var clock = new FixedClock(Now.AddDays(-31));
         var seeker = JobSeeker.Register(user.Id, TermsAcceptance.AcceptCurrent(clock), clock).Value;
         seeker.UpdateNotificationConsent(enabled: true, clock);
-        seeker.UpdateNotificationMailConsent(enabled: true, clock);
-        seeker.UpdateFollowedCompanyNotificationConsent(enabled: true, clock);
-        seeker.UpdateGoodMatchReportMail(enabled: true, clock);
+        seeker.SetMail(MailChoice.FollowedCompany, on: true, clock);
+        seeker.SetMail(MailChoice.StrongMatchInReport, on: true, clock);
+        seeker.SetMail(MailChoice.GoodMatchInReport, on: true, clock);
         if (topInTheReport)
-            seeker.UpdateTopMatchReportMail(enabled: true, clock);
-        seeker.SetTopMatchMail(toppmatchMail, clock);
+            seeker.SetMail(MailChoice.TopMatchInReport, on: true, clock);
+        if (toppmatchMail)
+            seeker.SetMail(MailChoice.TopMatch, on: true, clock);
         seeker.SetDigestCadence(cadence, clock).IsSuccess.ShouldBeTrue();
         var db = sp.GetRequiredService<AppDbContext>();
         db.JobSeekers.Add(seeker);

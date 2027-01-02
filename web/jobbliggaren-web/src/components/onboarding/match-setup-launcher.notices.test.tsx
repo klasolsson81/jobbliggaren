@@ -11,10 +11,11 @@ import { persistedNoticesFromProfile } from "@/lib/onboarding/welcome-notices";
 const { calls, refuse, noticeMocks } = vi.hoisted(() => {
   const calls: string[] = [];
   const refuse = new Set<string>();
-  const logged = (name: string) =>
-    vi.fn(async (input: { enabled: boolean }) => {
-      calls.push(`${name} ${input.enabled}`);
-      return refuse.has(name)
+  const logged = (line: (input: Record<string, unknown>) => string) =>
+    vi.fn(async (input: unknown) => {
+      const write = line(input as Record<string, unknown>);
+      calls.push(write);
+      return refuse.has(write)
         ? { success: false, error: "För många försök. Vänta en stund och försök igen." }
         : { success: true };
     });
@@ -22,11 +23,9 @@ const { calls, refuse, noticeMocks } = vi.hoisted(() => {
     calls,
     refuse,
     noticeMocks: {
-      updateNotificationConsentAction: logged("matching"),
-      updateNotificationMailConsentAction: logged("mail"),
-      updateTopMatchMailAction: vi.fn(),
-      updatePeriodicReportMailAction: vi.fn(),
-      updateDigestCadenceAction: vi.fn(),
+      updateNotificationConsentAction: logged(({ enabled }) => `watch ${enabled}`),
+      updateMailChoicesAction: logged(({ mails, enabled }) => `${(mails as string[]).join("+")} ${enabled}`),
+      updateDigestCadenceAction: logged(({ cadence }) => `cadence ${cadence}`),
     },
   };
 });
@@ -55,7 +54,7 @@ vi.mock("next/navigation", async (importOriginal) => ({
 import { MatchSetupLauncher, type MatchSetupData } from "./match-setup-launcher";
 
 /** What `oversikt/page.tsx` builds from a profile read with no occupation stated. */
-function read(consents: { matching: boolean; mail: boolean }): MatchSetupData {
+function read(saved: { watch: boolean; report: boolean }): MatchSetupData {
   return {
     occupationFields: [],
     regions: [],
@@ -71,17 +70,18 @@ function read(consents: { matching: boolean; mail: boolean }): MatchSetupData {
     importCvHref: "/cv/importera",
     cvProposalSource: null,
     persistedNotices: persistedNoticesFromProfile({
-      backgroundMatchNotificationsEnabled: consents.matching,
-      notificationMailConsentEnabled: consents.mail,
-      topMatchMailEnabled: true,
-      periodicReportMailEnabled: true,
+      backgroundMatchNotificationsEnabled: saved.watch,
+      topMatchMailEnabled: false,
+      topMatchReportMailEnabled: saved.report,
+      strongMatchReportMailEnabled: saved.report,
+      goodMatchReportMailEnabled: saved.report,
       digestCadence: "Weekly",
     }),
     resumeStep: 0,
   };
 }
 
-const NEITHER = { matching: false, mail: false };
+const NEITHER = { watch: false, report: false };
 
 beforeEach(() => {
   calls.length = 0;
@@ -89,29 +89,36 @@ beforeEach(() => {
 });
 
 describe("MatchSetupLauncher — a consent withdrawn in another tab while the guide is open", () => {
+  const mailOn = (user: ReturnType<typeof userEvent.setup>) =>
+    user.click(screen.getByRole("switch", { name: "Toppmatchningar direkt" }));
+  const daily = (user: ReturnType<typeof userEvent.setup>) => user.click(screen.getByRole("radio", { name: "Dagligen" }));
+
+  // The watch withdrawn on Matchning ends the report's matches with it. What the user did press is sent again, and a
+  // yes to a mail covers the watch, as its text says; the report, which they did not press, is not turned on again.
   it.each([
-    { untouched: "matching", opened: { matching: true, mail: false }, granted: "mail", control: "Få e-postnotiser" },
-    { untouched: "mail", opened: { matching: false, mail: true }, granted: "matching", control: "Bevaka nya annonser åt mig" },
-  ])("never grants $untouched again from the open guide", async ({ opened, granted, control }) => {
+    { changed: "the top matches' mail", opened: { watch: true, report: true }, press: mailOn, write: "topMatch true" },
+    { changed: "the top matches' mail", opened: { watch: true, report: false }, press: mailOn, write: "topMatch true" },
+    { changed: "how often", opened: { watch: true, report: true }, press: daily, write: "cadence Daily" },
+  ])("sends only $changed again, never what was left alone (opened with $opened)", async ({ opened, press, write }) => {
     const user = userEvent.setup();
     const view = render(<MatchSetupLauncher request="resume" data={read(opened)} />);
     const rail = (label: string) => screen.getByRole("button", { name: new RegExp(`^${label}`) });
 
     await user.click(rail("Bevakning och e-post"));
-    await user.click(screen.getByRole("switch", { name: control }));
+    await press(user);
     await user.click(rail("Granska"));
-    refuse.add(granted);
+    refuse.add(write);
     await user.click(screen.getByRole("button", { name: "Spara dina val" }));
     await screen.findByRole("alert");
-    expect(calls).toEqual(["preferences", `${granted} true`]);
+    expect(calls).toEqual(["preferences", write]);
 
-    // The untouched consent is withdrawn on Mina sidor in another tab, and this save's
+    // The untouched consents are withdrawn on Mina sidor in another tab, and this save's
     // revalidation brings that read to the open guide.
     view.rerender(<MatchSetupLauncher request="resume" data={read(NEITHER)} />);
     calls.length = 0;
     refuse.clear();
     await user.click(screen.getByRole("button", { name: "Spara dina val" }));
     await screen.findByRole("heading", { name: "Dina val är sparade" });
-    expect(calls).toEqual([`${granted} true`]);
+    expect(calls).toEqual([write]);
   });
 });

@@ -9,12 +9,13 @@ using Jobbliggaren.Application.UnitTests.Common;
 using Jobbliggaren.Domain.Common;
 using Jobbliggaren.Domain.JobSeekers;
 using Jobbliggaren.Infrastructure.Persistence;
+using Jobbliggaren.TestSupport;
 using NSubstitute;
 using Shouldly;
 
 namespace Jobbliggaren.Application.UnitTests.JobSeekers.Commands.SetNotificationFeed;
 
-// ADR 0162 (#2130), ADR 0175 D8 (#1663), #2402 - the five bell switches. Same owner-scoped audited shape as the mail pauses (ADR 0164); SaveChanges is
+// ADR 0162 (#2130), ADR 0175 D8 (#1663), #2402 - the five bell switches. Same owner-scoped audited shape as the other settings; SaveChanges is
 // UnitOfWorkBehavior's, so assertions read the tracked entity. A bell switch writes its own stamp and nothing else.
 public class SetNotificationFeedCommandHandlerTests
 {
@@ -137,7 +138,7 @@ public class SetNotificationFeedCommandHandlerTests
         result.Error.Code.ShouldBe("JobSeeker.NotFound");
     }
 
-    // Everything else the user owns is set first (both consents, a mail pause, the other bell switches), so the assertion
+    // Everything else the user owns is set first (the watch, two mails, the other bell switches), so the assertion
     // sees that only this switch's stamp moved (security V3).
     [Theory]
     [InlineData(Switch.Matches)]
@@ -150,9 +151,8 @@ public class SetNotificationFeedCommandHandlerTests
         var db = TestAppDbContextFactory.Create();
         var seeker = await SeedSeekerAsync(db, _userId);
         seeker.UpdateNotificationConsent(enabled: true, ClockT0);
-        seeker.UpdateNotificationMailConsent(enabled: true, ClockT0);
-        seeker.UpdateFollowedCompanyNotificationConsent(enabled: true, ClockT0).IsSuccess.ShouldBeTrue();
-        seeker.SetTopMatchMail(on: false, ClockT0);
+        seeker.SetMail(MailChoice.FollowedCompany, on: true, ClockT0);
+        seeker.SetMail(MailChoice.TopMatch, on: true, ClockT0);
         foreach (var other in Enum.GetValues<Switch>().Where(other => other != which))
             SetSwitch(seeker, other, on: false, ClockT0);
         await db.SaveChangesAsync(CancellationToken.None);
@@ -175,8 +175,7 @@ public class SetNotificationFeedCommandHandlerTests
     {
         var db = TestAppDbContextFactory.Create();
         var seeker = await SeedSeekerAsync(db, _userId);
-        seeker.UpdateNotificationConsent(enabled: true, ClockT0);
-        seeker.UpdateNotificationMailConsent(enabled: true, ClockT0);
+        seeker.TurnWatchAndEveryMailOn(ClockT0);
         SetSwitch(seeker, which, on: false, ClockT1);
         await db.SaveChangesAsync(CancellationToken.None);
         var before = StoredPreferences(db);
@@ -199,9 +198,7 @@ public class SetNotificationFeedCommandHandlerTests
     {
         var db = TestAppDbContextFactory.Create();
         var seeker = await SeedSeekerAsync(db, _userId);
-        seeker.UpdateNotificationConsent(enabled: true, ClockT0);
-        seeker.UpdateNotificationMailConsent(enabled: true, ClockT0);
-        seeker.UpdateFollowedCompanyNotificationConsent(enabled: true, ClockT0).IsSuccess.ShouldBeTrue();
+        seeker.TurnWatchAndEveryMailOn(ClockT0);
         await db.SaveChangesAsync(CancellationToken.None);
         var consents = StoredPreferences(db);
 
@@ -212,12 +209,8 @@ public class SetNotificationFeedCommandHandlerTests
         after.BackgroundMatchNotificationsEnabled.ShouldBe(consents.BackgroundMatchNotificationsEnabled);
         after.NotificationConsentAt.ShouldBe(consents.NotificationConsentAt);
         after.NotificationConsentWithdrawnAt.ShouldBe(consents.NotificationConsentWithdrawnAt);
-        after.FollowedCompanyNotificationsEnabled.ShouldBe(consents.FollowedCompanyNotificationsEnabled);
-        after.FollowedCompanyNotificationConsentAt.ShouldBe(consents.FollowedCompanyNotificationConsentAt);
-        after.FollowedCompanyNotificationConsentWithdrawnAt.ShouldBe(consents.FollowedCompanyNotificationConsentWithdrawnAt);
-        after.NotificationMailConsentEnabled.ShouldBe(consents.NotificationMailConsentEnabled);
-        after.NotificationMailConsentAt.ShouldBe(consents.NotificationMailConsentAt);
-        after.NotificationMailConsentWithdrawnAt.ShouldBe(consents.NotificationMailConsentWithdrawnAt);
+        foreach (var mail in Enum.GetValues<MailChoice>())
+            after.Mail(mail).ShouldBe(consents.Mail(mail));
     }
 
     [Theory]

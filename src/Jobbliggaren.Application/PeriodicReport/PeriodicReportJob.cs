@@ -215,7 +215,7 @@ public sealed partial class PeriodicReportJob(
             return Outcome.Nothing;
         }
 
-        // The withdrawal, pause and deletion fence, read on the live row after the claim and before the hand-over. The
+        // The withdrawal and deletion fence, read on the live row after the claim and before the hand-over. The
         // rows of a section that goes here stay Queued and are never mailed.
         sections = sections.Admitted(await ReadGatesAsync(userId, ct));
         if (!sections.HasNews)
@@ -282,6 +282,7 @@ public sealed partial class PeriodicReportJob(
                 TopMatches = topMatches.Any(open => open.UserId == js.UserId),
                 js.Preferences.TopMatchReportMailAt,
                 StrongMatches = strongMatches.Any(open => open.UserId == js.UserId),
+                js.Preferences.StrongMatchReportMailAt,
                 GoodMatches = goodMatches.Any(open => open.UserId == js.UserId),
                 js.Preferences.GoodMatchReportMailAt,
                 Followed = followed.Any(open => open.UserId == js.UserId),
@@ -294,7 +295,7 @@ public sealed partial class PeriodicReportJob(
             ? default
             : new Gates(
                 read.TopMatches ? read.TopMatchReportMailAt : null,
-                read.StrongMatches,
+                read.StrongMatches ? read.StrongMatchReportMailAt : null,
                 read.GoodMatches ? read.GoodMatchReportMailAt : null,
                 read.Followed ? read.FollowedCompanyNotificationConsentAt : null,
                 read.Criteria ? read.CriterionAdMailConsentAt : null);
@@ -321,13 +322,13 @@ public sealed partial class PeriodicReportJob(
     }
 
     /// <summary>
-    /// <paramref name="TopSince"/> and <paramref name="GoodSince"/> are when the open choice of those matches was made, and
+    /// <paramref name="TopSince"/>, <paramref name="StrongSince"/> and <paramref name="GoodSince"/> are when the open choice of those matches was made, and
     /// <paramref name="FollowedSince"/> and <paramref name="CriteriaSince"/> when the open consent to those ads was given.
     /// Each is null when its gate is closed.
     /// </summary>
     private readonly record struct Gates(
         DateTimeOffset? TopSince,
-        bool StrongMatches,
+        DateTimeOffset? StrongSince,
         DateTimeOffset? GoodSince,
         DateTimeOffset? FollowedSince,
         DateTimeOffset? CriteriaSince);
@@ -346,7 +347,7 @@ public sealed partial class PeriodicReportJob(
         public bool HasNews => Matches is { HasNews: true } || Followed is not null || Criteria is not null;
 
         public Sections Admitted(Gates gates) => new(
-            Matches?.Admitted(gates.TopSince, gates.StrongMatches, gates.GoodSince),
+            Matches?.Admitted(gates.TopSince, gates.StrongSince, gates.GoodSince),
             gates.FollowedSince is { } followed && followed == Followed?.ConsentAt ? Followed : null,
             gates.CriteriaSince is { } criteria && criteria == Criteria?.ConsentAt ? Criteria : null);
 

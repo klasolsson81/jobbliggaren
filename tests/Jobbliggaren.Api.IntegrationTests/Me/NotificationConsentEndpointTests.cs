@@ -9,6 +9,7 @@ using Jobbliggaren.Domain.Auditing;
 using Jobbliggaren.Domain.JobSeekers;
 using Jobbliggaren.Domain.Matching;
 using Jobbliggaren.Infrastructure.Persistence;
+using Jobbliggaren.TestSupport;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Shouldly;
@@ -229,6 +230,39 @@ public class NotificationConsentEndpointTests(ApiFactory factory)
         entry.Payload.ShouldNotBeNull();
         using var payload = JsonDocument.Parse(entry.Payload!);
         payload.RootElement.GetProperty("enabled").GetBoolean().ShouldBeTrue();
+        payload.RootElement.GetProperty("mailsEnded").GetArrayLength().ShouldBe(0);
+    }
+
+    // ADR 0217 — the watch takes the mails about matches with it in the same save, and the audit row names those that stood.
+    [Fact]
+    public async Task PUT_consent_disable_ends_the_mails_about_matches_and_the_audit_row_names_them()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var userId = await AuthenticateAsync(ct);
+        var jobSeekerId = await ReadJobSeekerIdAsync(userId, ct);
+        (await _client.PatchAsJsonAsync("/api/v1/me/mail-choices",
+                new { topMatch = true, goodMatchInReport = true, followedCompany = true, grantsWatch = true }, ct))
+            .StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        (await _client.PutAsJsonAsync(ConsentPath, new { enabled = false }, ct))
+            .StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        var prefs = await ReadPreferencesAsync(userId, ct);
+        var withdrawnAt = prefs.NotificationConsentWithdrawnAt.ShouldNotBeNull();
+        foreach (var ended in new[] { MailChoice.TopMatch, MailChoice.GoodMatchInReport })
+        {
+            prefs.Mail(ended).Enabled.ShouldBeFalse();
+            prefs.Mail(ended).WithdrawnAt.ShouldBe(withdrawnAt);
+        }
+
+        prefs.Mail(MailChoice.FollowedCompany).Enabled.ShouldBeTrue();
+        prefs.Mail(MailChoice.FollowedCompany).WithdrawnAt.ShouldBeNull();
+        var last = (await ReadAuditEntriesAsync(jobSeekerId, ct))
+            .Where(a => a.EventType == "JobSeeker.NotificationConsentUpdated").ShouldHaveSingleItem();
+        using var payload = JsonDocument.Parse(last.Payload.ShouldNotBeNull());
+        payload.RootElement.GetProperty("enabled").GetBoolean().ShouldBeFalse();
+        payload.RootElement.GetProperty("mailsEnded").EnumerateArray().Select(name => name.GetString())
+            .ShouldBe(["topMatch", "goodMatchInReport"]);
     }
 
     // Failure path (anonymous) — no audit row is written (RequireAuthorization rejects before the

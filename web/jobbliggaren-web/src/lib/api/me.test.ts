@@ -13,19 +13,13 @@ vi.mock("@/lib/auth/session", () => ({
 
 import {
   updateDigestCadence,
-  updateFollowedCompanyNotificationConsent,
-  updateMatchSummaryMail,
-  updatePeriodicReportMail,
+  updateMailChoices,
   updateNotificationConsent,
   updateNotificationFeedCriterionAds,
   updateNotificationFeedFollowedAds,
   updateNotificationFeedMatches,
-  updateNotificationMailConsent,
-  updateCriterionAdMailConsent,
-  updateGoodMatchReportMail,
-  updateTopMatchReportMail,
-  updateTopMatchMail,
 } from "./me";
+import { MAIL_NAMES } from "@/lib/dto/me";
 
 const originalFetch = global.fetch;
 
@@ -153,85 +147,81 @@ describe("updateNotificationConsent (ADR 0080 Vag 4 PR-6)", () => {
   });
 });
 
-// #1665: the version of the text a yes was given under goes with it, when the caller has one.
-it("updateNotificationMailConsent sends the text's version beside enabled", async () => {
-  const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
-  global.fetch = fetchMock;
-
-  await updateNotificationMailConsent({ enabled: true, textVersion: "2" });
-
-  const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
-  expect(JSON.parse(init.body as string)).toEqual({ enabled: true, textVersion: "2" });
-});
-
-// #2413: the e-mail consent. ADR 0164 (#2107): the Toppmatch and summary switches. Each has its own route.
-describe.each([
-  ["updateNotificationMailConsent", updateNotificationMailConsent, "/api/v1/me/notification-mail-consent"],
-  ["updateCriterionAdMailConsent", updateCriterionAdMailConsent, "/api/v1/me/criterion-ad-mail-consent"],
-  ["updateGoodMatchReportMail", updateGoodMatchReportMail, "/api/v1/me/good-match-report-mail"],
-  ["updateTopMatchReportMail", updateTopMatchReportMail, "/api/v1/me/top-match-report-mail"],
-  ["updateTopMatchMail", updateTopMatchMail, "/api/v1/me/top-match-mail"],
-  ["updateMatchSummaryMail", updateMatchSummaryMail, "/api/v1/me/match-summary-mail"],
-  ["updatePeriodicReportMail", updatePeriodicReportMail, "/api/v1/me/periodic-report-mail"],
-])("%s (ADR 0164, #2413)", (_name, update, path) => {
-  it("utan session → unauthorized utan backend-rundtur", async () => {
-    getSessionIdMock.mockResolvedValue(null);
-    const fetchMock = vi.fn();
+// ADR 0217 (#1665): the six mails share one write, which names the mails it changes and no other.
+describe("updateMailChoices", () => {
+  const YES = { mails: ["topMatch"], enabled: true, grantsWatch: true } as const;
+  const answers = (response: Response) => {
+    const fetchMock = vi.fn().mockResolvedValue(response);
     global.fetch = fetchMock;
+    return fetchMock;
+  };
 
-    expect(await update({ enabled: false })).toEqual({ kind: "unauthorized" });
+  it("makes no request without a session", async () => {
+    getSessionIdMock.mockResolvedValue(null);
+    const fetchMock = answers(new Response(null, { status: 204 }));
+
+    expect(await updateMailChoices(YES)).toEqual({ kind: "unauthorized" });
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it.each([true, false])(
-    "PUT mot sin egen route med Bearer och bodyn {enabled: %s}, inget annat",
-    async (enabled) => {
-      const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
-      global.fetch = fetchMock;
+  it.each(
+    MAIL_NAMES.flatMap((mail) => [
+      { mails: [mail], enabled: true, grantsWatch: true, body: { [mail]: true, grantsWatch: true } },
+      { mails: [mail], enabled: false, grantsWatch: false, body: { [mail]: false, grantsWatch: false } },
+    ]),
+  )("PATCHes $body to the one route, with the session", async ({ body, ...input }) => {
+    const fetchMock = answers(new Response(null, { status: 204 }));
 
-      expect(await update({ enabled })).toEqual({ kind: "ok", data: undefined });
+    expect(await updateMailChoices(input)).toEqual({ kind: "ok", data: undefined });
 
-      expect(fetchMock).toHaveBeenCalledTimes(1);
-      const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
-      expect(url).toBe(`http://test-backend${path}`);
-      expect(init.method).toBe("PUT");
-      expect((init.headers as Record<string, string>).Authorization).toBe("Bearer sess-1");
-      expect(JSON.parse(init.body as string)).toEqual({ enabled });
-    },
-  );
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe("http://test-backend/api/v1/me/mail-choices");
+    expect(init.method).toBe("PATCH");
+    expect((init.headers as Record<string, string>).Authorization).toBe("Bearer sess-1");
+    expect((init.headers as Record<string, string>)["Content-Type"]).toBe("application/json");
+    expect(JSON.parse(init.body as string)).toEqual(body);
+  });
 
-  it("bygger bodyn av det namngivna fältet: en extra nyckel i indata följer aldrig med", async () => {
-    const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
-    global.fetch = fetchMock;
+  it("sends several mails in one request", async () => {
+    const fetchMock = answers(new Response(null, { status: 204 }));
 
-    await update({ enabled: true, cadence: "Daily" } as unknown as { enabled: boolean });
+    await updateMailChoices({
+      mails: ["topMatchInReport", "strongMatchInReport", "goodMatchInReport"],
+      enabled: true,
+      grantsWatch: true,
+    });
 
+    expect(fetchMock).toHaveBeenCalledTimes(1);
     const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
-    expect(JSON.parse(init.body as string)).toEqual({ enabled: true });
-  });
-
-  it.each([
-    [401, { kind: "unauthorized" }],
-    [400, { kind: "error" }],
-    [409, { kind: "conflict" }],
-  ])("%i → %o", async (status, expected) => {
-    global.fetch = vi.fn().mockResolvedValue(new Response("", { status }));
-    expect(await update({ enabled: false })).toEqual(expected);
-  });
-
-  it("429 → rateLimited med Retry-After", async () => {
-    global.fetch = vi
-      .fn()
-      .mockResolvedValue(new Response("", { status: 429, headers: { "Retry-After": "30" } }));
-    expect(await update({ enabled: false })).toEqual({
-      kind: "rateLimited",
-      retryAfterSeconds: 30,
+    expect(JSON.parse(init.body as string)).toEqual({
+      topMatchInReport: true,
+      strongMatchInReport: true,
+      goodMatchInReport: true,
+      grantsWatch: true,
     });
   });
 
-  it("network-fail → error (kastar aldrig)", async () => {
+  it.each([
+    [400, { kind: "error" }],
+    [401, { kind: "unauthorized" }],
+    [403, { kind: "forbidden" }],
+    [404, { kind: "error" }],
+    [409, { kind: "conflict" }],
+    [500, { kind: "error" }],
+  ])("%i → %o", async (status, expected) => {
+    answers(new Response("", { status }));
+    expect(await updateMailChoices(YES)).toEqual(expected);
+  });
+
+  it("429 → rateLimited with Retry-After", async () => {
+    answers(new Response("", { status: 429, headers: { "Retry-After": "30" } }));
+    expect(await updateMailChoices(YES)).toEqual({ kind: "rateLimited", retryAfterSeconds: 30 });
+  });
+
+  it("never throws when the network fails", async () => {
     global.fetch = vi.fn().mockRejectedValue(new Error("ENETUNREACH"));
-    expect(await update({ enabled: true })).toEqual({ kind: "error" });
+    expect(await updateMailChoices(YES)).toEqual({ kind: "error" });
   });
 });
 
@@ -361,121 +351,5 @@ describe("updateDigestCadence (ADR 0087 D2)", () => {
     expect(await updateDigestCadence({ cadence: "Daily" })).toEqual({
       kind: "error",
     });
-  });
-});
-
-describe("updateFollowedCompanyNotificationConsent (bevakning F4, #803)", () => {
-  it("utan session → unauthorized utan backend-rundtur", async () => {
-    getSessionIdMock.mockResolvedValue(null);
-    const fetchMock = vi.fn();
-    global.fetch = fetchMock;
-
-    const result = await updateFollowedCompanyNotificationConsent({
-      enabled: true,
-    });
-
-    expect(result).toEqual({ kind: "unauthorized" });
-    expect(fetchMock).not.toHaveBeenCalled();
-  });
-
-  it("PUT mot FÖLJ-endpointen med Bearer + en body som bär {enabled} och INGEN kadens", async () => {
-    const fetchMock = vi
-      .fn()
-      .mockResolvedValue(new Response(null, { status: 204 }));
-    global.fetch = fetchMock;
-
-    await updateFollowedCompanyNotificationConsent({ enabled: true });
-
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
-    // Egen endpoint per samtyckesändamål — aldrig matchnings-endpointen.
-    expect(url).toBe(
-      "http://test-backend/api/v1/me/followed-company-notification-consent"
-    );
-    expect(init.method).toBe("PUT");
-    expect((init.headers as Record<string, string>).Authorization).toBe(
-      "Bearer sess-1"
-    );
-    // Kadensen är DELAD (ADR 0087 D2) och har en egen endpoint. Att skicka den
-    // här skulle implicera en andra, oberoende takt som inte finns.
-    const body = JSON.parse(init.body as string) as Record<string, unknown>;
-    expect(body).toEqual({ enabled: true });
-    expect(body).not.toHaveProperty("cadence");
-  });
-
-  it("204 → ok (samtycke sparat)", async () => {
-    global.fetch = vi
-      .fn()
-      .mockResolvedValue(new Response(null, { status: 204 }));
-
-    const result = await updateFollowedCompanyNotificationConsent({
-      enabled: true,
-    });
-
-    expect(result).toEqual({ kind: "ok", data: undefined });
-  });
-
-  it("opt-out (Art. 7(3)-withdrawal) skickas som {enabled:false}", async () => {
-    const fetchMock = vi
-      .fn()
-      .mockResolvedValue(new Response(null, { status: 204 }));
-    global.fetch = fetchMock;
-
-    await updateFollowedCompanyNotificationConsent({ enabled: false });
-
-    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
-    expect(JSON.parse(init.body as string)).toEqual({ enabled: false });
-  });
-
-  it("401 → unauthorized", async () => {
-    global.fetch = vi.fn().mockResolvedValue(new Response("", { status: 401 }));
-    const result = await updateFollowedCompanyNotificationConsent({
-      enabled: true,
-    });
-    expect(result).toEqual({ kind: "unauthorized" });
-  });
-
-  it("403 → forbidden", async () => {
-    global.fetch = vi.fn().mockResolvedValue(new Response("", { status: 403 }));
-    const result = await updateFollowedCompanyNotificationConsent({
-      enabled: true,
-    });
-    expect(result).toEqual({ kind: "forbidden" });
-  });
-
-  it("429 → rateLimited med Retry-After", async () => {
-    global.fetch = vi
-      .fn()
-      .mockResolvedValue(
-        new Response("", { status: 429, headers: { "Retry-After": "30" } })
-      );
-    const result = await updateFollowedCompanyNotificationConsent({
-      enabled: true,
-    });
-    expect(result).toEqual({ kind: "rateLimited", retryAfterSeconds: 30 });
-  });
-
-  it("400 (Problem) → error (body läses aldrig, TD-10)", async () => {
-    global.fetch = vi.fn().mockResolvedValue(new Response("", { status: 400 }));
-    const result = await updateFollowedCompanyNotificationConsent({
-      enabled: true,
-    });
-    expect(result).toEqual({ kind: "error" });
-  });
-
-  it("409 (en samtidig skrivning vann alla omförsök, ADR 0146) → conflict, så att ett vägrat tillbakadragande syns", async () => {
-    global.fetch = vi.fn().mockResolvedValue(new Response("", { status: 409 }));
-    const result = await updateFollowedCompanyNotificationConsent({
-      enabled: false,
-    });
-    expect(result).toEqual({ kind: "conflict" });
-  });
-
-  it("network-fail → error (kastar aldrig)", async () => {
-    global.fetch = vi.fn().mockRejectedValue(new Error("ENETUNREACH"));
-    const result = await updateFollowedCompanyNotificationConsent({
-      enabled: true,
-    });
-    expect(result).toEqual({ kind: "error" });
   });
 });

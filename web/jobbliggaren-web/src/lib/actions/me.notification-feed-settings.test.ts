@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 // ADR 0168 (#2130), ADR 0175 D8 (#1663): the three switches for what reaches the bell. They are delivery choices,
 // never consents (security V3): each action forwards only its own `{ enabled }`, refuses a body carrying anything
 // else (a Server Action is a public endpoint, and a tab on an earlier build can post a combined body), and touches
-// no consent's or mail pause's write. Since #2402 they sit in the bell's own settings view, which reads the feed
+// no consent's write. Since #2402 they sit in the bell's own settings view, which reads the feed
 // again itself, so none revalidates a page. The translator mock returns `namespace.key`.
 
 const {
@@ -11,16 +11,14 @@ const {
   followedApiMock,
   criterionApiMock,
   consentApiMock,
-  followConsentApiMock,
-  mailApiMock,
+  mailChoicesApiMock,
   revalidatePathMock,
 } = vi.hoisted(() => ({
   matchesApiMock: vi.fn(),
   followedApiMock: vi.fn(),
   criterionApiMock: vi.fn(),
   consentApiMock: vi.fn(),
-  followConsentApiMock: vi.fn(),
-  mailApiMock: vi.fn(),
+  mailChoicesApiMock: vi.fn(),
   revalidatePathMock: vi.fn(),
 }));
 
@@ -42,12 +40,8 @@ vi.mock("@/lib/api/me", () => ({
   updateNotificationFeedFollowedAds: followedApiMock,
   updateNotificationFeedCriterionAds: criterionApiMock,
   updateNotificationConsent: consentApiMock,
-  updateFollowedCompanyNotificationConsent: followConsentApiMock,
-  updateNotificationMailConsent: mailApiMock,
+  updateMailChoices: mailChoicesApiMock,
   updateDigestCadence: vi.fn(),
-  updateTopMatchMail: vi.fn(),
-  updateMatchSummaryMail: vi.fn(),
-  updatePeriodicReportMail: vi.fn(),
 }));
 
 import {
@@ -58,7 +52,7 @@ import {
 
 type BellInput = Parameters<typeof updateNotificationFeedMatchesAction>[0];
 
-const OTHER_WRITES = [consentApiMock, followConsentApiMock, mailApiMock];
+const OTHER_WRITES = [consentApiMock, mailChoicesApiMock];
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -73,24 +67,23 @@ describe.each([
     updateNotificationFeedMatchesAction,
     matchesApiMock,
     [followedApiMock, criterionApiMock],
-    "backgroundMatch",
   ],
   [
     "updateNotificationFeedFollowedAdsAction",
     updateNotificationFeedFollowedAdsAction,
     followedApiMock,
     [matchesApiMock, criterionApiMock],
-    "followedCompanyNotifications",
   ],
-  // Its failures read as the background-match copy, which names no purpose.
   [
     "updateNotificationFeedCriterionAdsAction",
     updateNotificationFeedCriterionAdsAction,
     criterionApiMock,
     [matchesApiMock, followedApiMock],
-    "backgroundMatch",
   ],
-])("%s", (_name, action, api, siblingApis, copy) => {
+])("%s", (_name, action, api, siblingApis) => {
+  // The failures of all three read as the background-match copy, which names no purpose.
+  const copy = "backgroundMatch";
+
   it.each([true, false])(
     "forwards exactly {enabled: %s} through its own write alone and revalidates nothing",
     async (enabled) => {
@@ -105,7 +98,7 @@ describe.each([
   it.each([
     ["a consent", { enabled: true, backgroundMatchNotificationsEnabled: true }],
     ["another bell switch", { enabled: true, followedAdsEnabled: false }],
-    ["a mail pause", { enabled: true, mailEnabled: false }],
+    ["a mail", { enabled: true, mails: ["topMatch"] }],
   ])("refuses a body that also carries %s, and sends nothing", async (_extra, body) => {
     const result = await action(body as unknown as BellInput);
 

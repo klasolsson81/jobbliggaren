@@ -21,8 +21,8 @@ namespace Jobbliggaren.Application.Matching.Jobs.BackgroundMatching;
 /// <para>
 /// <b>Two claimers of Top rows, and a row goes to one of them.</b> This class runs only inside the job's run, under
 /// <c>BackgroundMatchingWorker</c>'s <c>DisableConcurrentExecution</c>. <c>PeriodicReportJob</c> runs under a lock of its
-/// own and takes only the Top rows this class never will (<see cref="DirectMailWindow"/>). A user who turns the Toppmatch
-/// mail on while the report runs can still put a row in both sets, so the row's status is its concurrency token: a claim
+/// own and takes only the Top rows this class never will (<see cref="DirectMailWindow"/>). The two
+/// runs start at different times, so a row that passes the window between them can still be in both sets, and the row's status is its concurrency token: a claim
 /// updates the row only while it is still Pending, and the second one fails (#1665).
 /// </para>
 /// <para>
@@ -33,9 +33,9 @@ namespace Jobbliggaren.Application.Matching.Jobs.BackgroundMatching;
 /// already mailed the recipient as a followed company's or a Branschbevakning's is left out (ADR 0211 D4).
 /// </para>
 /// <para>
-/// <b>Per recipient:</b> claim the rows and commit, check the mail gate again on the live row (a
-/// withdrawal of either consent, a paused Toppmatch mail, or an account deletion committed after the claim
-/// stops the send: Art. 7(3), Art. 17, #533, ADR 0164, #2413), read the
+/// <b>Per recipient:</b> claim the rows and commit, check the mail gate again on the live row (the
+/// watch or this mail turned off, or an account deletion committed after the claim, stops the send: Art. 7(3),
+/// Art. 17, #533, ADR 0217), read the
 /// address, send one mail, then mark the rows Sent and commit. A row whose send did not complete stays
 /// Queued and is never re-sent; the reaper fails it later. The first failure ends the phase, so a
 /// provider outage costs one recipient's rows per run, not every recipient's.
@@ -76,11 +76,10 @@ public sealed partial class TopMatchMailDispatcher(
         var userAccounts = scope.ServiceProvider.GetRequiredService<IUserAccountService>();
 
         // The claim set and the display set are one query: every claimed row carries the title and
-        // company it is listed with, so the mail lists exactly the rows it claims (#864). The mail gate
-        // (both consents and the mail-type pause, ADR 0164, #2413) is applied here as well, so a row of a user it shuts out is
-        // never claimed.
-        var mailable = NotificationMail.TopMatch.Apply(db.JobSeekers)
-            .Select(seeker => seeker.UserId);
+        // company it is listed with, so the mail lists exactly the rows it claims (#864). The mail gate (ADR 0217) is
+        // applied here as well, with its lower bound, so a row of a user it shuts out, or one stored before the user
+        // turned the mail on, is never claimed.
+        var mailable = NotificationMail.TopMatch.Apply(db.JobSeekers);
         var due = await (
                 from match in db.UserJobAdMatches
                 join ad in db.JobAds on match.JobAdId equals ad.Id
@@ -89,7 +88,8 @@ public sealed partial class TopMatchMailDispatcher(
                       && match.CreatedAt >= cutoff
                       && ad.Status == JobAdStatus.Active
                       && ad.CreatedAt >= cutoff
-                      && mailable.Contains(match.UserId)
+                      && mailable.Any(seeker => seeker.UserId == match.UserId
+                                                && match.CreatedAt > seeker.Preferences.TopMatchMailAt)
                 orderby match.CreatedAt, match.Id
                 select new DueRow(match, ad.Title, ad.Company.Name))
             .ToListAsync(ct);
@@ -171,8 +171,11 @@ public sealed partial class TopMatchMailDispatcher(
         IReadOnlyList<DueRow> rows,
         CancellationToken ct)
     {
+        // Read on the live row through the JobSeeker query filter, here and again after the claim, so a mail turned off,
+        // or off and on, since the rows were read is not sent (ADR 0217).
+        var mailable = await StillMailableAsync(db, userId, rows, ct);
         var claimed = new List<DueRow>();
-        foreach (var row in rows)
+        foreach (var row in mailable)
         {
             if (row.Match.MarkQueued().IsSuccess)
                 claimed.Add(row);
@@ -182,10 +185,10 @@ public sealed partial class TopMatchMailDispatcher(
             return false;
         await db.SaveChangesAsync(ct);
 
-        // The deletion, withdrawal and pause fence: read on the live row through the JobSeeker query
-        // filter, after the claim has committed and before the send.
-        if (!await NotificationMail.TopMatch.Apply(db.JobSeekers)
-                .AnyAsync(seeker => seeker.UserId == userId, ct))
+        // The deletion and withdrawal fence, after the claim has committed and before the send. A row it stops stays
+        // Queued and is never mailed.
+        claimed = await StillMailableAsync(db, userId, claimed, ct);
+        if (claimed.Count == 0)
         {
             LogMailClosed(logger, userId);
             return false;
@@ -212,6 +215,17 @@ public sealed partial class TopMatchMailDispatcher(
         await db.SaveChangesAsync(ct);
         LogSent(logger, userId, items.Count);
         return true;
+    }
+
+    /// <summary>The rows stored after the user turned this mail on, or none when it is off now.</summary>
+    private static async Task<List<DueRow>> StillMailableAsync(
+        IAppDbContext db, Guid userId, IReadOnlyList<DueRow> rows, CancellationToken ct)
+    {
+        var since = await NotificationMail.TopMatch.Apply(db.JobSeekers)
+            .Where(seeker => seeker.UserId == userId)
+            .Select(seeker => seeker.Preferences.TopMatchMailAt)
+            .FirstOrDefaultAsync(ct);
+        return [.. rows.Where(row => row.Match.CreatedAt > since)];
     }
 
     private sealed record DueRow(UserJobAdMatch Match, string Title, string Company);

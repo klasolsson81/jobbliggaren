@@ -22,6 +22,18 @@ export const currentUserSchema = z.object({
 
 export type CurrentUserDto = z.infer<typeof currentUserSchema>;
 
+/** The notification mails, each a consent of its own (ADR 0217, #1665), by the names the API gives them. */
+export const MAIL_NAMES = [
+  "topMatch",
+  "topMatchInReport",
+  "strongMatchInReport",
+  "goodMatchInReport",
+  "followedCompany",
+  "criterionAds",
+] as const;
+
+export type MailName = (typeof MAIL_NAMES)[number];
+
 /**
  * ADR 0080 Vag 4 PR-6 — digest-kadens för bakgrundsmatchnings-notiser. Speglar
  * backend `DigestCadence`-enumen, som serialiseras BY NAME på wire
@@ -62,31 +74,14 @@ export const jobSeekerProfileSchema = z.object({
   // weeklySummary keys were retired — they gated no email path.)
   backgroundMatchNotificationsEnabled: z.boolean(),
   digestCadence: digestCadenceSchema,
-  // ADR 0087 D5 / bevakning F4 (#803): consent for the followed-company email
-  // digest. A DISTINCT processing purpose from the background-match consent
-  // above (its own flag, its own Art. 7 timestamps, its own endpoint) — but the
-  // two SHARE `digestCadence` (ADR 0087 D2), which is why only one card renders
-  // a cadence control. After 7C the in-app follow-rail runs for every follower
-  // regardless of this flag (Art. 6(1)(b)); the flag gates the EMAIL channel
-  // only (Art. 6(1)(a), default OFF). Backend always projects it → required key.
-  followedCompanyNotificationsEnabled: z.boolean(),
-  // #2413: the e-mail consent (Art. 6(1)(a)/7, default OFF), the channel every notification mail
-  // passes through. A missing key reads as no consent, never as a grant.
-  notificationMailConsentEnabled: z.boolean().default(false),
-  // #1665: the Branschbevakning mail consent (Art. 6(1)(a)/7, default OFF). A missing key reads as no consent.
-  criterionAdMailConsentEnabled: z.boolean().default(false),
-  // #1665: whether the report lists the good matches (default OFF). A missing key reads as not chosen.
-  goodMatchReportMailEnabled: z.boolean().default(false),
-  // #1665: whether the report lists the top matches (default OFF). A missing key reads as not chosen.
+  // ADR 0217 (#1665): the six notification mails, each a consent of its own (Art. 6(1)(a)/7, default OFF). A missing key
+  // reads as off, never as a grant.
+  topMatchMailEnabled: z.boolean().default(false),
   topMatchReportMailEnabled: z.boolean().default(false),
-  // ADR 0164 (#2107): the Toppmatch and summary pauses, `true` = on (the default for every user).
-  // Not consents: each only stops mails the consents already cover. The backend always projects
-  // them → required keys.
-  topMatchMailEnabled: z.boolean(),
-  matchSummaryMailEnabled: z.boolean(),
-  // #1665: the whole periodic report, `true` = on (the default for every user). An API that
-  // does not know it yet sends no key, and it pauses nothing, so a missing key reads as on.
-  periodicReportMailEnabled: z.boolean().default(true),
+  strongMatchReportMailEnabled: z.boolean().default(false),
+  goodMatchReportMailEnabled: z.boolean().default(false),
+  followedCompanyNotificationsEnabled: z.boolean().default(false),
+  criterionAdMailConsentEnabled: z.boolean().default(false),
   // ADR 0188 (#2265): whether the junior quick link shows in the /jobb hero, `true` = shown (the default for every
   // user). The backend always projects it → required key.
   juniorQuickLinkEnabled: z.boolean(),

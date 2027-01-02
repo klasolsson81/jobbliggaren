@@ -7,25 +7,27 @@ namespace Jobbliggaren.Domain.UnitTests.JobSeekers;
 
 /// <summary>
 /// The three notification-bell gates (#2130, ADR 0162 D6; #1663 PR 3, ADR 0175 D8; #2402) over every state the
-/// aggregate's own methods produce: the three consent lifecycles × the mail-type pauses × the switch for the whole
+/// aggregate's own methods produce: the lifecycles of the watch and of the mails × the switch for the whole
 /// bell × the three bell type switches × the match grade floor. Matches reach the bell exactly when the
 /// background-match consent is granted AND the bell is on AND the matches switch is on (settings AND consent, never
 /// OR; security V1, V30). Followed ads and Branschbevakning ads each reach it exactly when the bell and their own switch
-/// are on, with no consent. No gate reads the e-mail consent (#2413), a mail pause (ADR 0164 D1) or the grade floor,
-/// which decides rows, not types (security V33), and no mail gate reads a bell switch. The query form and the instance
-/// form agree.
+/// are on, with no consent. No gate reads a mail choice (ADR 0164 D1, ADR 0217) or the grade floor, which decides rows,
+/// not types (security V33), and no mail gate reads a bell switch. The query form and the instance form agree.
 /// </summary>
 public class NotificationFeedGateTests
 {
     private static readonly FakeDateTimeProvider BaseClock = FakeDateTimeProvider.Default;
 
-    /// <summary>One produced state: the three consents, the mail-type pauses and every bell switch.</summary>
+    /// <summary>
+    /// One produced state: the watch, the mail about followed companies, the other mails and every bell switch. A mail
+    /// about matches has its lifecycle only while the watch is on.
+    /// </summary>
     public sealed record State(
-        Lifecycle MatchConsent, Lifecycle FollowConsent, Lifecycle MailConsent, bool OtherMailOn, bool BellOn,
+        Lifecycle MatchConsent, Lifecycle FollowMail, Lifecycle OtherMails, bool BellOn,
         bool FeedMatchesOn, bool FeedFollowedOn, bool FeedCriterionOn, bool NonTopMatchesOn)
     {
         public override string ToString() =>
-            $"match={MatchConsent} follow={FollowConsent} mail={MailConsent}/{OtherMailOn} bell={BellOn} " +
+            $"match={MatchConsent} follow={FollowMail} mails={OtherMails} bell={BellOn} " +
             $"types={FeedMatchesOn}/{FeedFollowedOn}/{FeedCriterionOn} nonTop={NonTopMatchesOn}";
     }
 
@@ -34,16 +36,15 @@ public class NotificationFeedGateTests
         var states = new TheoryData<State>();
         bool[] onOrOff = [true, false];
         foreach (var matchConsent in Enum.GetValues<Lifecycle>())
-            foreach (var followConsent in Enum.GetValues<Lifecycle>())
-                foreach (var mailConsent in Enum.GetValues<Lifecycle>())
-                    foreach (var otherMailOn in onOrOff)
-                        foreach (var bellOn in onOrOff)
-                            foreach (var feedMatchesOn in onOrOff)
-                                foreach (var feedFollowedOn in onOrOff)
-                                    foreach (var feedCriterionOn in onOrOff)
-                                        foreach (var nonTopOn in onOrOff)
-                                            states.Add(new State(matchConsent, followConsent, mailConsent, otherMailOn,
-                                                bellOn, feedMatchesOn, feedFollowedOn, feedCriterionOn, nonTopOn));
+            foreach (var followMail in Enum.GetValues<Lifecycle>())
+                foreach (var otherMails in Enum.GetValues<Lifecycle>())
+                    foreach (var bellOn in onOrOff)
+                        foreach (var feedMatchesOn in onOrOff)
+                            foreach (var feedFollowedOn in onOrOff)
+                                foreach (var feedCriterionOn in onOrOff)
+                                    foreach (var nonTopOn in onOrOff)
+                                        states.Add(new State(matchConsent, followMail, otherMails,
+                                            bellOn, feedMatchesOn, feedFollowedOn, feedCriterionOn, nonTopOn));
         return states;
     }
 
@@ -62,8 +63,8 @@ public class NotificationFeedGateTests
     {
         var seeker = Produce(state);
 
-        // No consent is read: the follow rows are produced for every active follow (Art. 6(1)(b)), and the follow
-        // consent governs the e-mail only.
+        // No consent is read: the follow rows are produced for every active follow (Art. 6(1)(b)), and the consent to
+        // the mail governs the mail only.
         ShouldAdmit(NotificationFeedGate.FollowedAds, seeker, state.BellOn && state.FeedFollowedOn);
     }
 
@@ -96,7 +97,11 @@ public class NotificationFeedGateTests
             NonTopMatchesOn = false,
         });
 
-        foreach (var gate in new[] { NotificationMail.TopMatch, NotificationMail.StrongMatchReport, NotificationMail.FollowedCompany })
+        foreach (var gate in new[]
+                 {
+                     NotificationMail.TopMatch, NotificationMail.TopMatchReport, NotificationMail.StrongMatchReport,
+                     NotificationMail.GoodMatchReport, NotificationMail.FollowedCompany, NotificationMail.CriterionAds,
+                 })
             gate.IsSatisfiedBy(allOff).ShouldBe(gate.IsSatisfiedBy(allOn));
     }
 
@@ -111,11 +116,11 @@ public class NotificationFeedGateTests
     private static JobSeeker Produce(State state)
     {
         var seeker = JobSeeker.Register(Guid.NewGuid(), TermsAcceptance.AcceptCurrent(BaseClock), BaseClock).Value;
-        Apply(state.MatchConsent, seeker.UpdateNotificationConsent, fromHour: 1);
-        ApplyMailAndWatchConsents(seeker, state.MailConsent, state.FollowConsent, Lifecycle.NeverGranted, fromHour: 1);
-        seeker.SetTopMatchMail(state.OtherMailOn, Later(10));
-        seeker.SetMatchSummaryMail(state.OtherMailOn, Later(11));
-        seeker.SetPeriodicReportMail(state.OtherMailOn, Later(11));
+        seeker.ApplyWatch(state.MatchConsent, fromHour: 1);
+        seeker.ApplyMail(MailChoice.FollowedCompany, state.FollowMail, fromHour: 1);
+        foreach (var mail in Enum.GetValues<MailChoice>().Where(mail => mail != MailChoice.FollowedCompany))
+            if (Granted(state.MatchConsent) || !MailChoices.OfMatches.Contains(mail))
+                seeker.ApplyMail(mail, state.OtherMails, fromHour: 5);
         seeker.SetNotificationFeedMatches(state.FeedMatchesOn, Later(12));
         seeker.SetNotificationFeedFollowedAds(state.FeedFollowedOn, Later(13));
         seeker.SetNotificationFeedCriterionAds(state.FeedCriterionOn, Later(14));

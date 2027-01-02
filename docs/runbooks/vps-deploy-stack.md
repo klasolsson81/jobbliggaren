@@ -333,25 +333,17 @@ matches in the report and drops it, and an earlier no to them, at the next prefe
 also does not read `reported_at`, so it takes a report that held only Top matches for no report.
 Roll forward or restore.
 
-**`20261227111443_WithdrawWatchMailConsentsWhileTheReportIsOff`** (#1665) ends the consents to mail
-about followed companies and Branschbevakningar that stand while e-mail or the report is off. It
-writes its counts to the database's own log, never to `jobbliggaren-migrate`'s, and fails unless
-none is left:
+**`MIGRATE_ALLOW_SCHEMA_AHEAD` must never name an ID set that contains
+`20270102134702_ReplaceMailConsentWithOneChoicePerMail`** (ADR 0217): the older code knows none of
+the mail choices. It mails nobody and drops every choice at the next preference write. Roll forward
+or restore.
+
+That migration turns a mail on exactly where it was on before, and fails as a whole if any account
+would get or lose one. It writes its totals to the database's own log, never to
+`jobbliggaren-migrate`'s:
 
 ```bash
-docker logs jobbliggaren-postgres 2>&1 | grep 'LOG:  #1665 WithdrawWatchMailConsents'
-```
-
-After a rollback the older code can leave such a consent standing again. It mails nothing on it, so
-`MIGRATE_ALLOW_SCHEMA_AHEAD` may name this ID, but the older code also keeps the first stamp at a
-new yes to followed companies, so ads from before it can be mailed: roll forward soon. Count once
-after the first release, and right after a roll forward: whoever turns the switch on again first is
-not in the count, and that consent then stands with its old stamp. It must be 0. If it is not, the
-same statement has to run again in a new migration:
-
-```bash
-docker exec jobbliggaren-postgres psql -U postgres -d jobbliggaren -tAc \
-  "select count(*) from job_seekers where ((preferences->>'NotificationMailConsentEnabled')::boolean is not true or preferences->>'NotificationMailConsentWithdrawnAt' is not null or preferences->>'PeriodicReportMailOffAt' is not null) and (((preferences->>'FollowedCompanyNotificationsEnabled')::boolean is true and preferences->>'FollowedCompanyNotificationConsentWithdrawnAt' is null) or ((preferences->>'CriterionAdMailConsentEnabled')::boolean is true and preferences->>'CriterionAdMailConsentWithdrawnAt' is null));"
+docker logs jobbliggaren-postgres 2>&1 | grep 'LOG:  #1665 ReplaceMailConsent'
 ```
 
 **Exit 4 today means an unexplained fork.** No migration squash or re-baseline has ever been

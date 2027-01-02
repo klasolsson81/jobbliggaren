@@ -2,17 +2,11 @@ import { describe, it, expect } from "vitest";
 import { createTranslator } from "next-intl";
 import {
   makeUpdateDigestCadenceSchema,
-  makeUpdateCriterionAdMailConsentSchema,
-  makeUpdateFollowedCompanyNotificationConsentSchema,
-  makeUpdateGoodMatchReportMailSchema,
-  makeUpdateTopMatchReportMailSchema,
-  makeUpdateMatchSummaryMailSchema,
+  makeUpdateMailChoicesSchema,
   makeUpdateMyProfileSchema,
   makeUpdateNotificationConsentSchema,
-  makeUpdateNotificationMailConsentSchema,
-  makeUpdatePeriodicReportMailSchema,
-  makeUpdateTopMatchMailSchema,
 } from "./me-schemas";
+import { MAIL_NAMES } from "@/lib/dto/me";
 import svValidation from "../../../messages/sv/validation.json";
 
 // Real next-intl translator scoped to the `validation` namespace (Swedish
@@ -65,18 +59,15 @@ describe("updateMyProfileSchema", () => {
 // field would turn a cadence click into a consent write.
 describe("the notification-settings schemas", () => {
   const consent = makeUpdateNotificationConsentSchema(t);
-  const followConsent = makeUpdateFollowedCompanyNotificationConsentSchema(t);
   const cadence = makeUpdateDigestCadenceSchema(t);
 
   it("each accepts its own value", () => {
     expect(consent.safeParse({ enabled: false }).success).toBe(true);
-    expect(followConsent.safeParse({ enabled: true }).success).toBe(true);
     expect(cadence.safeParse({ cadence: "Daily" }).success).toBe(true);
   });
 
-  it("the consent schemas refuse a cadence, rather than dropping it", () => {
+  it("the consent schema refuses a cadence, rather than dropping it", () => {
     expect(consent.safeParse({ enabled: true, cadence: "Daily" }).success).toBe(false);
-    expect(followConsent.safeParse({ enabled: true, cadence: "Daily" }).success).toBe(false);
   });
 
   it("the cadence schema refuses a consent value, rather than dropping it", () => {
@@ -85,54 +76,41 @@ describe("the notification-settings schemas", () => {
 
   it("each refuses an empty body and a wrong type", () => {
     expect(consent.safeParse({}).success).toBe(false);
-    expect(followConsent.safeParse({}).success).toBe(false);
     expect(cadence.safeParse({}).success).toBe(false);
     expect(consent.safeParse({ enabled: "true" }).success).toBe(false);
     expect(cadence.safeParse({ cadence: "Hourly" }).success).toBe(false);
   });
 });
 
-// #2413: the e-mail consent. ADR 0164 (#2107): the Toppmatch and summary switches. Each carries `{enabled}`
-// alone, and a body that also carries a consent, another switch or the cadence is refused whole.
-describe.each([
-  ["e-mail consent", makeUpdateNotificationMailConsentSchema(t)],
-  ["Branschbevakning mail consent", makeUpdateCriterionAdMailConsentSchema(t)],
-  ["good matches in the report", makeUpdateGoodMatchReportMailSchema(t)],
-  ["top matches in the report", makeUpdateTopMatchReportMailSchema(t)],
-  ["Toppmatch mail", makeUpdateTopMatchMailSchema(t)],
-  ["strong matches in the report", makeUpdateMatchSummaryMailSchema(t)],
-  ["report mail", makeUpdatePeriodicReportMailSchema(t)],
-])("the %s schema", (_name, schema) => {
-  it("accepts {enabled} both ways", () => {
-    expect(schema.safeParse({ enabled: true }).success).toBe(true);
-    expect(schema.safeParse({ enabled: false }).success).toBe(true);
+// ADR 0217 (#1665): the named mails, all on or all off, and whether the act covers the watch.
+describe("the mail-choices schema", () => {
+  const schema = makeUpdateMailChoicesSchema(t);
+  const one = { mails: ["topMatch"], enabled: true, grantsWatch: true };
+
+  it.each(MAIL_NAMES)("accepts %s alone, on and off", (mail) => {
+    for (const enabled of [true, false]) {
+      const body = { mails: [mail], enabled, grantsWatch: false };
+      expect(schema.parse(body)).toEqual(body);
+    }
+  });
+
+  it("accepts every mail in one act", () => {
+    expect(schema.safeParse({ ...one, mails: [...MAIL_NAMES] }).success).toBe(true);
   });
 
   it.each([
-    ["a cadence", { enabled: false, cadence: "Daily" }],
-    ["a consent", { enabled: false, backgroundMatchNotificationsEnabled: true }],
-    ["another switch", { enabled: false, topMatchMailEnabled: true }],
-  ])("refuses a body that also carries %s", (_extra, body) => {
+    ["no mail", { ...one, mails: [] }],
+    ["an unknown mail", { ...one, mails: ["topMatch", "weeklySummary"] }],
+    ["more mails than there are", { ...one, mails: [...MAIL_NAMES, "topMatch"] }],
+    ["a mail that is not in a list", { ...one, mails: "topMatch" }],
+    ["no value", { mails: ["topMatch"], grantsWatch: true }],
+    ["a value that is not true or false", { ...one, enabled: "true" }],
+    // Never filled in: a missing word about the watch is not a no to it, and not a yes.
+    ["no word about the watch", { mails: ["topMatch"], enabled: true }],
+    ["a word about the watch that is not true or false", { ...one, grantsWatch: 1 }],
+    ["a cadence too", { ...one, cadence: "Daily" }],
+    ["the watch's own consent too", { ...one, backgroundMatchNotificationsEnabled: true }],
+  ])("refuses %s", (_what, body) => {
     expect(schema.safeParse(body).success).toBe(false);
-  });
-
-  it("refuses an empty body and a wrong type", () => {
-    expect(schema.safeParse({}).success).toBe(false);
-    expect(schema.safeParse({ enabled: "false" }).success).toBe(false);
-  });
-});
-
-// #1665: the e-mail consent alone may carry the version of the text it was given under.
-describe("the text version", () => {
-  it("is carried by the e-mail consent, and refused when it is not a short text", () => {
-    const schema = makeUpdateNotificationMailConsentSchema(t);
-    expect(schema.parse({ enabled: true, textVersion: "2" })).toEqual({ enabled: true, textVersion: "2" });
-    expect(schema.safeParse({ enabled: true, textVersion: 2 }).success).toBe(false);
-    expect(schema.safeParse({ enabled: true, textVersion: "x".repeat(17) }).success).toBe(false);
-  });
-
-  it("is refused by the two matches' own choices", () => {
-    expect(makeUpdateGoodMatchReportMailSchema(t).safeParse({ enabled: true, textVersion: "2" }).success).toBe(false);
-    expect(makeUpdateTopMatchReportMailSchema(t).safeParse({ enabled: true, textVersion: "2" }).success).toBe(false);
   });
 });

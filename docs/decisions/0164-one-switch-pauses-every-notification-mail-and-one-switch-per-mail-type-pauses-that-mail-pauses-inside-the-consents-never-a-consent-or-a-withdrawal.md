@@ -462,3 +462,7 @@ Klas, 2026-12-27, on the lines with "Stäng av" that stood under a switch that w
 
 This replaces the Amendment 2026-12-24 (V2 for rows 8 and 22): neither consent can stand while its switch is not shown, so there is nothing to show or withdraw (GDPR Art. 7(3)). It also replaces what the Amendment 2026-12-26 says about the
 report's switch writing no withdrawal. The type pauses of D2 still write none.
+
+## Amendment 2027-01-02 (#1665) — the pauses are gone
+
+[ADR 0217](./0217-each-notification-mail-is-one-switch-and-one-consent-a-match-mail-gives-the-watch-it-needs-and-the-watch-ends-it.md): no mail has a pause any more, and the report has no switch. Turning a mail off withdraws the consent to it. What the bell shows (D1) is unchanged.

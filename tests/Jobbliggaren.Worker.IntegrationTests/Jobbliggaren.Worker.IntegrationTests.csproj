@@ -62,6 +62,7 @@
   <ItemGroup>
     <Compile Include="..\Shared\TestFacets.cs" Link="Shared\TestFacets.cs" />
     <Compile Include="..\Shared\TestKeywordExtraction.cs" Link="Shared\TestKeywordExtraction.cs" />
+    <Compile Include="..\Shared\MailChoiceSeed.cs" Link="Shared\MailChoiceSeed.cs" />
     <!-- #197 PR-2 - production's own Phase A posture for the restore drill's source database.
          Linked rather than duplicated for the reason its own docblock gives: a hand-written copy
          of the grants would be a second truth that drifts silently. -->

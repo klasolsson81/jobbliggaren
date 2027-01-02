@@ -617,6 +617,7 @@ public class BackgroundMatchingJobIntegrationTests(WorkerTestFixture fixture)
         {
             case ConsentState.On:
                 jobSeeker.UpdateNotificationConsent(true, clock);
+                jobSeeker.SetMail(MailChoice.TopMatch, on: true, new FixedClock(clock.UtcNow.AddDays(-1)));
                 break;
             case ConsentState.Withdrawn:
                 jobSeeker.UpdateNotificationConsent(true, clock);
@@ -627,7 +628,6 @@ public class BackgroundMatchingJobIntegrationTests(WorkerTestFixture fixture)
                 break; // default OFF, never opted in
         }
 
-        jobSeeker.UpdateNotificationMailConsent(true, clock);
         db.JobSeekers.Add(jobSeeker);
         await db.SaveChangesAsync(ct);
         return (userId, jobSeeker.Id);

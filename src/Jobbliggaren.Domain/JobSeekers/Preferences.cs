@@ -35,62 +35,34 @@ namespace Jobbliggaren.Domain.JobSeekers;
 /// deserializes the missing keys to OFF (no data migration; the back-compat test covers it).
 /// </para>
 /// <para>
-/// <b>#2413 — the e-mail consent (GDPR Art. 6(1)(a)/7), a consent of its own.</b>
-/// <see cref="NotificationMailConsentEnabled"/> defaults <c>false</c>: no notification mail is sent before the user
-/// grants it, whatever the two purpose consents above say. It carries its own evidence pair,
-/// <see cref="NotificationMailConsentAt"/> (stamped once on the first grant) and
-/// <see cref="NotificationMailConsentWithdrawnAt"/> (stamped on withdrawal, cleared on a new grant). Mutated only via
-/// <see cref="JobSeeker.UpdateNotificationMailConsent"/>, whose withdrawal also takes back the two consents that work only
-/// through the report, and
-/// <see cref="JobSeeker.GrantNotificationMailConsentCoveringTheReport"/>, a grant that may also turn on the Top and the
-/// Good matches in the report.
-/// <see cref="NotificationMailConsentCarriedOverAt"/> marks a consent that the #2413 migration derived from the
-/// account's background-match consent, whose text named e-mail when it was given: only that migration writes it, and
-/// no code clears or rewrites it.
+/// <b>ADR 0217 (#1665) — one consent per mail (GDPR Art. 6(1)(a)/7).</b> Six choices, each with its own flag (default
+/// <c>false</c>), its <c>At</c> and its <c>WithdrawnAt</c>: <see cref="TopMatchMailEnabled"/>,
+/// <see cref="TopMatchReportMailEnabled"/>, <see cref="StrongMatchReportMailEnabled"/>,
+/// <see cref="GoodMatchReportMailEnabled"/>, <see cref="FollowedCompanyNotificationsEnabled"/> and
+/// <see cref="CriterionAdMailConsentEnabled"/>. <c>At</c> is both the Art. 7(1) evidence and the lower bound of what may be
+/// mailed, so every "on" after an "off" stamps it anew. <c>WithdrawnAt</c> is stamped on withdrawal and cleared on a new
+/// grant. Mutated only via <see cref="JobSeeker.TurnMailOn"/> and <see cref="JobSeeker.TurnMailOff"/>, and the four about
+/// matches end with the background-match consent (<see cref="JobSeeker.UpdateNotificationConsent"/>).
 /// </para>
 /// <para>
-/// <b>#1665 — the Branschbevakning mail consent (GDPR Art. 6(1)(a)/7), a consent of its own.</b>
-/// <see cref="CriterionAdMailConsentEnabled"/> defaults <c>false</c>: no hit of a Branschbevakning is mailed before the
-/// user grants it, whatever the other consents say, and the e-mail consent is required beside it.
-/// <see cref="CriterionAdMailConsentAt"/> is both the Art. 7(1) evidence and the lower bound of what may be mailed, so
-/// every grant after an "off" stamps it anew: hits found while the consent was withdrawn are never mailed.
-/// <see cref="CriterionAdMailConsentWithdrawnAt"/> is stamped on withdrawal and cleared on a new grant. Mutated only via
-/// <see cref="JobSeeker.UpdateCriterionAdMailConsent"/>, and withdrawn with the e-mail consent or the report (ADR 0164).
+/// <see cref="NotificationConsentGivenWithMail"/> says under which text the background-match consent in force was given:
+/// <c>true</c> when a mail's switch gave it, with the text that stands there, and <c>false</c> when its own switch did.
 /// </para>
 /// <para>
-/// <b>#1665 — Good matches in the report, a choice of its own.</b> <see cref="GoodMatchReportMailEnabled"/> defaults
-/// <c>false</c>: the report lists no Good match before the user has chosen it. <see cref="GoodMatchReportMailAt"/> is both
-/// the evidence of that choice and the lower bound of what may be listed, so every "on" after an "off" stamps it anew, and
-/// a match stored before it is never listed. <see cref="GoodMatchReportMailWithdrawnAt"/> is stamped when the user turns it
-/// off and cleared when it is on again. Mutated only via <see cref="JobSeeker.UpdateGoodMatchReportMail"/> and
-/// <see cref="JobSeeker.GrantNotificationMailConsentCoveringTheReport"/>.
-/// </para>
-/// <para>
-/// <b>#1665 — Top matches in the report, a choice of its own of the same shape.</b> <see cref="TopMatchReportMailEnabled"/>
-/// defaults <c>false</c>: before the user has chosen it, the report names no Top match. <see cref="TopMatchReportMailAt"/>
-/// is the lower bound of the Top matches the report mails itself. One that the Toppmatch mail has sent may be listed
-/// again whenever it was stored. It is not <see cref="TopMatchMailOffAt"/>, which is the Toppmatch mail alone. Mutated only
-/// via <see cref="JobSeeker.UpdateTopMatchReportMail"/> and
-/// <see cref="JobSeeker.GrantNotificationMailConsentCoveringTheReport"/>.
-/// </para>
-/// <para>
-/// <b>ADR 0164 (#2107, #1665) — the pauses.</b> <see cref="TopMatchMailOffAt"/> pauses the Toppmatch mail,
-/// <see cref="PeriodicReportMailOffAt"/> the whole periodic report, and <see cref="MatchSummaryMailOffAt"/> the Strong
-/// matches in it. They are delivery choices inside the consents above,
-/// never a consent. A pause leaves the matching and the in-app surfaces untouched, and every consent but two: turning the
-/// report off withdraws the consents that work only through it, for followed companies and for Branschbevakningar. Each
-/// is a stamp whose <c>null</c> means "not paused", because <c>null</c> is the one value that a missing jsonb key, the
-/// CLR default, this record's default and SQL all read alike — a <c>bool</c> defaulting to on would read as off on
-/// every row written before these keys existed. Mutated only via <see cref="JobSeeker.SetTopMatchMail"/>,
-/// <see cref="JobSeeker.SetPeriodicReportMail"/> and <see cref="JobSeeker.SetMatchSummaryMail"/>.
+/// <b>The e-mail consent before ADR 0217 (#2413), kept as history.</b> <see cref="NotificationMailConsentAt"/>,
+/// <see cref="NotificationMailConsentWithdrawnAt"/> and <see cref="NotificationMailConsentCarriedOverAt"/> are the evidence
+/// for the mails sent under it (Art. 7(1)). Nothing reads or writes them.
+/// <see cref="MailChoicesCarriedOverAt"/> marks an account where that consent stood when the ADR 0217 migration replaced it
+/// with the choices above. Only that migration writes it.
 /// </para>
 /// <para>
 /// <b>ADR 0168 (#2130), ADR 0175 D8 (#1663) — what reaches the notification bell.</b>
 /// <see cref="NotificationFeedMatchesOffAt"/>, <see cref="NotificationFeedFollowedAdsOffAt"/> and
-/// <see cref="NotificationFeedCriterionAdsOffAt"/> switch one notification type off in the bell, with the same
-/// shape as the mail pauses: a stamp whose <c>null</c> means on. They decide only what reaches the bell — never
-/// a consent, a withdrawal, an e-mail, or what Översikt and the lists show — and the bell ignores the e-mail
-/// consent and the mail pauses in turn (ADR 0164 D1). Mutated only via <see cref="JobSeeker.SetNotificationFeedMatches"/>,
+/// <see cref="NotificationFeedCriterionAdsOffAt"/> switch one notification type off in the bell, each a stamp
+/// whose <c>null</c> means on, because <c>null</c> is the one value that a missing jsonb key, the CLR default, this
+/// record's default and SQL all read alike. They decide only what reaches the bell — never
+/// a consent, a withdrawal, an e-mail, or what Översikt and the lists show — and the bell ignores the mail
+/// choices in turn (ADR 0164 D1). Mutated only via <see cref="JobSeeker.SetNotificationFeedMatches"/>,
 /// <see cref="JobSeeker.SetNotificationFeedFollowedAds"/> and <see cref="JobSeeker.SetNotificationFeedCriterionAds"/>.
 /// </para>
 /// <para>
@@ -103,7 +75,7 @@ namespace Jobbliggaren.Domain.JobSeekers;
 /// </para>
 /// <para>
 /// <b>ADR 0188 (#2265) — the junior quick link on /jobb.</b> <see cref="JuniorQuickLinkOffAt"/> hides the default
-/// "Juniora IT-jobb" link in the /jobb hero, with the shape of the pauses above: a stamp whose <c>null</c> means shown,
+/// "Juniora IT-jobb" link in the /jobb hero, with the shape of the bell stamps above: a stamp whose <c>null</c> means shown,
 /// so every row written before the key existed shows the link. The quick links to searches are not stored here: each is
 /// a mark on its own <c>RecentJobSearch</c> row, which takes the link with it on every path that deletes the row.
 /// Mutated only via <see cref="JobSeeker.SetJuniorQuickLink"/>.
@@ -118,9 +90,9 @@ namespace Jobbliggaren.Domain.JobSeekers;
 /// in pre-TD-115 jsonb rows (no migration needed; proven by the back-compat test).
 /// </para>
 /// <para>
-/// #2413: <c>NotificationMailOffAt</c>, the pause of every notification mail (ADR 0164), was RETIRED when the e-mail
-/// consent took its place, and the #2413 migration purged the key from every row. Never reuse any of the three retired
-/// names: a row restored from an older backup may still carry them.
+/// <b>Retired names.</b> <c>NotificationMailOffAt</c> (#2413), and with ADR 0217 <c>NotificationMailConsentEnabled</c>,
+/// <c>PeriodicReportMailOffAt</c>, <c>TopMatchMailOffAt</c> and <c>MatchSummaryMailOffAt</c>. Their migrations purged the
+/// keys from every row. Never reuse a retired name: a row restored from an older backup may still carry it.
 /// </para>
 /// </summary>
 public sealed record Preferences(
@@ -133,16 +105,12 @@ public sealed record Preferences(
     bool FollowedCompanyNotificationsEnabled = false,
     DateTimeOffset? FollowedCompanyNotificationConsentAt = null,
     DateTimeOffset? FollowedCompanyNotificationConsentWithdrawnAt = null,
-    DateTimeOffset? TopMatchMailOffAt = null,
-    DateTimeOffset? MatchSummaryMailOffAt = null,
-    DateTimeOffset? PeriodicReportMailOffAt = null,
     DateTimeOffset? NotificationFeedMatchesOffAt = null,
     DateTimeOffset? NotificationFeedFollowedAdsOffAt = null,
     DateTimeOffset? JuniorQuickLinkOffAt = null,
     DateTimeOffset? NotificationFeedCriterionAdsOffAt = null,
     DateTimeOffset? NotificationFeedOffAt = null,
     DateTimeOffset? NotificationFeedNonTopMatchesOffAt = null,
-    bool NotificationMailConsentEnabled = false,
     DateTimeOffset? NotificationMailConsentAt = null,
     DateTimeOffset? NotificationMailConsentWithdrawnAt = null,
     DateTimeOffset? NotificationMailConsentCarriedOverAt = null,
@@ -154,4 +122,12 @@ public sealed record Preferences(
     DateTimeOffset? GoodMatchReportMailWithdrawnAt = null,
     bool TopMatchReportMailEnabled = false,
     DateTimeOffset? TopMatchReportMailAt = null,
-    DateTimeOffset? TopMatchReportMailWithdrawnAt = null);
+    DateTimeOffset? TopMatchReportMailWithdrawnAt = null,
+    bool TopMatchMailEnabled = false,
+    DateTimeOffset? TopMatchMailAt = null,
+    DateTimeOffset? TopMatchMailWithdrawnAt = null,
+    bool StrongMatchReportMailEnabled = false,
+    DateTimeOffset? StrongMatchReportMailAt = null,
+    DateTimeOffset? StrongMatchReportMailWithdrawnAt = null,
+    bool NotificationConsentGivenWithMail = false,
+    DateTimeOffset? MailChoicesCarriedOverAt = null);

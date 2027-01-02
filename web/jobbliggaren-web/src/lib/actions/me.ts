@@ -23,19 +23,12 @@ import { parseResponse, type ApiResult } from "@/lib/dto/_helpers";
 import { boundChallengeSchema, reissuedSessionSchema } from "@/lib/dto/reauth";
 import {
   type NotificationSettingResult,
-  updateCriterionAdMailConsent,
   updateDigestCadence,
-  updateFollowedCompanyNotificationConsent,
-  updateGoodMatchReportMail,
-  updateTopMatchReportMail,
-  updateMatchSummaryMail,
-  updatePeriodicReportMail,
   updateNotificationConsent,
+  updateMailChoices,
   updateNotificationFeedCriterionAds,
   updateNotificationFeedFollowedAds,
   updateNotificationFeedMatches,
-  updateNotificationMailConsent,
-  updateTopMatchMail,
 } from "@/lib/api/me";
 import {
   codeProofSchema,
@@ -43,25 +36,11 @@ import {
   makeUpdateMyProfileSchema,
   type UpdateMyProfileInput,
   makeUpdateNotificationConsentSchema,
+  makeUpdateMailChoicesSchema,
   type UpdateNotificationConsentInput,
-  makeUpdateFollowedCompanyNotificationConsentSchema,
-  type UpdateFollowedCompanyNotificationConsentInput,
+  type UpdateMailChoicesInput,
   makeUpdateDigestCadenceSchema,
   type UpdateDigestCadenceInput,
-  makeUpdateNotificationMailConsentSchema,
-  type UpdateNotificationMailConsentInput,
-  makeUpdateCriterionAdMailConsentSchema,
-  type UpdateCriterionAdMailConsentInput,
-  makeUpdateGoodMatchReportMailSchema,
-  type UpdateGoodMatchReportMailInput,
-  makeUpdateTopMatchReportMailSchema,
-  type UpdateTopMatchReportMailInput,
-  makeUpdateTopMatchMailSchema,
-  type UpdateTopMatchMailInput,
-  makeUpdateMatchSummaryMailSchema,
-  makeUpdatePeriodicReportMailSchema,
-  type UpdateMatchSummaryMailInput,
-  type UpdatePeriodicReportMailInput,
   makeUpdateNotificationFeedMatchesSchema,
   type UpdateNotificationFeedMatchesInput,
   makeUpdateNotificationFeedFollowedAdsSchema,
@@ -142,39 +121,7 @@ export async function updateNotificationConsentAction(
 }
 
 /**
- * Bevakning F4 (#803, CTO RF-12=12C) — sets consent for the followed-company
- * email digest. The canonical GDPR Art. 7(3) withdrawal surface for that
- * channel: opting in is consent (Art. 6(1)(a)/7), switching it off withdraws it.
- * The Domain owns the consent stamping; this action is pure transport.
- *
- * Carries only `{ enabled }` — the digest cadence is `updateDigestCadenceAction`'s.
- * After 7C the in-app follow-rail is unaffected by this flag (Art. 6(1)(b)
- * service); this gates the EMAIL channel only.
- */
-export async function updateFollowedCompanyNotificationConsentAction(
-  input: UpdateFollowedCompanyNotificationConsentInput
-): Promise<ActionResult> {
-  const ts = await getTranslations("settings");
-  const t = await getTranslations("validation");
-  const parsed =
-    makeUpdateFollowedCompanyNotificationConsentSchema(t).safeParse(input);
-  if (!parsed.success) {
-    return {
-      success: false,
-      error: ts("followedCompanyNotifications.errors.invalidInput"),
-    };
-  }
-
-  const result = await updateFollowedCompanyNotificationConsent({
-    enabled: parsed.data.enabled,
-  });
-  return notificationSettingOutcome(
-    result, ts, "followedCompanyNotifications", [MINA_SIDOR_HREF.notiser], parsed.data.enabled,
-  );
-}
-
-/**
- * ADR 0087 D2 — saves the digest cadence the two consents share and neither owns.
+ * ADR 0087 D2 — saves how often the report comes, which no consent owns.
  * Carries only `{ cadence }`, never a consent value. Its failures read as the
  * background-match settings' copy, which names no purpose.
  */
@@ -193,127 +140,21 @@ export async function updateDigestCadenceAction(
 }
 
 /**
- * #2413 — saves the e-mail consent, the channel every notification mail passes through. Switching it
- * on is consent (Art. 6(1)(a)/7), switching it off withdraws it (Art. 7(3)); the Domain owns the
- * consent stamping. Switching it off also withdraws the consents of rows 8 and 22 (ADR 0164); neither
- * direction writes row 7, the mail types or the cadence. Carries
- * `{ enabled }` and the version of the text the caller showed, never one filled in here: a yes under the
- * version the backend knows also turns the good matches on (#1665, ADR 0203).
+ * ADR 0217 (#1665) — turns one or more notification mails on, or off. Switching a mail on is the consent to it (Art.
+ * 6(1)(a)/7), switching it off withdraws it (Art. 7(3)); the Domain owns the stamping. `grantsWatch` is the caller's word
+ * that the text which also covers the watch for new ads stood beside the switch, never one filled in here. It renders on
+ * both settings pages: a match mail turns the watch on.
  */
-export async function updateNotificationMailConsentAction(
-  input: UpdateNotificationMailConsentInput
-): Promise<ActionResult> {
+export async function updateMailChoicesAction(input: UpdateMailChoicesInput): Promise<ActionResult> {
   const ts = await getTranslations("settings");
   const t = await getTranslations("validation");
-  const parsed = makeUpdateNotificationMailConsentSchema(t).safeParse(input);
+  const parsed = makeUpdateMailChoicesSchema(t).safeParse(input);
   if (!parsed.success) {
-    return { success: false, error: ts("notificationMailConsent.errors.invalidInput") };
+    return { success: false, error: ts("mailChoices.errors.invalidInput") };
   }
 
-  const result = await updateNotificationMailConsent(parsed.data);
-  return notificationSettingOutcome(result, ts, "notificationMailConsent", [MINA_SIDOR_HREF.notiser]);
-}
-
-/**
- * #1665 — saves the consent to new ads from the user's Branschbevakningar in the report. Switching it on is consent
- * (Art. 6(1)(a)/7), switching it off withdraws it (Art. 7(3)); the Domain owns the consent stamping. Carries only
- * `{ enabled }`.
- */
-export async function updateCriterionAdMailConsentAction(
-  input: UpdateCriterionAdMailConsentInput
-): Promise<ActionResult> {
-  const ts = await getTranslations("settings");
-  const t = await getTranslations("validation");
-  const parsed = makeUpdateCriterionAdMailConsentSchema(t).safeParse(input);
-  if (!parsed.success) {
-    return { success: false, error: ts("criterionAdMailConsent.errors.invalidInput") };
-  }
-
-  const result = await updateCriterionAdMailConsent({ enabled: parsed.data.enabled });
-  return notificationSettingOutcome(
-    result, ts, "criterionAdMailConsent", [MINA_SIDOR_HREF.notiser], parsed.data.enabled,
-  );
-}
-
-/**
- * #1665 — whether the report lists the good matches, with title and employer. Switching it on is consent, switching it
- * off withdraws it; the Domain stamps both. Its failures read as the background-match copy, which names no purpose.
- */
-export async function updateGoodMatchReportMailAction(
-  input: UpdateGoodMatchReportMailInput
-): Promise<ActionResult> {
-  const ts = await getTranslations("settings");
-  const t = await getTranslations("validation");
-  const parsed = makeUpdateGoodMatchReportMailSchema(t).safeParse(input);
-  if (!parsed.success) {
-    return { success: false, error: ts("backgroundMatch.errors.invalidInput") };
-  }
-
-  const result = await updateGoodMatchReportMail({ enabled: parsed.data.enabled });
-  return notificationSettingOutcome(result, ts, "backgroundMatch", [MINA_SIDOR_HREF.notiser]);
-}
-
-/**
- * #1665 — whether the report lists the top matches, with title and employer. Switching it on is consent, switching it
- * off withdraws it; the Domain stamps both. Its failures read as the background-match copy, which names no purpose.
- */
-export async function updateTopMatchReportMailAction(
-  input: UpdateTopMatchReportMailInput
-): Promise<ActionResult> {
-  const ts = await getTranslations("settings");
-  const t = await getTranslations("validation");
-  const parsed = makeUpdateTopMatchReportMailSchema(t).safeParse(input);
-  if (!parsed.success) {
-    return { success: false, error: ts("backgroundMatch.errors.invalidInput") };
-  }
-
-  const result = await updateTopMatchReportMail({ enabled: parsed.data.enabled });
-  return notificationSettingOutcome(result, ts, "backgroundMatch", [MINA_SIDOR_HREF.notiser]);
-}
-
-/** ADR 0164 (#2107) — the Toppmatch mail on or off. Carries only `{ enabled }`. */
-export async function updateTopMatchMailAction(
-  input: UpdateTopMatchMailInput
-): Promise<ActionResult> {
-  const ts = await getTranslations("settings");
-  const t = await getTranslations("validation");
-  const parsed = makeUpdateTopMatchMailSchema(t).safeParse(input);
-  if (!parsed.success) {
-    return { success: false, error: ts("backgroundMatch.errors.invalidInput") };
-  }
-
-  const result = await updateTopMatchMail({ enabled: parsed.data.enabled });
-  return notificationSettingOutcome(result, ts, "backgroundMatch", [MINA_SIDOR_HREF.notiser]);
-}
-
-/** ADR 0164 (#2107) — the summary mail on or off. Carries only `{ enabled }`. */
-export async function updateMatchSummaryMailAction(
-  input: UpdateMatchSummaryMailInput
-): Promise<ActionResult> {
-  const ts = await getTranslations("settings");
-  const t = await getTranslations("validation");
-  const parsed = makeUpdateMatchSummaryMailSchema(t).safeParse(input);
-  if (!parsed.success) {
-    return { success: false, error: ts("backgroundMatch.errors.invalidInput") };
-  }
-
-  const result = await updateMatchSummaryMail({ enabled: parsed.data.enabled });
-  return notificationSettingOutcome(result, ts, "backgroundMatch", [MINA_SIDOR_HREF.notiser]);
-}
-
-/** #1665 — the periodic report on or off. Off also withdraws the consents of rows 8 and 22. Carries only `{ enabled }`. */
-export async function updatePeriodicReportMailAction(
-  input: UpdatePeriodicReportMailInput
-): Promise<ActionResult> {
-  const ts = await getTranslations("settings");
-  const t = await getTranslations("validation");
-  const parsed = makeUpdatePeriodicReportMailSchema(t).safeParse(input);
-  if (!parsed.success) {
-    return { success: false, error: ts("backgroundMatch.errors.invalidInput") };
-  }
-
-  const result = await updatePeriodicReportMail({ enabled: parsed.data.enabled });
-  return notificationSettingOutcome(result, ts, "backgroundMatch", [MINA_SIDOR_HREF.notiser]);
+  const result = await updateMailChoices(parsed.data);
+  return notificationSettingOutcome(result, ts, "mailChoices", [MINA_SIDOR_HREF.notiser, MINA_SIDOR_HREF.matchning]);
 }
 
 /**
@@ -343,11 +184,11 @@ export async function updateNotificationFeedFollowedAdsAction(
   const t = await getTranslations("validation");
   const parsed = makeUpdateNotificationFeedFollowedAdsSchema(t).safeParse(input);
   if (!parsed.success) {
-    return { success: false, error: ts("followedCompanyNotifications.errors.invalidInput") };
+    return { success: false, error: ts("backgroundMatch.errors.invalidInput") };
   }
 
   const result = await updateNotificationFeedFollowedAds({ enabled: parsed.data.enabled });
-  return notificationSettingOutcome(result, ts, "followedCompanyNotifications", []);
+  return notificationSettingOutcome(result, ts, "backgroundMatch", []);
 }
 
 /**
@@ -371,14 +212,13 @@ export async function updateNotificationFeedCriterionAdsAction(
 /**
  * `revalidate`: the pages that render the saved value. Row 7 renders on Matchning and decides what the e-mail page
  * shows; the bell's three switches render in the shell's bell, which reads the feed again itself, so they name none.
- * `watchConsentYes`: a yes to row 8 or 22, the one write that is refused because of another switch.
+ * A conflict is a match mail turned on from a page that showed the watch as on after it was turned off elsewhere.
  */
 function notificationSettingOutcome(
   result: NotificationSettingResult,
   ts: Awaited<ReturnType<typeof getTranslations<"settings">>>,
-  copy: "backgroundMatch" | "followedCompanyNotifications" | "criterionAdMailConsent" | "notificationMailConsent",
-  revalidate: ReadonlyArray<string>,
-  watchConsentYes = false
+  copy: "backgroundMatch" | "mailChoices",
+  revalidate: ReadonlyArray<string>
 ): ActionResult {
   switch (result.kind) {
     case "ok":
@@ -389,13 +229,9 @@ function notificationSettingOutcome(
     case "rateLimited":
       return { success: false, error: ts(`${copy}.errors.tooManyAttempts`) };
     case "conflict":
-      // The page is out of date: read again, it shows the switch that is off, which "try again" alone never would.
+      // The page is out of date: read again, it shows the text that covers the watch, under which a new yes counts.
       for (const path of revalidate) revalidatePath(path);
-      // The answer does not say which switch, and the one it was about may be on again: the card names what the page
-      // read again shows.
-      return watchConsentYes
-        ? { success: false, error: ts("notices.notSaved"), conflict: true }
-        : { success: false, error: ts(`${copy}.errors.saveFailed`) };
+      return { success: false, error: ts("mailChoices.errors.watchIsOff"), conflict: true };
     default:
       return { success: false, error: ts(`${copy}.errors.saveFailed`) };
   }

@@ -39,13 +39,6 @@ public sealed class PeriodicReportConsentRecheckTests(WorkerTestFixture fixture)
         SoftDelete,
     }
 
-    public enum MatchMailStop
-    {
-        MailConsentWithdrawn,
-        StrongMatchesOff,
-        ReportOff,
-    }
-
     private readonly WorkerTestFixture _fixture = fixture;
 
     private static readonly DateTimeOffset Now = PeriodicReportRig.MondayNight;
@@ -118,7 +111,7 @@ public sealed class PeriodicReportConsentRecheckTests(WorkerTestFixture fixture)
         var pair = new FirstOfThePair(a, b, other => EndConsent(
             other.UserId,
             end,
-            seeker => seeker.UpdateFollowedCompanyNotificationConsent(enabled: false, new FixedClock(Now))));
+            seeker => seeker.SetMail(MailChoice.FollowedCompany, on: false, new FixedClock(Now))));
         var emailSender = Substitute.For<IEmailSender>();
         emailSender.SendPeriodicReportEmailAsync(
                 Arg.Any<string>(), Arg.Any<PeriodicReportEmail>(), Arg.Any<CancellationToken>())
@@ -167,7 +160,7 @@ public sealed class PeriodicReportConsentRecheckTests(WorkerTestFixture fixture)
         var pair = new FirstOfThePair(a, b, other => EndConsent(
             other.UserId,
             ConsentEnd.Withdrawal,
-            seeker => seeker.UpdateFollowedCompanyNotificationConsent(enabled: false, new FixedClock(Now))));
+            seeker => seeker.SetMail(MailChoice.FollowedCompany, on: false, new FixedClock(Now))));
         RecordingProfileBuilder? profileBuilder = null;
         var emailSender = Substitute.For<IEmailSender>();
 
@@ -208,9 +201,9 @@ public sealed class PeriodicReportConsentRecheckTests(WorkerTestFixture fixture)
                 {
                     EndConsent(userId, ConsentEnd.Withdrawal, s =>
                     {
-                        s.UpdateFollowedCompanyNotificationConsent(enabled: false, new FixedClock(Now));
+                        s.SetMail(MailChoice.FollowedCompany, on: false, new FixedClock(Now));
                         if (givenAgain)
-                            s.UpdateFollowedCompanyNotificationConsent(enabled: true, new FixedClock(Now));
+                            s.SetMail(MailChoice.FollowedCompany, on: true, new FixedClock(Now));
                     });
                 }
             }),
@@ -227,16 +220,15 @@ public sealed class PeriodicReportConsentRecheckTests(WorkerTestFixture fixture)
             .ShouldBe(Now, "the act during the run is stored");
     }
 
-    // ADR 0164 (#2107), #2413 (T2) — the check before the claim is the mail gate, so a withdrawal of the e-mail consent or
-    // a pause of the report or of the grade committed after the recipients are read stops that user, while the match consent stays standing.
+    // ADR 0217 — the check before the claim is the mail's own gate with its stamp, so a mail turned off, or off and on
+    // again, after the recipients are read stops that user, while the watch stays standing.
     [Theory]
-    [InlineData(MatchMailStop.MailConsentWithdrawn, NotifiableMatchGrade.Strong)]
-    [InlineData(MatchMailStop.MailConsentWithdrawn, NotifiableMatchGrade.Good)]
-    [InlineData(MatchMailStop.StrongMatchesOff, NotifiableMatchGrade.Strong)]
-    [InlineData(MatchMailStop.ReportOff, NotifiableMatchGrade.Strong)]
-    [InlineData(MatchMailStop.ReportOff, NotifiableMatchGrade.Good)]
-    public async Task RunAsync_Matches_WhenAStopCommitsAfterTheRecipientsAreRead_ThatUserIsNeitherClaimedNorEmailed(
-        MatchMailStop stop, NotifiableMatchGrade grade)
+    [InlineData(NotifiableMatchGrade.Strong, false)]
+    [InlineData(NotifiableMatchGrade.Strong, true)]
+    [InlineData(NotifiableMatchGrade.Good, false)]
+    [InlineData(NotifiableMatchGrade.Good, true)]
+    public async Task RunAsync_Matches_WhenTheirMailIsTurnedOffAfterTheRecipientsAreRead_ThatUserIsNeitherClaimedNorEmailed(
+        NotifiableMatchGrade grade, bool onAgain)
     {
         var ct = TestContext.Current.CancellationToken;
         var adId = await SeedActiveAdAsync(ct);
@@ -245,16 +237,7 @@ public sealed class PeriodicReportConsentRecheckTests(WorkerTestFixture fixture)
         await SeedPendingMatchAsync(a.UserId, adId, grade, ct);
         await SeedPendingMatchAsync(b.UserId, adId, grade, ct);
 
-        var pair = new FirstOfThePair(a, b, other => StopMail(other.UserId, seeker =>
-        {
-            var clock = new FixedClock(Now);
-            if (stop == MatchMailStop.MailConsentWithdrawn)
-                seeker.UpdateNotificationMailConsent(enabled: false, clock);
-            else if (stop == MatchMailStop.StrongMatchesOff)
-                seeker.SetMatchSummaryMail(on: false, clock);
-            else
-                seeker.SetPeriodicReportMail(on: false, clock);
-        }));
+        var pair = new FirstOfThePair(a, b, other => ChangeMail(other.UserId, MailOf(grade), onAgain));
         var emailSender = Substitute.For<IEmailSender>();
         emailSender.SendPeriodicReportEmailAsync(
                 Arg.Any<string>(), Arg.Any<PeriodicReportEmail>(), Arg.Any<CancellationToken>())
@@ -275,23 +258,21 @@ public sealed class PeriodicReportConsentRecheckTests(WorkerTestFixture fixture)
         (await MatchStatusAsync(other.UserId, adId, ct)).ShouldBe(NotificationStatus.Pending);
 
         var stored = await ReadSeekerIgnoringTheQueryFilterAsync(other.UserId, ct);
-        (stop switch
-        {
-            MatchMailStop.MailConsentWithdrawn => stored.Preferences.NotificationMailConsentWithdrawnAt,
-            MatchMailStop.StrongMatchesOff => stored.Preferences.MatchSummaryMailOffAt,
-            _ => stored.Preferences.PeriodicReportMailOffAt,
-        }).ShouldBe(Now);
-        stored.Preferences.BackgroundMatchNotificationsEnabled.ShouldBeTrue();
-        stored.Preferences.NotificationConsentWithdrawnAt.ShouldBeNull();
+        stored.Preferences.Mail(MailOf(grade)).ShouldBe(onAgain
+            ? (true, Now.AddSeconds(1), null)
+            : (false, Now.AddDays(-1), Now));
+        NotificationConsent.BackgroundMatch.IsSatisfiedBy(stored).ShouldBeTrue();
     }
 
-    // #1665: the choice of Good matches has a gate of its own. Turned off, or off and on again, after the recipients are
-    // read, it takes the Good row out of that mail and leaves it Pending; the Strong one still goes.
+    // #1665: each grade has a gate of its own. Turned off, or off and on again, after the recipients are read, it takes that
+    // grade's row out of the mail and leaves it Pending; the other one still goes.
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task RunAsync_Matches_WhenTheChoiceOfGoodMatchesChangesAfterTheRecipientsAreRead_OnlyTheStrongOneIsMailed(
-        bool onAgain)
+    [InlineData(NotifiableMatchGrade.Good, false)]
+    [InlineData(NotifiableMatchGrade.Good, true)]
+    [InlineData(NotifiableMatchGrade.Strong, false)]
+    [InlineData(NotifiableMatchGrade.Strong, true)]
+    public async Task RunAsync_Matches_WhenOneGradesChoiceChangesAfterTheRecipientsAreRead_OnlyTheOtherGradeIsMailed(
+        NotifiableMatchGrade changed, bool onAgain)
     {
         var ct = TestContext.Current.CancellationToken;
         var strong = await SeedActiveAdAsync(ct);
@@ -304,12 +285,7 @@ public sealed class PeriodicReportConsentRecheckTests(WorkerTestFixture fixture)
             await SeedPendingMatchAsync(seeker.UserId, good, NotifiableMatchGrade.Good, ct);
         }
 
-        var pair = new FirstOfThePair(a, b, other => StopMail(other.UserId, seeker =>
-        {
-            seeker.UpdateGoodMatchReportMail(enabled: false, new FixedClock(Now));
-            if (onAgain)
-                seeker.UpdateGoodMatchReportMail(enabled: true, new FixedClock(Now.AddSeconds(1)));
-        }));
+        var pair = new FirstOfThePair(a, b, other => ChangeMail(other.UserId, MailOf(changed), onAgain));
         var emailSender = Substitute.For<IEmailSender>();
         emailSender.SendPeriodicReportEmailAsync(
                 Arg.Any<string>(), Arg.Any<PeriodicReportEmail>(), Arg.Any<CancellationToken>())
@@ -322,78 +298,15 @@ public sealed class PeriodicReportConsentRecheckTests(WorkerTestFixture fixture)
         await RunJobAsync(emailSender, profileBuilder: null, ct);
 
         var (first, other) = pair.Resolved();
-        PeriodicReportRig.ReportsTo(emailSender, first.Email).ShouldHaveSingleItem()
-            .Matches.ShouldNotBeNull().Good.ShouldNotBeNull();
+        var whole = PeriodicReportRig.ReportsTo(emailSender, first.Email).ShouldHaveSingleItem().Matches.ShouldNotBeNull();
+        whole.Strong.ShouldNotBeNull();
+        whole.Good.ShouldNotBeNull();
         var mailed = PeriodicReportRig.ReportsTo(emailSender, other.Email).ShouldHaveSingleItem().Matches.ShouldNotBeNull();
-        mailed.Strong.ShouldNotBeNull();
-        mailed.Good.ShouldBeNull();
-        (await MatchStatusAsync(other.UserId, strong, ct)).ShouldBe(NotificationStatus.Sent);
-        (await MatchStatusAsync(other.UserId, good, ct)).ShouldBe(NotificationStatus.Pending);
-    }
-
-    [Fact]
-    public async Task RunAsync_FollowedCompanies_WhenTheMailConsentIsWithdrawnAfterTheRecipientsAreRead_ThatUserIsNeitherClaimedNorEmailed()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        var a = await SeedSeekerAsync(matchConsent: false, followConsent: true, ct);
-        var b = await SeedSeekerAsync(matchConsent: false, followConsent: true, ct);
-        var hitA = await SeedFollowHitAsync(a.UserId, onlyMatched: false, ct);
-        var hitB = await SeedFollowHitAsync(b.UserId, onlyMatched: false, ct);
-
-        var pair = new FirstOfThePair(a, b, other => StopMail(
-            other.UserId, seeker => seeker.UpdateNotificationMailConsent(enabled: false, new FixedClock(Now))));
-        var emailSender = Substitute.For<IEmailSender>();
-        emailSender.SendPeriodicReportEmailAsync(
-                Arg.Any<string>(), Arg.Any<PeriodicReportEmail>(), Arg.Any<CancellationToken>())
-            .Returns(ci =>
-            {
-                pair.Reached(ci.ArgAt<string>(0));
-                return Task.CompletedTask;
-            });
-
-        await RunJobAsync(emailSender, profileBuilder: null, ct);
-
-        var (first, other) = pair.Resolved();
-        await emailSender.Received(1).SendPeriodicReportEmailAsync(
-            first.Email, Arg.Any<PeriodicReportEmail>(), Arg.Any<CancellationToken>());
-        await emailSender.DidNotReceive().SendPeriodicReportEmailAsync(
-            other.Email, Arg.Any<PeriodicReportEmail>(), Arg.Any<CancellationToken>());
-        (await HitStatusAsync(first == a ? hitA : hitB, ct)).ShouldBe(FollowedCompanyAdHitStatus.Sent);
-        (await HitStatusAsync(other == a ? hitA : hitB, ct)).ShouldBe(FollowedCompanyAdHitStatus.Pending);
-
-        var stored = await ReadSeekerIgnoringTheQueryFilterAsync(other.UserId, ct);
-        stored.Preferences.NotificationMailConsentWithdrawnAt.ShouldBe(Now);
-        stored.Preferences.FollowedCompanyNotificationsEnabled.ShouldBeFalse();
-        stored.Preferences.FollowedCompanyNotificationConsentWithdrawnAt.ShouldBe(Now);
-    }
-
-    // The profile is CV-derived, so the follow mail gate is read again before it is built, and a withdrawal of the
-    // e-mail consent committed after the recipients are read stops the build.
-    [Fact]
-    public async Task RunAsync_FollowedCompanies_WhenTheMailConsentIsWithdrawnAfterTheRecipientsAreRead_ThatUsersProfileIsNeverBuilt()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        var a = await SeedSeekerAsync(matchConsent: false, followConsent: true, ct);
-        var b = await SeedSeekerAsync(matchConsent: false, followConsent: true, ct);
-        var hitA = await SeedFollowHitAsync(a.UserId, onlyMatched: true, ct);
-        var hitB = await SeedFollowHitAsync(b.UserId, onlyMatched: true, ct);
-
-        var pair = new FirstOfThePair(a, b, other => StopMail(
-            other.UserId, seeker => seeker.UpdateNotificationMailConsent(enabled: false, new FixedClock(Now))));
-        RecordingProfileBuilder? profileBuilder = null;
-        var emailSender = Substitute.For<IEmailSender>();
-
-        await RunJobAsync(
-            emailSender,
-            real => profileBuilder = new RecordingProfileBuilder(real, pair.Reached),
-            ct);
-
-        var (first, other) = pair.Resolved();
-        profileBuilder.ShouldNotBeNull();
-        profileBuilder.BuiltFor.Where(id => id == a.UserId || id == b.UserId).ShouldBe([first.UserId]);
-        await emailSender.DidNotReceive().SendPeriodicReportEmailAsync(
-            other.Email, Arg.Any<PeriodicReportEmail>(), Arg.Any<CancellationToken>());
-        (await HitStatusAsync(other == a ? hitA : hitB, ct)).ShouldBe(FollowedCompanyAdHitStatus.Pending);
+        var goodChanged = changed == NotifiableMatchGrade.Good;
+        (mailed.Strong is not null).ShouldBe(goodChanged);
+        (mailed.Good is not null).ShouldBe(!goodChanged);
+        (await MatchStatusAsync(other.UserId, goodChanged ? strong : good, ct)).ShouldBe(NotificationStatus.Sent);
+        (await MatchStatusAsync(other.UserId, goodChanged ? good : strong, ct)).ShouldBe(NotificationStatus.Pending);
     }
 
     // Each section has its own consent (ADR 0211): one that ends stops its own section and never the other one.
@@ -417,7 +330,7 @@ public sealed class PeriodicReportConsentRecheckTests(WorkerTestFixture fixture)
             if (matchConsentEnds)
                 seeker.UpdateNotificationConsent(enabled: false, new FixedClock(Now));
             else
-                seeker.UpdateFollowedCompanyNotificationConsent(enabled: false, new FixedClock(Now));
+                seeker.SetMail(MailChoice.FollowedCompany, on: false, new FixedClock(Now));
         }));
         var emailSender = Substitute.For<IEmailSender>();
         emailSender.SendPeriodicReportEmailAsync(
@@ -525,16 +438,16 @@ public sealed class PeriodicReportConsentRecheckTests(WorkerTestFixture fixture)
         db.SaveChanges();
     }
 
-    // A pause or an e-mail consent withdrawal by the aggregate's own method, in a context of its own. Synchronous for the
-    // same reason as EndConsent.
-    private void StopMail(Guid userId, Action<JobSeeker> stop)
-    {
-        using var scope = _fixture.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        var seeker = db.JobSeekers.Single(js => js.UserId == userId);
-        stop(seeker);
-        db.SaveChanges();
-    }
+    private void ChangeMail(Guid userId, MailChoice mail, bool onAgain) =>
+        EndConsent(userId, ConsentEnd.Withdrawal, seeker =>
+        {
+            seeker.SetMail(mail, on: false, new FixedClock(Now));
+            if (onAgain)
+                seeker.SetMail(mail, on: true, new FixedClock(Now.AddSeconds(1)));
+        });
+
+    private static MailChoice MailOf(NotifiableMatchGrade grade) =>
+        grade == NotifiableMatchGrade.Strong ? MailChoice.StrongMatchInReport : MailChoice.GoodMatchInReport;
 
     // ─────────────────────────── Seeding + read-back ───────────────────────────
 
@@ -551,15 +464,16 @@ public sealed class PeriodicReportConsentRecheckTests(WorkerTestFixture fixture)
         (await userManager.CreateAsync(user)).Succeeded.ShouldBeTrue();
 
         var seeker = JobSeeker.Register(user.Id, TermsAcceptance.AcceptCurrent(clock), clock).Value;
+        // Before the rows, which are stored at Now: only what is stored after a mail was turned on is listed.
+        var chosen = new FixedClock(Now.AddDays(-1));
         if (matchConsent)
-            seeker.UpdateNotificationConsent(enabled: true, clock);
-        seeker.UpdateNotificationMailConsent(enabled: true, clock);
-        // Before the rows, which are stored at Now: only what is stored after the consent, or the choice, is listed.
-        if (followConsent)
-            seeker.UpdateFollowedCompanyNotificationConsent(enabled: true, new FixedClock(Now.AddDays(-1)))
+        {
+            seeker.TurnMailOn([MailChoice.StrongMatchInReport, MailChoice.GoodMatchInReport], grantsWatch: true, chosen)
                 .IsSuccess.ShouldBeTrue();
-        if (matchConsent)
-            seeker.UpdateGoodMatchReportMail(enabled: true, new FixedClock(Now.AddDays(-1)));
+        }
+
+        if (followConsent)
+            seeker.SetMail(MailChoice.FollowedCompany, on: true, chosen);
         db.JobSeekers.Add(seeker);
         await db.SaveChangesAsync(ct);
         return new Seeker(user.Id, email);

@@ -6,10 +6,10 @@ namespace Jobbliggaren.Architecture.Tests;
 
 /// <summary>
 /// #2402 (security-auditor V31, ADR 0164 D1) — the bell's switch for the whole bell and its grade floor are the bell's
-/// own, and the mail's pauses are the mail's own, in both directions. Which files may name each key is pinned, so a
+/// own, and the mails' choices are the mails' own, in both directions. Which files may name each key is pinned, so a
 /// mail gate, a scan, Översikt's counts, <c>/matchningar</c>, <c>/foretag/bevakade/nya</c>, <c>NewMatchSet</c> or
 /// <c>NewHits</c> cannot start reading a bell switch without this test going red, and the bell's gate cannot start
-/// reading a mail pause. A source scan over <c>src/</c>, comments stripped and the migrations' model snapshots left out,
+/// reading a mail choice. A source scan over <c>src/</c>, comments stripped and the migrations' model snapshots left out,
 /// in the form of <c>NotificationFeedFlagWriterGuardTests</c>.
 /// </summary>
 public sealed class NotificationFeedSwitchKeyGuardTests
@@ -59,20 +59,23 @@ public sealed class NotificationFeedSwitchKeyGuardTests
             .ShouldBeEmpty();
     }
 
-    // The other direction: the bell's gate names no mail pause and not the e-mail consent (#2413), and the mail's gate
-    // names no bell key.
+    // The other direction: the bell's gate names no mail choice (ADR 0217), and the mail's gate names no bell key.
     [Fact]
     public void Neither_gate_names_the_other_ones_keys()
     {
         var bellGate = Code(Domain + "NotificationFeedGate.cs");
-        Regex.IsMatch(bellGate, @"\b(TopMatchMailOffAt|MatchSummaryMailOffAt|PeriodicReportMailOffAt|NotificationMailConsent\w*)\b").ShouldBeFalse();
-        Regex.IsMatch(bellGate, @"\bNotificationConsent\.NotificationMail\b").ShouldBeFalse();
+        Regex.IsMatch(bellGate, MailKey).ShouldBeFalse();
+        Regex.IsMatch(bellGate, @"\bNotificationConsent\.(FollowedCompany|CriterionAdMail)\b|\bNotificationMail\.").ShouldBeFalse();
         Regex.IsMatch(bellGate, @"\bNotificationFeed\w*OffAt\b").ShouldBeTrue("positive control: the gate names its own keys");
 
         var mailGate = Code(Domain + "NotificationMail.cs");
         Regex.IsMatch(mailGate, @"\bNotificationFeed\w*OffAt\b").ShouldBeFalse();
-        Regex.IsMatch(mailGate, @"\b(TopMatchMailOffAt|MatchSummaryMailOffAt|PeriodicReportMailOffAt)\b").ShouldBeTrue("positive control: the gate names its own keys");
+        Regex.IsMatch(mailGate, MailKey).ShouldBeTrue("positive control: the gate names its own keys");
     }
+
+    private const string MailKey =
+        @"\b((TopMatch|TopMatchReport|StrongMatchReport|GoodMatchReport)Mail(Enabled|At|WithdrawnAt)"
+        + @"|FollowedCompanyNotification\w+|CriterionAdMailConsent\w+)\b";
 
     private static string Code(string relativePath)
     {

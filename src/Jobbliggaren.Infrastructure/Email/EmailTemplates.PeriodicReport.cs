@@ -172,12 +172,12 @@ internal static partial class EmailTemplates
     }
 
     /// <summary>
-    /// The e-mail consent, the report and the switch of each part of this mail, and no other, so the reader knows which one to
+    /// The switch of each part of this mail, and the watch the matches need, and no other, so the reader knows which one to
     /// turn off. A name in quotation marks is a switch label on the settings page.
     /// </summary>
     private static string SwitchesThatAreOn(PeriodicReportEmail content)
     {
-        var switches = new List<string> { "e-postnotiser", "”Rapporten”" };
+        var switches = new List<string>();
         if (content.Matches is not null)
         {
             switches.Add("bevakning av nya annonser");
@@ -195,6 +195,8 @@ internal static partial class EmailTemplates
         if (content.CriterionAds is not null)
             switches.Add("”Branschbevakningar”");
 
-        return $"{string.Join(", ", switches.SkipLast(1))} och {switches[^1]}";
+        return switches.Count == 1
+            ? switches[0]
+            : $"{string.Join(", ", switches.SkipLast(1))} och {switches[^1]}";
     }
 }

@@ -269,13 +269,13 @@ public class JobSeekerTopMatchReportMailTests
     private static void SetEveryOther(JobSeeker seeker, bool on, IDateTimeProvider clock)
     {
         seeker.UpdateNotificationConsent(on, clock);
-        seeker.UpdateFollowedCompanyNotificationConsent(on, clock);
-        seeker.UpdateCriterionAdMailConsent(on, clock);
         seeker.UpdateNotificationMailConsent(on, clock);
+        seeker.SetPeriodicReportMail(on, clock);
+        seeker.UpdateFollowedCompanyNotificationConsent(on, clock).IsSuccess.ShouldBeTrue();
+        seeker.UpdateCriterionAdMailConsent(on, clock).IsSuccess.ShouldBeTrue();
         seeker.UpdateGoodMatchReportMail(on, clock);
         seeker.SetTopMatchMail(on, clock);
         seeker.SetMatchSummaryMail(on, clock);
-        seeker.SetPeriodicReportMail(on, clock);
         seeker.SetDigestCadence(on ? DigestCadence.Weekly : DigestCadence.Daily, clock).IsSuccess.ShouldBeTrue();
         seeker.SetNotificationFeed(on, clock);
         seeker.SetNotificationFeedMatches(on, clock);

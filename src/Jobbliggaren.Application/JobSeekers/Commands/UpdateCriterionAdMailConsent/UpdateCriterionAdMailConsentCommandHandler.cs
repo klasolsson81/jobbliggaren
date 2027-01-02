@@ -29,7 +29,9 @@ public sealed class UpdateCriterionAdMailConsentCommandHandler(
             return Result.Failure<Guid>(
                 DomainError.NotFound("JobSeeker", currentUser.UserId.Value));
 
-        jobSeeker.UpdateCriterionAdMailConsent(command.Enabled, clock);
+        var updated = jobSeeker.UpdateCriterionAdMailConsent(command.Enabled, clock);
+        if (updated.IsFailure)
+            return Result.Failure<Guid>(updated.Error);
 
         return Result.Success(jobSeeker.Id.Value);
     }

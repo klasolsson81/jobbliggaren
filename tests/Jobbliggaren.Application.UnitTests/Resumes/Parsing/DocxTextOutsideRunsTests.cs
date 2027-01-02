@@ -237,6 +237,6 @@ public class DocxTextOutsideRunsTests
             }
         }
 
-        return PdfPigOpenXmlCvTextExtractor.Extract(stream.ToArray(), CvFileKind.Docx, CancellationToken.None);
+        return DocxBothForms.Extract(stream.ToArray());
     }
 }

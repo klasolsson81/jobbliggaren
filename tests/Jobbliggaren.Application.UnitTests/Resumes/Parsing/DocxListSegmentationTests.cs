@@ -1111,9 +1111,8 @@ public class DocxListSegmentationTests
 
     private static ParsedResumeContent Read(string heading, string body)
     {
-        var extraction = PdfPigOpenXmlCvTextExtractor.Extract(
-            DocxStoryFixture.Build(string.Concat($"Anna Andersson|{heading}|{body}".Split('|').Select(Paragraph))),
-            CvFileKind.Docx, CancellationToken.None);
+        var extraction = DocxBothForms.Extract(
+            DocxStoryFixture.Build(string.Concat($"Anna Andersson|{heading}|{body}".Split('|').Select(Paragraph))));
 
         return new HeadingDrivenResumeSegmenter(CvParsingLexiconLoader.Load(), CvParsingLexiconFixture.Places())
             .Segment(extraction.RawText, extraction.Provenance).Content;

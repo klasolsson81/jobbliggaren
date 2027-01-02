@@ -253,7 +253,7 @@ public class DocxWordShapesTests
     }
 
     private static CvExtractionResult Extract(string bodyXml, params (string Story, string PartXml)[] parts) =>
-        PdfPigOpenXmlCvTextExtractor.Extract(DocxStoryFixture.Build(bodyXml, parts), CvFileKind.Docx, CancellationToken.None);
+        DocxBothForms.Extract(DocxStoryFixture.Build(bodyXml, parts));
 
     private static int FlagCount(CvExtractionResult result) =>
         PersonnummerScanner.Scan(PersonnummerTextNormalizer.Normalize(

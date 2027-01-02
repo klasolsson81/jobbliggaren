@@ -118,7 +118,7 @@ describe("NotificationsSection — what the page says about matching", () => {
 
     await user.click(screen.getByRole("switch", { name: MAIL }));
 
-    await waitFor(() => expect(mailMock).toHaveBeenCalledWith({ enabled: false, textVersion: "2" }));
+    await waitFor(() => expect(mailMock).toHaveBeenCalledWith({ enabled: false, textVersion: "3" }));
     expect(screen.queryByRole("switch", { name: TOP })).not.toBeInTheDocument();
     expect(maybeWhereLine()).not.toBeInTheDocument();
     expect(consentMock).not.toHaveBeenCalled();

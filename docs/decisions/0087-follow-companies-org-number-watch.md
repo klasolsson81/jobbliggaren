@@ -985,3 +985,8 @@ tail the one-off `ApplyContactScrubBackfill` probe counts the name too, pinned b
 [ADR 0211](./0211-one-periodic-report-mail-per-recipient-and-period-replaces-the-digests-each-section-behind-its-own-consent-sent-in-the-night-and-paced.md) D4. `DigestDispatchJob` and the separate follow mail are gone. The follow ads are a section of one report mail, which shares
 its envelope and its saves with the match section. What D5 protects stays: its own consent, its own read of the hits, its own
 section type and its own gate check, so a withdrawal takes out this section and no other. D5-addendum-2's `SeenAt` rule stands.
+
+## Amendment 2026-12-27 (#1665) — D5: the consent's stamp moves with every new yes
+
+[ADR 0164](./0164-one-switch-pauses-every-notification-mail-and-one-switch-per-mail-type-pauses-that-mail-pauses-inside-the-consents-never-a-consent-or-a-withdrawal.md), Amendment 2026-12-27. `FollowedCompanyNotificationConsentAt` was set once and kept. It is now set at every change from off to on, since it is also the lower bound of what is mailed: only hits stored after it. The consent also ends
+when the e-mail consent or the report is turned off, and cannot be given while either is.

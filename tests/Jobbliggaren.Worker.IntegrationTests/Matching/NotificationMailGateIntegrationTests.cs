@@ -115,7 +115,8 @@ public sealed class NotificationMailGateIntegrationTests(WorkerTestFixture fixtu
         NotificationConsent.FollowedCompany.IsSatisfiedBy(stored).ShouldBeTrue();
     }
 
-    // #2413 (T3) — withdrawing the e-mail consent stops every mail and nothing else: the scan still writes the Top and
+    // #2413 (T3) — withdrawing the e-mail consent stops every mail, and ends the follow consent, which is to a mail
+    // (#1665). It touches nothing in the app: the scan still writes the Top and
     // Strong rows, because matching runs on the match consent, which the withdrawal leaves standing, and the bell still
     // lists them.
     [Fact]
@@ -143,7 +144,8 @@ public sealed class NotificationMailGateIntegrationTests(WorkerTestFixture fixtu
         var stored = (await ReadSeekerAsync(withdrawn)).Preferences;
         stored.NotificationMailConsentWithdrawnAt.ShouldNotBeNull();
         stored.BackgroundMatchNotificationsEnabled.ShouldBeTrue();
-        stored.FollowedCompanyNotificationsEnabled.ShouldBeTrue();
+        stored.FollowedCompanyNotificationsEnabled.ShouldBeFalse();
+        stored.FollowedCompanyNotificationConsentWithdrawnAt.ShouldBe(stored.NotificationMailConsentWithdrawnAt);
 
         var bell = await BellAsync(withdrawn);
         bell.Items.Where(item => item.Kind == NotificationFeedSourceKind.Match).Select(item => item.JobAdId)
@@ -171,8 +173,10 @@ public sealed class NotificationMailGateIntegrationTests(WorkerTestFixture fixtu
         NotificationConsent.NotificationMail.IsSatisfiedBy(await ReadSeekerAsync(user)).ShouldBeTrue();
     }
 
+    // The match consent still stood, so its row is mailed. The follow consent ended with the e-mail consent and is not
+    // given again by it (#1665).
     [Fact]
-    public async Task MailConsentWithdrawn_ThenRegrantedAfterTheToppmatchWindow_MailsTheHeldSummaryAndFollowRows_NotTheToppmatch()
+    public async Task MailConsentWithdrawn_ThenRegrantedAfterTheToppmatchWindow_MailsTheHeldSummary_NotTheToppmatchOrTheFollowRow()
     {
         var at = Occurrence(new DateTimeOffset(2032, 6, 14, 10, 0, 0, TimeSpan.Zero));
         var user = await RegisterAsync(at, followConsent: true,
@@ -189,9 +193,9 @@ public sealed class NotificationMailGateIntegrationTests(WorkerTestFixture fixtu
         await RunMatchingAsync(later, afterLift);
         await RunReportAsync(later, afterLift);
 
-        MailsTo(afterLift, user).ShouldBe(new Mails(TopMatch: 0, Summary: 1, FollowedCompany: 1));
+        MailsTo(afterLift, user).ShouldBe(new Mails(TopMatch: 0, Summary: 1, FollowedCompany: 0));
         (await MatchAsync(user, ads.Strong)).NotificationStatus.ShouldBe(NotificationStatus.Sent);
-        (await HitStatusAsync(user, ads.FollowedCompany)).ShouldBe(FollowedCompanyAdHitStatus.Sent);
+        (await HitStatusAsync(user, ads.FollowedCompany)).ShouldBe(FollowedCompanyAdHitStatus.Pending);
         (await MatchAsync(user, ads.Top)).NotificationStatus.ShouldBe(NotificationStatus.Pending);
     }
 
@@ -323,9 +327,9 @@ public sealed class NotificationMailGateIntegrationTests(WorkerTestFixture fixtu
         preferences.IsSuccess.ShouldBeTrue();
         seeker.UpdateMatchPreferences(preferences.Value, clock);
         seeker.UpdateNotificationConsent(enabled: true, clock);
-        if (followConsent)
-            seeker.UpdateFollowedCompanyNotificationConsent(enabled: true, clock);
         seeker.UpdateNotificationMailConsent(enabled: true, clock);
+        if (followConsent)
+            seeker.UpdateFollowedCompanyNotificationConsent(enabled: true, clock).IsSuccess.ShouldBeTrue();
         switches?.Invoke(seeker, clock);
 
         var db = sp.GetRequiredService<AppDbContext>();

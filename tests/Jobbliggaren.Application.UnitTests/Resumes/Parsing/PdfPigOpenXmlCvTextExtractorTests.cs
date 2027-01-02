@@ -1650,7 +1650,7 @@ public class PdfPigOpenXmlCvTextExtractorTests
         "<a:graphic><a:graphicData uri=\"urn:example\">" + data + "</a:graphicData></a:graphic>";
 
     private static string ExtractXml(string body) =>
-        PdfPigOpenXmlCvTextExtractor.Extract(BuildMinimalOpcWithDocumentXml(DocumentXml(body)), CvFileKind.Docx, CancellationToken.None).RawText;
+        DocxBothForms.Extract(BuildMinimalOpcWithDocumentXml(DocumentXml(body))).RawText;
 
     private static readonly XNamespace WordMain = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 
@@ -1687,7 +1687,7 @@ public class PdfPigOpenXmlCvTextExtractorTests
             scanText, PersonnummerGapProfile.ExtractedDocumentText)).Count;
 
     private static CvExtractionResult ExtractStories(string bodyXml, params (string Story, string PartXml)[] parts) =>
-        PdfPigOpenXmlCvTextExtractor.Extract(DocxStoryFixture.Build(bodyXml, parts), CvFileKind.Docx, CancellationToken.None);
+        DocxBothForms.Extract(DocxStoryFixture.Build(bodyXml, parts));
 
     private static byte[] BuildDocxFromParagraphs(params Paragraph[] paragraphs)
     {

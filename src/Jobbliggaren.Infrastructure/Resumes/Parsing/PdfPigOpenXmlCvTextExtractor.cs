@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.IO.Compression;
 using System.Text;
 using System.Xml;
@@ -81,6 +82,24 @@ internal static class PdfPigOpenXmlCvTextExtractor
 
     private static CvExtractionResult ExtractPdf(ReadOnlyMemory<byte> file, CancellationToken cancellationToken)
     {
+        var started = Stopwatch.GetTimestamp();
+        // By itself, so that its document is closed before the earlier ones are read.
+        var (read, numbers, parts) = ExtractLastVersion(file, cancellationToken);
+        if (read.Status != CvExtractionStatus.Extracted || read.Unread.Any)
+            return read;
+
+        var earlier = PdfEarlierVersions.Read(file, parts, started, cancellationToken);
+        return read with
+        {
+            NumbersBesideText = string.Join('\n', new[] { numbers, earlier.Numbers }.Where(part => part.Length > 0)),
+            Unread = read.Unread with { HasOtherPart = earlier.HasUnreadPart },
+        };
+    }
+
+    // Numbers are those it holds beside its text, as the result has them.
+    private static (CvExtractionResult Read, string Numbers, IReadOnlyList<PdfUnreadPages.PageParts> Parts) ExtractLastVersion(
+        ReadOnlyMemory<byte> file, CancellationToken cancellationToken)
+    {
         try
         {
             using var document = PdfDocument.Open(file.ToArray());
@@ -92,7 +111,7 @@ internal static class PdfPigOpenXmlCvTextExtractor
             // #2538: a CV over a bound is refused whole. Reading the first part of it would show the user
             // half a CV as if it were all of it.
             if (document.NumberOfPages > MaxPages)
-                return TooManyPages();
+                return (TooManyPages(), string.Empty, []);
 
             // #2353 D4: the physical lines of every appended page, in the order of its text. Wraps
             // are joined only when every appended page was measured whole.
@@ -118,7 +137,7 @@ internal static class PdfPigOpenXmlCvTextExtractor
                 if (!string.IsNullOrEmpty(pageText))
                 {
                     if (pageText.Length >= MaxOutputChars - stream.Length)
-                        return TooDemanding();
+                        return (TooDemanding(), string.Empty, []);
 
                     var lines = TryMeasure(page, pageText);
                     stream.Append(pageText).Append('\n');
@@ -134,13 +153,14 @@ internal static class PdfPigOpenXmlCvTextExtractor
             for (var i = 0; i < annotated.Count; i++)
                 parts[i] = parts[i].With(beside.ReadAnnotations(annotated[i]));
             beside.ReadDocument();
+            var unreadPages = PdfUnreadPages.Of(parts);
 
             var text = Normalize(stream.ToString());
 
             if (text.Length == 0)
             {
                 // Pages existed but yielded no text layer ⇒ almost certainly scanned.
-                return new CvExtractionResult(
+                return (new CvExtractionResult(
                     string.Empty,
                     document.NumberOfPages > 0
                         ? CvExtractionStatus.NoTextLayer
@@ -149,7 +169,7 @@ internal static class PdfPigOpenXmlCvTextExtractor
                     RevisionText: beside.ShownNumbers)
                 {
                     NumbersBesideText = beside.Numbers,
-                };
+                }, beside.Numbers, parts);
             }
 
             var joined = measuredWhole ? TryJoinWraps(text, streamLines) : null;
@@ -162,7 +182,7 @@ internal static class PdfPigOpenXmlCvTextExtractor
             var read = ReadInPageOrder(pages, measuredWhole, inStreamOrder, beside.ShownNumbers) ?? inStreamOrder;
 
             // A stamp or a page number on a scan is not the CV's text. It is still scanned for a personnummer.
-            return PdfUnreadPages.AreAllThatShowSomething(parts)
+            return (PdfUnreadPages.AreAllThatShowSomething(parts)
                 ? read with
                 {
                     RawText = string.Empty,
@@ -174,8 +194,8 @@ internal static class PdfPigOpenXmlCvTextExtractor
                 : read with
                 {
                     NumbersBesideText = beside.Numbers,
-                    Unread = new UnreadParts(PdfUnreadPages.Of(parts), beside.HasOtherPart),
-                };
+                    Unread = new UnreadParts(unreadPages, beside.HasOtherPart),
+                }, beside.Numbers, parts);
         }
         catch (OperationCanceledException)
         {
@@ -187,7 +207,7 @@ internal static class PdfPigOpenXmlCvTextExtractor
         {
             // Encrypted/corrupt/malformed PDF — never surface the library exception or
             // any file content; route to manual fallback (OQ5).
-            return new CvExtractionResult(string.Empty, CvExtractionStatus.Empty, string.Empty, string.Empty);
+            return (new CvExtractionResult(string.Empty, CvExtractionStatus.Empty, string.Empty, string.Empty), string.Empty, []);
         }
     }
 
@@ -251,7 +271,7 @@ internal static class PdfPigOpenXmlCvTextExtractor
 
     // #2353 D4: the geometry is read beside the text. A page it cannot measure (or a failure inside
     // the pass) is null: that page keeps the stream's order and the document stays unjoined.
-    private static IReadOnlyList<PdfPageLines.PhysicalLine>? TryMeasure(UglyToad.PdfPig.Content.Page page, string pageText)
+    internal static IReadOnlyList<PdfPageLines.PhysicalLine>? TryMeasure(UglyToad.PdfPig.Content.Page page, string pageText)
     {
         try
         {
@@ -294,7 +314,7 @@ internal static class PdfPigOpenXmlCvTextExtractor
         return missing.ToString();
     }
 
-    private static PdfLineJoiner.Joined? TryJoinWraps(string text, List<PdfPageLines.PhysicalLine> lines)
+    internal static PdfLineJoiner.Joined? TryJoinWraps(string text, List<PdfPageLines.PhysicalLine> lines)
     {
         try
         {
@@ -321,13 +341,10 @@ internal static class PdfPigOpenXmlCvTextExtractor
 
     private static readonly Uri PackageRoot = new("/", UriKind.Relative);
 
-    private static readonly HashSet<string> MainPartRelationshipTypes = new(StringComparer.Ordinal)
-    {
-        "http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument",
-        "http://purl.oclc.org/ooxml/officeDocument/relationships/officeDocument",
-    };
+    private const string MainPartRelationshipType =
+        "http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument";
 
-    // #1810: the transitional relationship types of Word's stories outside the main one.
+    // #1810: the relationship types of Word's stories outside the main one.
     private static readonly HashSet<string> OtherStoryRelationshipTypes = new(StringComparer.Ordinal)
     {
         "http://schemas.openxmlformats.org/officeDocument/2006/relationships/header",
@@ -384,7 +401,7 @@ internal static class PdfPigOpenXmlCvTextExtractor
             var listItems = new DocxListItems();
             using (var partStream = entry.Open())
             using (var cappedStream = new ByteCappedReadStream(partStream, budget, MaxDecompressedMainPartBytes))
-            using (var reader = XmlReader.Create(cappedStream, HardenedXmlSettings()))
+            using (var reader = DocxXmlReader.Create(cappedStream, HardenedXmlSettings()))
             {
                 new StoryReader(mainStory, mainRevision, aside, listItems) { Unread = unread }.Read(reader, cancellationToken);
             }
@@ -440,14 +457,14 @@ internal static class PdfPigOpenXmlCvTextExtractor
 
         using var partStream = relationships.Open();
         using var cappedStream = new ByteCappedReadStream(partStream, new ByteBudget(MaxDecompressedDocumentBytes));
-        using var reader = XmlReader.Create(cappedStream, HardenedXmlSettings());
+        using var reader = DocxXmlReader.Create(cappedStream, HardenedXmlSettings());
         for (var scanned = 0; scanned < MaxRelationshipsScanned && reader.Read();)
         {
             if (!IsRelationship(reader))
                 continue;
 
             scanned++;
-            if (!MainPartRelationshipTypes.Contains(reader.GetAttribute("Type") ?? string.Empty)
+            if (DocxXmlReader.RelationshipType(reader) != MainPartRelationshipType
                 || reader.GetAttribute("TargetMode") == "External"
                 || reader.GetAttribute("Target") is not { Length: > 0 } target)
                 continue;
@@ -511,7 +528,7 @@ internal static class PdfPigOpenXmlCvTextExtractor
         {
             using var partStream = relationships.Open();
             using var cappedStream = new ByteCappedReadStream(partStream, budget);
-            using var reader = XmlReader.Create(cappedStream, HardenedXmlSettings());
+            using var reader = DocxXmlReader.Create(cappedStream, HardenedXmlSettings());
             var scanned = 0;
             while (reader.Read())
             {
@@ -525,7 +542,7 @@ internal static class PdfPigOpenXmlCvTextExtractor
                     break;
                 }
 
-                var type = reader.GetAttribute("Type") ?? string.Empty;
+                var type = DocxXmlReader.RelationshipType(reader);
                 package.HasUnreadPart |= stories.Count >= MaxOtherStories && OtherStoryRelationshipTypes.Contains(type);
                 if (holdNoDocument?.Contains(reader.GetAttribute("Id") ?? string.Empty) == true
                     && Target(package, partUri, reader) is { } withoutDocument)
@@ -573,7 +590,7 @@ internal static class PdfPigOpenXmlCvTextExtractor
         {
             using var partStream = part.Open();
             using var cappedStream = new ByteCappedReadStream(partStream, budget);
-            using var reader = XmlReader.Create(cappedStream, settings);
+            using var reader = DocxXmlReader.Create(cappedStream, settings);
             while (reader.Read())
             {
             }
@@ -627,7 +644,7 @@ internal static class PdfPigOpenXmlCvTextExtractor
                 package.PartsRead.Add(story.Entry);
                 using var partStream = story.Entry.Open();
                 using var cappedStream = new ByteCappedReadStream(partStream, budget);
-                using var reader = XmlReader.Create(cappedStream, HardenedXmlSettings());
+                using var reader = DocxXmlReader.Create(cappedStream, HardenedXmlSettings());
                 var unread = new DocxUnreadContent(countsPictures: false);
                 new StoryReader(builder, revision, aside) { Unread = unread }.Read(reader, cancellationToken);
                 package.HasUnreadPart |= unread.Any;
@@ -664,7 +681,7 @@ internal static class PdfPigOpenXmlCvTextExtractor
             {
                 using var partStream = drawing.Entry.Open();
                 using var cappedStream = new ByteCappedReadStream(partStream, budget);
-                using var reader = XmlReader.Create(cappedStream, HardenedXmlSettings());
+                using var reader = DocxXmlReader.Create(cappedStream, HardenedXmlSettings());
                 while (reader.Read())
                 {
                     cancellationToken.ThrowIfCancellationRequested();
@@ -686,7 +703,7 @@ internal static class PdfPigOpenXmlCvTextExtractor
         {
             using var partStream = styles.Entry.Open();
             using var cappedStream = new ByteCappedReadStream(partStream, budget);
-            using var reader = XmlReader.Create(cappedStream, HardenedXmlSettings());
+            using var reader = DocxXmlReader.Create(cappedStream, HardenedXmlSettings());
             return DocxListStyles.Read(reader, cancellationToken);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -777,7 +794,7 @@ internal static class PdfPigOpenXmlCvTextExtractor
 
     // Deterministic newline normalization (CRLF/CR → LF) and trimming. Preserves åäö
     // (UTF-8 strings from both libraries are already Unicode); no culture-dependent ops.
-    private static string Normalize(string text)
+    internal static string Normalize(string text)
     {
         if (string.IsNullOrEmpty(text))
             return string.Empty;

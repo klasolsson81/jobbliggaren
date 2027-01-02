@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.IO.Compression;
 using System.Runtime.CompilerServices;
 using System.Text;
@@ -178,6 +179,32 @@ public sealed class CvFileReaderTests : IDisposable
             CvExtractionStatus.TimedOut, CvLayoutMetrics.Failed(pdf.Length));
     }
 
+    // #2556: a quote that never closes, before a long text, in several parts. Its end is looked for once
+    // and not for every folder, so the file is read in the time production gives.
+    [Fact]
+    public async Task ReadAsync_LongFieldCodesWithAnOpenQuote_AreReadInTheTimeProductionGives()
+    {
+        const string Number = "7000000001";
+        var code = string.Concat(Enumerable.Repeat("/WebArchiveCopyPasteTempFiles/", 120_000));
+        using var reader = new CvFileReader(NullLogger<CvFileReader>.Instance);
+
+        var reading = await reader.ReadAsync(
+            Word(package =>
+            {
+                Part(package, "word/document.xml", Body("<w:p><w:r><w:t>Anna Andersson</w:t></w:r></w:p>"));
+                for (var i = 1; i <= 6; i++)
+                {
+                    Part(package, $"customXml/item{i}.xml",
+                        $"<w:instrText xmlns:w=\"{Wordprocessing}\">INCLUDEPICTURE \"{code} {Number}</w:instrText>");
+                }
+            }),
+            CvFileKind.Docx, Ct);
+
+        reading.Extraction.Status.ShouldBe(CvExtractionStatus.Extracted);
+        reading.Extraction.NumbersBesideText.ShouldBe(Number);
+        reading.Extraction.Unread.Any.ShouldBeFalse();
+    }
+
     // #2556: a segmenter that never answers, on one line of text, so that the segmenter is reached long before the
     // deadline. What the segmenter does with a text is no part of what the reader has read by then, so the file is
     // refused and not kept without its sections.
@@ -222,6 +249,95 @@ public sealed class CvFileReaderTests : IDisposable
         size.Characters.ShouldBeGreaterThan(190_000);
         size.Lines.ShouldBeGreaterThan(9_800);
         reading.Segmentation.ShouldNotBeNull().Content.Experience.ShouldNotBeEmpty();
+    }
+
+    // #2556: as many earlier versions as are read, of a CV with a photo and much that is drawn, in the time and memory
+    // production gives. The number stands in the first one only.
+    [Fact]
+    public async Task ReadAsync_APdfSavedManyTimes_IsReadInTheTimeProductionGives()
+    {
+        const string Number = "7000000001";
+        using var reader = new CvFileReader(NullLogger<CvFileReader>.Instance);
+
+        var reading = await reader.ReadAsync(SavedManyTimes(Number), CvFileKind.Pdf, Ct);
+
+        reading.Extraction.Status.ShouldBe(CvExtractionStatus.Extracted);
+        reading.Extraction.Unread.Any.ShouldBeFalse();
+        reading.Extraction.NumbersBesideText.ShouldBe(Number);
+        reading.Segmentation.ShouldNotBeNull().Content.Experience.ShouldNotBeEmpty();
+    }
+
+    private static byte[] SavedManyTimes(string number)
+    {
+        const int PhotoSide = 1_000, Shapes = 11_000;
+        var job = "(Kock, Exempelbolaget AB) Tj T* (2019 - 2024) Tj T* (Lagade mat) Tj T* ";
+        var cv = $"BT /F1 11 Tf 14 TL 40 780 Td (Anna Andersson) Tj T* (Arbetslivserfarenhet) Tj T* {string.Concat(Enumerable.Repeat(job, 16))}ET\n";
+        var shapes = string.Concat(Enumerable.Range(0, Shapes).Select(i => $"{i % 500} {i / 500} m {i % 500 + 3} {i / 500 + 3} l S\n"));
+        var photo = new byte[PhotoSide * PhotoSide * 3];
+        new Random(1).NextBytes(photo);
+
+        using var pdf = new MemoryStream();
+        pdf.Write(OnePage(cv.Replace("Anna Andersson", number, StringComparison.Ordinal)));
+        Save(pdf,
+            (6, $"/Type/XObject/Subtype/Image/Width {PhotoSide}/Height {PhotoSide}/ColorSpace/DeviceRGB/BitsPerComponent 8", photo),
+            (3, "/Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Resources<</Font<</F1 5 0 R>>/XObject<</I 6 0 R>>>>/Contents 4 0 R", null));
+        // The one without the photo and the one with it are the first two, and the last one is not an earlier version.
+        for (var version = 2; version <= PdfEarlierVersions.MaxVersions; version++)
+            Save(pdf, (4, "", Encoding.ASCII.GetBytes($"{cv}q 100 0 0 100 450 700 cm /I Do Q\n{shapes}")));
+        return pdf.ToArray();
+    }
+
+    // #2556: the last version is read first, and an earlier one that takes too long or too much memory is given up. The
+    // library cannot be stopped inside a page, and says nothing of the memory that ran out there.
+    [Theory]
+    [InlineData("memory")]
+    [InlineData("time")]
+    public async Task ReadAsync_APdfWithAnEarlierVersionOverALimitOfTheReader_IsReadAndNotKept(string limit)
+    {
+        using var reader = new CvFileReader(NullLogger<CvFileReader>.Instance);
+        using var pdf = new MemoryStream();
+        pdf.Write(OnePage(limit == "memory" ? OverTheHeapLimit() : "/A Do"));
+        // Each draws the next one a thousand times.
+        string Times(string next) => string.Concat(Enumerable.Repeat($"/{next} Do\n", 1_000));
+        const string Form = "/Type/XObject/Subtype/Form/BBox[0 0 595 842]/Resources<</XObject<</B 7 0 R/C 8 0 R/D 9 0 R>>>>";
+        Save(pdf,
+            (3, "/Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Resources<</Font<</F1 5 0 R>>/XObject<</A 6 0 R>>>>/Contents 4 0 R", null),
+            (6, Form, Encoding.ASCII.GetBytes(Times("B"))), (7, Form, Encoding.ASCII.GetBytes(Times("C"))),
+            (8, Form, Encoding.ASCII.GetBytes(Times("D"))), (9, Form, Encoding.ASCII.GetBytes("q Q")));
+        Save(pdf, (4, "", Encoding.ASCII.GetBytes("BT /F1 11 Tf 40 780 Td (Anna Andersson) Tj ET")));
+
+        var reading = await reader.ReadAsync(pdf.ToArray(), CvFileKind.Pdf, Ct);
+
+        reading.Extraction.Status.ShouldBe(CvExtractionStatus.Extracted);
+        reading.Extraction.RawText.ShouldBe("Anna Andersson");
+        reading.Extraction.Unread.HasOtherPart.ShouldBeTrue();
+        reading.Segmentation.ShouldNotBeNull();
+    }
+
+    // What a program adds to a file when it saves a change: the objects that changed, a table of them, and an end mark.
+    private static void Save(MemoryStream pdf, params (int Number, string Entries, byte[]? Stream)[] changed)
+    {
+        void Text(string text) => pdf.Write(Encoding.ASCII.GetBytes(text));
+        var end = Encoding.ASCII.GetString(pdf.GetBuffer(), (int)pdf.Length - 30, 30);
+        var previous = end[(end.IndexOf('\n', end.IndexOf("startxref", StringComparison.Ordinal)) + 1)..].Split('\n')[0];
+        var table = new StringBuilder("\nxref\n");
+        foreach (var (number, entries, stream) in changed)
+        {
+            Text("\n");
+            table.Append(CultureInfo.InvariantCulture, $"{number} 1\n{pdf.Position:D10} 00000 n \n");
+            Text($"{number} 0 obj\n<<{entries}{(stream is null ? "" : $"/Length {stream.Length}")}>>\n");
+            if (stream is not null)
+            {
+                Text("stream\n");
+                pdf.Write(stream);
+                Text("\nendstream\n");
+            }
+
+            Text("endobj");
+        }
+
+        var place = pdf.Position + 1;
+        Text($"{table}trailer<</Size 10/Root 1 0 R/Prev {previous}>>\nstartxref\n{place}\n%%EOF");
     }
 
     private static byte[] OfTheLargestCv(CvFileKind kind)

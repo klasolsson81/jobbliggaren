@@ -61,9 +61,13 @@ public partial class PeriodicReportJobTests
 
     // ---------- seeding ----------
 
+    /// <summary>
+    /// A recipient. The followed companies' consent was given <paramref name="followAge"/> ago, by default a month, so
+    /// before every row a test seeds. It cannot stand without the e-mail consent.
+    /// </summary>
     private async Task<Guid> SeekerAsync(
         DigestCadence? cadence = null, bool matching = true, bool follow = false, bool mail = true, bool good = false,
-        bool top = false)
+        bool top = false, TimeSpan? followAge = null)
     {
         var userId = Guid.NewGuid();
         // Who has chosen Good or Top matches did so before every row a test seeds, unless it says otherwise.
@@ -76,10 +80,11 @@ public partial class PeriodicReportJobTests
         seeker.SetDigestCadence(cadence ?? DigestCadence.Weekly, _clock).IsSuccess.ShouldBeTrue();
         if (matching)
             seeker.UpdateNotificationConsent(enabled: true, _clock);
-        if (follow)
-            seeker.UpdateFollowedCompanyNotificationConsent(enabled: true, _clock);
         if (mail)
             seeker.UpdateNotificationMailConsent(enabled: true, _clock);
+        if (follow)
+            seeker.UpdateFollowedCompanyNotificationConsent(enabled: true, new MutableClock(_clock.UtcNow - (followAge ?? Month)))
+                .IsSuccess.ShouldBeTrue();
         _db.JobSeekers.Add(seeker);
         await _db.SaveChangesAsync(Ct);
         return userId;
@@ -653,7 +658,7 @@ public partial class PeriodicReportJobTests
 
     // #1665: one switch stops every section, before the follow section reads the CV for a mail that is not sent.
     [Fact]
-    public async Task RunAsync_TheReportIsOff_SendsNoSection_AndBuildsNoProfile_AndSendsThemWhenItIsOnAgain()
+    public async Task RunAsync_TheReportIsOff_SendsNoSection_AndBuildsNoProfile_AndOnlyTheMatchesReturnWithIt()
     {
         var userId = await SeekerAsync(DigestCadence.Daily, follow: true, good: true);
         var strong = await MatchAsync(userId, await AdAsync("Stark"));
@@ -677,7 +682,8 @@ public partial class PeriodicReportJobTests
         var mail = _sent.ShouldHaveSingleItem().Mail;
         mail.Matches.ShouldNotBeNull().Strong.ShouldNotBeNull();
         mail.Matches.Good.ShouldNotBeNull();
-        mail.FollowedCompanies.ShouldNotBeNull();
+        mail.FollowedCompanies.ShouldBeNull("the consent to that mail was withdrawn with the report");
+        (await StatusAsync(hit)).ShouldBe(FollowedCompanyAdHitStatus.Pending);
     }
 
     // The profile is built from the CV, and an answer that holds every ad back leaves no row that says so.
@@ -791,6 +797,89 @@ public partial class PeriodicReportJobTests
         _sent.ShouldBeEmpty();
         (await StatusAsync(strong)).ShouldBe(NotificationStatus.Queued);
         (await StatusAsync(good)).ShouldBe(NotificationStatus.Queued);
+        (await StatusAsync(hit)).ShouldBe(FollowedCompanyAdHitStatus.Queued);
+    }
+
+    private Task FollowConsentAsync(Guid userId, bool on, TimeSpan age) =>
+        ChangeSeekerAsync(userId, seeker => seeker
+            .UpdateFollowedCompanyNotificationConsent(on, new MutableClock(_clock.UtcNow - age)).IsSuccess.ShouldBeTrue());
+
+    // #1665: only what is found after the yes, and the instant itself is not after it.
+    [Theory]
+    [InlineData(-1, false)]
+    [InlineData(0, false)]
+    [InlineData(1, true)]
+    public async Task RunAsync_AFollowedAdFoundAroundTheConsent_IsMailedOnlyWhenFoundAfterIt(int secondsAfter, bool mailed)
+    {
+        var consentAge = TimeSpan.FromHours(2);
+        var userId = await SeekerAsync(DigestCadence.Daily, matching: false, follow: true, followAge: consentAge);
+        var hit = await HitAsync(
+            userId, await AdAsync("Följd"), await WatchAsync(userId), age: consentAge - TimeSpan.FromSeconds(secondsAfter));
+
+        (await RunAsync()).ShouldBe(mailed ? 1 : 0);
+
+        (await StatusAsync(hit)).ShouldBe(mailed ? FollowedCompanyAdHitStatus.Sent : FollowedCompanyAdHitStatus.Pending);
+    }
+
+    // Off with its own switch, the report or the e-mail, then on again: the new yes starts from itself, and what is counted
+    // is counted from there.
+    [Theory]
+    [InlineData("its own switch")]
+    [InlineData("the report")]
+    [InlineData("the e-mail")]
+    public async Task RunAsync_FollowedCompaniesOffAndOnAgain_MailsNothingFoundBeforeTheNewConsent(string offWith)
+    {
+        var userId = await SeekerAsync(DigestCadence.Daily, matching: false, follow: true);
+        var watch = await WatchAsync(userId);
+        await HitAsync(userId, await AdAsync("Under första samtycket"), watch, age: TimeSpan.FromDays(6));
+        await ChangeSeekerAsync(userId, seeker =>
+        {
+            var off = new MutableClock(_clock.UtcNow - TimeSpan.FromDays(5));
+            var on = new MutableClock(_clock.UtcNow - TimeSpan.FromDays(4));
+            if (offWith == "its own switch") seeker.UpdateFollowedCompanyNotificationConsent(enabled: false, off);
+            if (offWith == "the report")
+            {
+                seeker.SetPeriodicReportMail(on: false, off);
+                seeker.SetPeriodicReportMail(on: true, on);
+            }
+
+            if (offWith == "the e-mail")
+            {
+                seeker.UpdateNotificationMailConsent(enabled: false, off);
+                seeker.UpdateNotificationMailConsent(enabled: true, on);
+            }
+        });
+        await HitAsync(userId, await AdAsync("Medan det var återkallat"), watch, age: TimeSpan.FromDays(3));
+        (await RunAsync()).ShouldBe(0, "neither switch gives the consent back");
+
+        await FollowConsentAsync(userId, on: true, TimeSpan.FromDays(2));
+        (await RunAsync()).ShouldBe(0);
+
+        await HitAsync(userId, await AdAsync("Efter det nya"), watch, age: TimeSpan.FromDays(1));
+        await RunAsync();
+        var section = _sent.ShouldHaveSingleItem().Mail.FollowedCompanies;
+        Titles(section).ShouldBe(["Efter det nya"]);
+        section!.Count.Total.ShouldBe(1);
+    }
+
+    // The rows were read and claimed under a consent that has ended, so a new one does not send them.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RunAsync_TheFollowConsentIsWithdrawnAfterTheClaim_NothingIsMailed_AlsoWhenGivenAgain(bool givenAgain)
+    {
+        var userId = await SeekerAsync(DigestCadence.Daily, matching: false, follow: true);
+        var hit = await HitAsync(userId, await AdAsync("Följd"), await WatchAsync(userId));
+        AfterTheClaimOf(userId, seeker =>
+        {
+            seeker.UpdateFollowedCompanyNotificationConsent(enabled: false, _clock);
+            if (givenAgain)
+                seeker.UpdateFollowedCompanyNotificationConsent(enabled: true, _clock).IsSuccess.ShouldBeTrue();
+        });
+
+        (await RunAsync()).ShouldBe(0);
+
+        _sent.ShouldBeEmpty();
         (await StatusAsync(hit)).ShouldBe(FollowedCompanyAdHitStatus.Queued);
     }
 

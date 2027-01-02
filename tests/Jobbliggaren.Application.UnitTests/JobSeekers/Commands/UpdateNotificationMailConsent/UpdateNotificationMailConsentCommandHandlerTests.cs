@@ -130,7 +130,7 @@ public class UpdateNotificationMailConsentCommandHandlerTests
     }
 
     // T5: the command writes the e-mail consent's triple and nothing else, with every other control the user owns
-    // moved off its default first.
+    // moved off its default first. The consents that end with it are off here and in the next test.
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -139,7 +139,8 @@ public class UpdateNotificationMailConsentCommandHandlerTests
         var db = TestAppDbContextFactory.Create();
         var seeker = await SeedSeekerAsync(db, _userId);
         seeker.UpdateNotificationConsent(enabled: true, ClockT0);
-        seeker.UpdateFollowedCompanyNotificationConsent(enabled: true, ClockT0);
+        seeker.UpdateNotificationMailConsent(enabled: true, ClockT0);
+        seeker.UpdateFollowedCompanyNotificationConsent(enabled: true, ClockT0).IsSuccess.ShouldBeTrue();
         seeker.UpdateFollowedCompanyNotificationConsent(enabled: false, ClockT1);
         seeker.UpdateNotificationMailConsent(enabled: !enabled, ClockT0);
         seeker.SetTopMatchMail(on: false, ClockT1);
@@ -158,10 +159,36 @@ public class UpdateNotificationMailConsentCommandHandlerTests
         after.ShouldBe(before with
         {
             NotificationMailConsentEnabled = enabled,
-            NotificationMailConsentAt = enabled ? ClockT2.UtcNow : ClockT0.UtcNow,
+            NotificationMailConsentAt = ClockT0.UtcNow,
             NotificationMailConsentWithdrawnAt = enabled ? null : ClockT2.UtcNow,
         });
         after.NotificationMailConsentCarriedOverAt.ShouldBeNull();
+    }
+
+    // #1665: one save withdraws the e-mail consent and the consents that stood, and the outcome names them for the audit row.
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public async Task Handle_Withdrawal_ReportsWhichConsentsItTookWithIt(bool followedCompany, bool criterionAd)
+    {
+        var db = TestAppDbContextFactory.Create();
+        var seeker = await SeedSeekerAsync(db, _userId);
+        seeker.UpdateNotificationMailConsent(enabled: true, ClockT0);
+        if (followedCompany)
+            seeker.UpdateFollowedCompanyNotificationConsent(enabled: true, ClockT0).IsSuccess.ShouldBeTrue();
+        if (criterionAd)
+            seeker.UpdateCriterionAdMailConsent(enabled: true, ClockT0).IsSuccess.ShouldBeTrue();
+        await db.SaveChangesAsync(CancellationToken.None);
+
+        var result = await HandlerWith(db, ClockT2).Handle(
+            new UpdateNotificationMailConsentCommand(Enabled: false), CancellationToken.None);
+
+        result.Value.Withdrawn.ShouldBe(new WatchMailConsentsWithdrawn(followedCompany, criterionAd));
+        var prefs = StoredPreferences(db);
+        prefs.FollowedCompanyNotificationsEnabled.ShouldBeFalse();
+        prefs.CriterionAdMailConsentEnabled.ShouldBeFalse();
     }
 
     private async Task<(ReportMatchesTurnedOn TurnedOn, Preferences Stored)> SendAsync(
@@ -173,15 +200,17 @@ public class UpdateNotificationMailConsentCommandHandlerTests
         return (result.Value.TurnedOn, StoredPreferences(db));
     }
 
-    // #1665: a first yes under the text that says Top and Good matches come in the report.
-    [Fact]
-    public async Task Handle_FirstGrantWithTheKnownTextVersion_TurnsTheTopAndGoodMatchesOnWithTheSameStamp()
+    // #1665: a first yes under a text that covers Top and Good matches in the report. "2" is a page still open over the release of "3".
+    [Theory]
+    [InlineData("2")]
+    [InlineData("3")]
+    public async Task Handle_FirstGrantWithAKnownTextVersion_TurnsTheTopAndGoodMatchesOnWithTheSameStamp(string textVersion)
     {
         var db = TestAppDbContextFactory.Create();
         await SeedSeekerAsync(db, _userId);
 
         var (turnedOn, stored) = await SendAsync(
-            db, ClockT1, enabled: true, UpdateNotificationMailConsentCommand.TextCoveringTheReport);
+            db, ClockT1, enabled: true, textVersion);
 
         turnedOn.ShouldBe(new ReportMatchesTurnedOn(Top: true, Good: true));
         stored.NotificationMailConsentEnabled.ShouldBeTrue();
@@ -196,8 +225,9 @@ public class UpdateNotificationMailConsentCommandHandlerTests
     [InlineData(null)]
     [InlineData("")]
     [InlineData("1")]
-    [InlineData("3")]
+    [InlineData("4")]
     [InlineData(" 2")]
+    [InlineData(" 3")]
     public async Task Handle_GrantWithoutAKnownTextVersion_SavesTheConsentAndLeavesTheTopAndGoodMatchesOff(string? textVersion)
     {
         var db = TestAppDbContextFactory.Create();
@@ -219,10 +249,10 @@ public class UpdateNotificationMailConsentCommandHandlerTests
     {
         var db = TestAppDbContextFactory.Create();
         await SeedSeekerAsync(db, _userId);
-        await SendAsync(db, ClockT1, enabled: true, UpdateNotificationMailConsentCommand.TextCoveringTheReport);
+        await SendAsync(db, ClockT1, enabled: true, UpdateNotificationMailConsentCommand.CurrentTextVersion);
 
         var (turnedOn, stored) = await SendAsync(
-            db, ClockT2, enabled: false, UpdateNotificationMailConsentCommand.TextCoveringTheReport);
+            db, ClockT2, enabled: false, UpdateNotificationMailConsentCommand.CurrentTextVersion);
 
         turnedOn.ShouldBe(new ReportMatchesTurnedOn(Top: false, Good: false));
         stored.NotificationMailConsentEnabled.ShouldBeFalse();
@@ -236,21 +266,38 @@ public class UpdateNotificationMailConsentCommandHandlerTests
 
     // The row says what was asked, under which text, and what it turned on. What the client wrote is never stored.
     [Theory]
-    [InlineData(true, null, false, false, "{\"enabled\":true,\"textVersion\":null,\"goodMatchReportMailTurnedOn\":false,\"topMatchReportMailTurnedOn\":false}")]
-    [InlineData(true, "2", true, false, "{\"enabled\":true,\"textVersion\":\"2\",\"goodMatchReportMailTurnedOn\":false,\"topMatchReportMailTurnedOn\":true}")]
-    [InlineData(true, "2", false, true, "{\"enabled\":true,\"textVersion\":\"2\",\"goodMatchReportMailTurnedOn\":true,\"topMatchReportMailTurnedOn\":false}")]
-    [InlineData(true, "2", true, true, "{\"enabled\":true,\"textVersion\":\"2\",\"goodMatchReportMailTurnedOn\":true,\"topMatchReportMailTurnedOn\":true}")]
-    [InlineData(true, "2", false, false, "{\"enabled\":true,\"textVersion\":\"2\",\"goodMatchReportMailTurnedOn\":false,\"topMatchReportMailTurnedOn\":false}")]
-    [InlineData(true, "anna@example.com", false, false, "{\"enabled\":true,\"textVersion\":\"unknown\",\"goodMatchReportMailTurnedOn\":false,\"topMatchReportMailTurnedOn\":false}")]
-    [InlineData(false, null, false, false, "{\"enabled\":false,\"textVersion\":null,\"goodMatchReportMailTurnedOn\":false,\"topMatchReportMailTurnedOn\":false}")]
+    [InlineData(true, null, false, false, "{\"enabled\":true,\"textVersion\":null,\"goodMatchReportMailTurnedOn\":false,\"topMatchReportMailTurnedOn\":false,\"followedCompanyConsentWithdrawn\":false,\"criterionAdMailConsentWithdrawn\":false}")]
+    [InlineData(true, "2", true, false, "{\"enabled\":true,\"textVersion\":\"2\",\"goodMatchReportMailTurnedOn\":false,\"topMatchReportMailTurnedOn\":true,\"followedCompanyConsentWithdrawn\":false,\"criterionAdMailConsentWithdrawn\":false}")]
+    [InlineData(true, "2", false, true, "{\"enabled\":true,\"textVersion\":\"2\",\"goodMatchReportMailTurnedOn\":true,\"topMatchReportMailTurnedOn\":false,\"followedCompanyConsentWithdrawn\":false,\"criterionAdMailConsentWithdrawn\":false}")]
+    [InlineData(true, "2", true, true, "{\"enabled\":true,\"textVersion\":\"2\",\"goodMatchReportMailTurnedOn\":true,\"topMatchReportMailTurnedOn\":true,\"followedCompanyConsentWithdrawn\":false,\"criterionAdMailConsentWithdrawn\":false}")]
+    [InlineData(true, "3", true, true, "{\"enabled\":true,\"textVersion\":\"3\",\"goodMatchReportMailTurnedOn\":true,\"topMatchReportMailTurnedOn\":true,\"followedCompanyConsentWithdrawn\":false,\"criterionAdMailConsentWithdrawn\":false}")]
+    [InlineData(true, "2", false, false, "{\"enabled\":true,\"textVersion\":\"2\",\"goodMatchReportMailTurnedOn\":false,\"topMatchReportMailTurnedOn\":false,\"followedCompanyConsentWithdrawn\":false,\"criterionAdMailConsentWithdrawn\":false}")]
+    [InlineData(true, "anna@example.com", false, false, "{\"enabled\":true,\"textVersion\":\"unknown\",\"goodMatchReportMailTurnedOn\":false,\"topMatchReportMailTurnedOn\":false,\"followedCompanyConsentWithdrawn\":false,\"criterionAdMailConsentWithdrawn\":false}")]
+    [InlineData(false, null, false, false, "{\"enabled\":false,\"textVersion\":null,\"goodMatchReportMailTurnedOn\":false,\"topMatchReportMailTurnedOn\":false,\"followedCompanyConsentWithdrawn\":false,\"criterionAdMailConsentWithdrawn\":false}")]
     public void BuildAuditPayload_CarriesTheRequestTheKnownVersionAndTheOutcome(
         bool enabled, string? textVersion, bool top, bool good, string expected)
     {
         var payload = new UpdateNotificationMailConsentCommand(enabled, textVersion).BuildAuditPayload(
-            Result.Success(new NotificationMailConsentOutcome(Guid.NewGuid(), new ReportMatchesTurnedOn(top, good))),
+            Result.Success(new NotificationMailConsentOutcome(Guid.NewGuid(), new ReportMatchesTurnedOn(top, good), default)),
             Substitute.For<IIdentifierPseudonymizer>());
 
         payload.ShouldBe(expected);
+    }
+
+    // Each flag on its own, so a row that named the wrong consent would show.
+    [Theory]
+    [InlineData(true, false, "\"followedCompanyConsentWithdrawn\":true,\"criterionAdMailConsentWithdrawn\":false}")]
+    [InlineData(false, true, "\"followedCompanyConsentWithdrawn\":false,\"criterionAdMailConsentWithdrawn\":true}")]
+    [InlineData(true, true, "\"followedCompanyConsentWithdrawn\":true,\"criterionAdMailConsentWithdrawn\":true}")]
+    public void BuildAuditPayload_OfAWithdrawal_SaysWhichConsentsItTookWithIt(
+        bool followedCompany, bool criterionAd, string expectedEnd)
+    {
+        var payload = new UpdateNotificationMailConsentCommand(Enabled: false).BuildAuditPayload(
+            Result.Success(new NotificationMailConsentOutcome(
+                Guid.NewGuid(), default, new WatchMailConsentsWithdrawn(followedCompany, criterionAd))),
+            Substitute.For<IIdentifierPseudonymizer>());
+
+        payload.ShouldNotBeNull().ShouldEndWith(expectedEnd);
     }
 
     // A name of its own, never the retired pause's "JobSeeker.NotificationMailUpdated": those rows record a pause.

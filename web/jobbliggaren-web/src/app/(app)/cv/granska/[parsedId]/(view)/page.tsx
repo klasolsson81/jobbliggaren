@@ -19,6 +19,7 @@ import { CvPreamble } from "@/components/resumes/cv-preamble";
 import { CvReviewPanel } from "@/components/resumes/cv-review-panel";
 import { CvPreview } from "@/components/resumes/cv-preview";
 import { CvUnreadParts } from "@/components/resumes/cv-unread-parts";
+import { isPdf } from "@/lib/resumes/personnummer-place";
 import { hasUnreadParts } from "@/lib/resumes/unread-parts";
 import type { Metadata } from "next";
 import { notFoundMetadata } from "@/lib/metadata/not-found-title";
@@ -189,7 +190,14 @@ export default async function CvReviewPage({ params, searchParams }: Props) {
             />
           </div>
         ) : hasUnreadParts(parsed.confidence.unread) ? (
-          <CvUnreadParts unread={parsed.confidence.unread} />
+          <CvUnreadParts
+            unread={parsed.confidence.unread}
+            // The warning below then says to export a new PDF.
+            suggestNewPdf={
+              isPdf(parsed.sourceFileName) &&
+              !(parsed.personnummer.found && parsed.personnummer.foundOutsideText)
+            }
+          />
         ) : (
           <p className="max-w-[68ch] text-body-sm text-text-primary">
             {t(
@@ -202,7 +210,7 @@ export default async function CvReviewPage({ params, searchParams }: Props) {
 
         {/* Kompletterar blocket ovan, upprepar det inte: det säger VILKEN grind som föll,
             den här säger hur många förekomster scannern hittade. */}
-        <PersonnummerWarning personnummer={parsed.personnummer} />
+        <PersonnummerWarning personnummer={parsed.personnummer} fileName={parsed.sourceFileName} />
 
         <ParseSummary
           confidence={parsed.confidence}

@@ -159,7 +159,7 @@ export default async function CanonicalCvReviewPage({
           <span>{t("cv.backLink")}</span>
         </Link>
 
-        <CvUnreadParts unread={resume.unread} />
+        <CvUnreadParts unread={resume.unread} suggestNewPdf={resume.importedFromPdf} />
 
         {/* The hero carries the page's identity; the CV's name stands in the panel's identity row
             and says which CV. The preamble notice (#1060) comes from the content the page already

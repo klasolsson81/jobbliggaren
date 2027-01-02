@@ -211,6 +211,32 @@ describe("/cv/granska/[parsedId] — a file that is not saved", () => {
     else expect(warning).toHaveTextContent(expected);
   });
 
+  it.each([
+    ["cv.pdf", false, 1],
+    ["cv.docx", false, 0],
+    // The warning says it instead.
+    ["cv.pdf", true, 0],
+  ])("says that a new PDF may help when a part of a PDF was not read (%s, %s)", async (sourceFileName, foundOutsideText, times) => {
+    const base = detail(foundOutsideText ? "PersonnummerPresent" : "IncompleteContent");
+    getParsedResume.mockResolvedValue({
+      kind: "ok",
+      data: {
+        ...base,
+        sourceFileName,
+        hasOriginal: false,
+        confidence: { ...base.confidence, unread: { pages: [], hasOtherPart: true } },
+        personnummer: foundOutsideText
+          ? { found: true, count: 1, kinds: ["Personnummer"], foundOutsideText }
+          : base.personnummer,
+      },
+    });
+
+    render(await invoke());
+
+    expect(screen.queryAllByText(/Det kan hjälpa att exportera CV:t som en ny PDF/)).toHaveLength(times);
+    expect(screen.queryAllByText(/Exportera då CV:t som en ny PDF\./)).toHaveLength(foundOutsideText ? 1 : 0);
+  });
+
   it("lets the stored file decide, not the parse", async () => {
     cvPreviewProps.mockClear();
     const base = detail("ParseNotConfident");

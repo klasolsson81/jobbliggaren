@@ -2,6 +2,7 @@
 
 import { useLocale, useTranslations } from "next-intl";
 import type { UnreadPartsDto } from "@/lib/dto/parsed-resume";
+import { personnummerPlace } from "@/lib/resumes/personnummer-place";
 import { listPages } from "@/lib/resumes/unread-parts";
 
 /** What the notice needs to know of a file. The outcome of an upload holds it. */
@@ -10,6 +11,7 @@ export interface UploadedFile {
   readonly unread: UnreadPartsDto;
   readonly personnummerCount?: number;
   readonly personnummerOutsideText?: boolean;
+  readonly isPdf?: boolean;
 }
 
 /**
@@ -27,12 +29,14 @@ export function UploadedFileNotice({
 }) {
   const t = useTranslations("resumes.upload");
   const tPersonnummer = useTranslations("resumes.personnummer");
+  const tUnread = useTranslations("resumes.unreadParts");
   const locale = useLocale();
   const { pages, hasOtherPart } = file.unread;
 
   if (file.canStoreOriginal) return null;
 
   const found = file.personnummerCount ?? 0;
+  const isOutsideText = found > 0 && file.personnummerOutsideText === true;
   return (
     <p className={className}>
       {pages.length > 0
@@ -43,9 +47,10 @@ export function UploadedFileNotice({
             hasOtherPart: String(hasOtherPart),
           })
         : t(found > 0 ? "personnummerAndUnreadPart" : "fileNotSavedPart", { found })}
-      {found > 0 &&
-        file.personnummerOutsideText &&
-        ` ${tPersonnummer("outsideText", { count: found })}`}
+      {/* For a PDF, both sentences tell the user to export a new one. */}
+      {isOutsideText
+        ? ` ${personnummerPlace(tPersonnummer, found, file.isPdf === true)}`
+        : file.isPdf && hasOtherPart && ` ${tUnread("newPdfMayHelp")}`}
     </p>
   );
 }

@@ -499,6 +499,22 @@ describe("MatchSetupRailModal — a CV uploaded outside this opening (#2369)", (
     );
   });
 
+  it.each([
+    ["tidigare.pdf", true],
+    ["tidigare.docx", false],
+  ])("still says that a new PDF may help when the guide opens again (%s)", (sourceFileName, says) => {
+    renderModal({
+      cvProposalSource: source({
+        sourceFileName,
+        canStoreOriginal: false,
+        unread: { pages: [], hasOtherPart: true },
+      }),
+    });
+
+    expect(screen.getByText(/^Filen är inte sparad/)).toBeInTheDocument();
+    expect(screen.queryAllByText(/Det kan hjälpa att exportera CV:t som en ny PDF/)).toHaveLength(says ? 1 : 0);
+  });
+
   it("calls a CV that waits for review uploaded, not saved", () => {
     renderModal({ cvProposalSource: source({ isSaved: false }) });
 

@@ -47,6 +47,11 @@ function pendingResponse(
   );
 }
 
+function selectWordFile(input: HTMLInputElement) {
+  const type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+  return userEvent.upload(input, new File(["cv-bytes"], "cv.docx", { type }));
+}
+
 function selectFile(input: HTMLInputElement) {
   const file = new File(["cv-bytes"], "cv.pdf", { type: "application/pdf" });
   return userEvent.upload(input, file);
@@ -306,6 +311,7 @@ describe("CvUploadForm — utfalls-baserad ruttning (CV-pivot 5c)", () => {
         kind: "promoted",
         resumeId: RESUME_ID,
         parsedResumeId: PARSED_ID,
+        isPdf: true,
         canStoreOriginal: true,
         unread: { pages: [], hasOtherPart: false },
       },
@@ -326,7 +332,7 @@ describe("CvUploadForm — utfalls-baserad ruttning (CV-pivot 5c)", () => {
 
     await waitFor(() => expect(onUploaded).toHaveBeenCalledTimes(1));
     expect(onUploaded).toHaveBeenCalledWith(
-      { kind: "promoted", resumeId: RESUME_ID, parsedResumeId: PARSED_ID, ...file },
+      { kind: "promoted", resumeId: RESUME_ID, parsedResumeId: PARSED_ID, isPdf: true, ...file },
       "cv.pdf"
     );
   });
@@ -352,6 +358,7 @@ describe("CvUploadForm — utfalls-baserad ruttning (CV-pivot 5c)", () => {
         blockReason: "ParseNotConfident",
         personnummerCount: 0,
         personnummerOutsideText: false,
+        isPdf: true,
         canStoreOriginal: false,
         unread: { pages: [], hasOtherPart: false },
       },
@@ -361,6 +368,7 @@ describe("CvUploadForm — utfalls-baserad ruttning (CV-pivot 5c)", () => {
   });
 });
 
+const EARLIER_VERSION = /Det kan också finnas kvar från en tidigare version av filen\. Exportera då CV:t som en ny PDF\./;
 const OUTSIDE_TEXT = /Personnumret står utanför CV:ts huvudtext\. Det kan till exempel stå i sidhuvudet eller sidfoten/;
 
 describe("CvUploadForm — personnummer-samtycket (ADR 0114, 5b B6)", () => {
@@ -405,7 +413,24 @@ describe("CvUploadForm — personnummer-samtycket (ADR 0114, 5b B6)", () => {
     await selectFile(fileInput());
     await submit(user);
 
-    expect(await screen.findByRole("dialog")).toHaveAccessibleDescription(OUTSIDE_TEXT);
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveAccessibleDescription(OUTSIDE_TEXT);
+    expect(dialog).toHaveAccessibleDescription(EARLIER_VERSION);
+  });
+
+  it("says nothing about an earlier version of a Word file", async () => {
+    const user = userEvent.setup();
+    global.fetch = vi
+      .fn()
+      .mockResolvedValue(pendingResponse("PersonnummerPresent", 1, true, undefined, true));
+
+    render(<CvUploadForm />);
+    await selectWordFile(fileInput());
+    await submit(user);
+
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveAccessibleDescription(OUTSIDE_TEXT);
+    expect(dialog).not.toHaveTextContent(EARLIER_VERSION);
   });
 
   it("says it in the form too, when none of the CV's text was read", async () => {
@@ -416,7 +441,9 @@ describe("CvUploadForm — personnummer-samtycket (ADR 0114, 5b B6)", () => {
     render(<CvUploadForm onUploaded={vi.fn()} autoUpload showHelp={false} />);
     await selectFile(fileInput());
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(OUTSIDE_TEXT);
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(OUTSIDE_TEXT);
+    expect(alert).toHaveTextContent(EARLIER_VERSION);
   });
 
   it("tells the user in the form when a host takes the outcome, because a host never opens the review", async () => {
@@ -459,6 +486,7 @@ describe("CvUploadForm — personnummer-samtycket (ADR 0114, 5b B6)", () => {
           blockReason: "PersonnummerPresent",
           personnummerCount: 1,
           personnummerOutsideText: false,
+          isPdf: true,
           canStoreOriginal: false,
           unread,
         },

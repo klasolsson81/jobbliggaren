@@ -52,6 +52,7 @@ const BOUND: ReadonlyArray<{ row: string; key: string; sv: string; en: string }>
   { row: "6", key: "resumes.consent.saving", sv: "Sparar filen…", en: "Saving the file…" },
   // Shown in the same dialog when a number stands outside the CV's main text (#2556), so it is bound with it.
   { row: "6", key: "resumes.personnummer.outsideText", sv: "{count, plural, one {Personnumret står} other {Minst ett av personnumren står}} utanför CV:ts huvudtext. Det kan till exempel stå i sidhuvudet eller sidfoten, i ett formulärfält, i en kommentar, i en spårad ändring eller i filens egenskaper.", en: "{count, plural, one {The personal identity number is} other {At least one of the personal identity numbers is}} outside the CV's main text. It may, for example, be in the header or footer, a form field, a comment, a tracked change or the file's properties." },
+  { row: "6", key: "resumes.personnummer.earlierVersion", sv: "Det kan också finnas kvar från en tidigare version av filen. Exportera då CV:t som en ny PDF.", en: "It may also remain from an earlier version of the file. In that case, export the CV as a new PDF." },
   { row: "6", key: "resumes.consent.privacyLink", sv: "Så hanterar vi personnummer", en: "How we handle personal identity numbers" },
 ];
 

@@ -141,6 +141,20 @@ describe("/cv/[id]/granska — what the page hands the ledger", () => {
     ).toBeInTheDocument();
   });
 
+  it.each([true, false])("says that a new PDF may help when a part of a PDF was not read (%s)", async (importedFromPdf) => {
+    getResumeById.mockResolvedValue({
+      kind: "ok",
+      data: { ...RESUME, unread: { pages: [], hasOtherPart: true }, importedFromPdf },
+    });
+    render(await invoke());
+
+    const text = screen.getByText(/^Filen du laddade upp är inte sparad/);
+    const help =
+      "Det kan hjälpa att exportera CV:t som en ny PDF från programmet du skrev det i och ladda upp den.";
+    if (importedFromPdf) expect(text).toHaveTextContent(help);
+    else expect(text).not.toHaveTextContent("ny PDF");
+  });
+
   it("reads the profile from the query and falls back to ATS for an unknown one", async () => {
     render(await invoke({ profile: "Visual" }));
     expect(getResumeReview).toHaveBeenLastCalledWith(RESUME_ID, "Visual");

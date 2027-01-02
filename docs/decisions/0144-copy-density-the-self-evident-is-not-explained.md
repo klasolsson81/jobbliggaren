@@ -152,7 +152,7 @@ EOF
       path (auth-epic Major 8 → D6 + Page form; Art. 6(1)(b), 13, 5(2)).
    5. `pages.auth.passwordless.link.alreadyLoggedIn.body`, second sentence — says what
       "fortsätt" does; no address (#1738 M-2 + Klas "(a) Två knappar"; Art. 32(1)).
-   6. `resumes.consent.*` and `resumes.personnummer.outsideText` — versioned consent; a material change bumps
+   6. `resumes.consent.*` and `resumes.personnummer.outsideText` and `.earlierVersion` — versioned consent; a material change bumps
       `PnrConsentDialog.Version` in the same PR (CV-pivot 5b security bind B6; Art. 7(1)–(2),
       87 + DSL 3:10). No test pins the copy to the version, so the bump is the sweep's duty.
    7. `settings.backgroundMatch.intro` + `.toggleDescription` — what the consent covers,

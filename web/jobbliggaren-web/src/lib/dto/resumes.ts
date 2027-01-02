@@ -197,6 +197,8 @@ export const resumeDetailDtoSchema = z.object({
   language: resumeLanguageSchema,
   // From the import the CV was saved from, until that is purged 30 days later (#2556).
   unread: unreadPartsDtoSchema,
+  // An answer from before the field lacks the key.
+  importedFromPdf: z.boolean().default(false),
 });
 export type ResumeDetailDto = z.infer<typeof resumeDetailDtoSchema>;
 

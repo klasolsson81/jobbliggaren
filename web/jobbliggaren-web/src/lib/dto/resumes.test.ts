@@ -451,6 +451,7 @@ describe("resumeDetailDtoSchema", () => {
       language: "Sv",
     };
     expect(resumeDetailDtoSchema.parse(detail).unread).toEqual({ pages: [], hasOtherPart: false });
+    expect(resumeDetailDtoSchema.parse(detail).importedFromPdf).toBe(false);
     const unread = { pages: [2, 3], hasOtherPart: false };
     expect(resumeDetailDtoSchema.parse({ ...detail, unread }).unread).toEqual(unread);
     expect(

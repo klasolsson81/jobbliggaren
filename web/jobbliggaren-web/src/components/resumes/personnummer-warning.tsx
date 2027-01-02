@@ -1,6 +1,7 @@
 import { useTranslations } from "next-intl";
 import { ShieldAlert } from "lucide-react";
 import type { PersonnummerScanDto } from "@/lib/dto/parsed-resume";
+import { isPdf, personnummerPlace } from "@/lib/resumes/personnummer-place";
 
 /**
  * Personnummer-varning (F4-9, ADR 0074 Invariant 1 + IMY flag-only). RSC.
@@ -11,10 +12,13 @@ import type { PersonnummerScanDto } from "@/lib/dto/parsed-resume";
  */
 export function PersonnummerWarning({
   personnummer,
+  fileName,
 }: {
   personnummer: PersonnummerScanDto;
+  fileName: string;
 }) {
   const t = useTranslations("resumes");
+  const tPersonnummer = useTranslations("resumes.personnummer");
 
   if (!personnummer.found) return null;
 
@@ -32,7 +36,7 @@ export function PersonnummerWarning({
         <p className="jp-pnr-warning__body">
           {t("personnummer.body", { count: personnummer.count })}
           {personnummer.foundOutsideText &&
-            ` ${t("personnummer.outsideText", { count: personnummer.count })}`}
+            ` ${personnummerPlace(tPersonnummer, personnummer.count, isPdf(fileName))}`}
         </p>
       </div>
     </section>

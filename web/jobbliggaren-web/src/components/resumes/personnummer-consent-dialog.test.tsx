@@ -21,21 +21,29 @@ const OUTSIDE = {
   },
 } as const;
 
+const EARLIER_VERSION = {
+  sv: "Det kan också finnas kvar från en tidigare version av filen. Exportera då CV:t som en ny PDF.",
+  en: "It may also remain from an earlier version of the file. In that case, export the CV as a new PDF.",
+} as const;
+
 describe("PersonnummerConsentDialog (#2556)", () => {
   it.each([
-    ["sv", 1, true],
-    ["sv", 2, true],
-    ["sv", 1, false],
-    ["en", 1, true],
-    ["en", 2, true],
-    ["en", 1, false],
-  ] as const)("%s, %i found: says where only when one stands outside the text (%s)", (locale, count, outsideText) => {
+    ["sv", 1, true, true],
+    ["sv", 2, true, true],
+    ["sv", 1, true, false],
+    ["sv", 1, false, true],
+    ["en", 1, true, true],
+    ["en", 2, true, true],
+    ["en", 1, true, false],
+    ["en", 1, false, true],
+  ] as const)("%s, %i found: says where only when one stands outside the text (%s), and more for a PDF (%s)", (locale, count, outsideText, isPdf) => {
     const { unmount } = render(
       <NextIntlClientProvider locale={locale} messages={{ sv, en }[locale]} timeZone="Europe/Stockholm">
         <PersonnummerConsentDialog
           open
           count={count}
           outsideText={outsideText}
+          isPdf={isPdf}
           saving={false}
           onConfirm={vi.fn()}
           onDecline={vi.fn()}
@@ -46,9 +54,11 @@ describe("PersonnummerConsentDialog (#2556)", () => {
     // The description is what a screen reader says with the title: the finding, and then where to look.
     const dialog = screen.getByRole("dialog");
     expect(dialog).toHaveAccessibleDescription(expect.stringContaining(FINDING[locale][count]));
-    if (outsideText)
-      expect(dialog).toHaveAccessibleDescription(expect.stringContaining(` ${OUTSIDE[locale][count]}`));
-    else expect(dialog).not.toHaveTextContent(/huvudtext|main text/);
+    if (outsideText) {
+      const place = isPdf ? `${OUTSIDE[locale][count]} ${EARLIER_VERSION[locale]}` : OUTSIDE[locale][count];
+      expect(dialog).toHaveAccessibleDescription(expect.stringContaining(` ${place}`));
+    } else expect(dialog).not.toHaveTextContent(/huvudtext|main text|tidigare version|earlier version/);
+    if (!isPdf) expect(dialog).not.toHaveTextContent(EARLIER_VERSION[locale]);
     unmount();
   });
 });
